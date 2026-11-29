@@ -48,50 +48,50 @@ protected:  // Statics
 
 protected:  // Processor state
     std::array<wchar_t, 5> m_name{};        ///< Processor name (DO NOT use it inside the processor code!!!)
-    uint16_t    m_internalTick;     ///< How many ticks waiting to the end of current instruction
-    uint16_t    m_psw;              ///< Processor Status Word (PSW)
+    uint16_t    m_internalTick = 0;     ///< How many ticks waiting to the end of current instruction
+    uint16_t    m_psw = 0777;              ///< Processor Status Word (PSW)
     std::array<uint16_t, 8> m_R{};             ///< Registers (R0..R5, R6=SP, R7=PC)
-    uint16_t    m_savepc;           ///< CPC register
-    uint16_t    m_savepsw;          ///< CPSW register
-    bool        m_okStopped;        ///< "Processor stopped" flag
-    bool        m_stepmode;         ///< Read true if it's step mode
-    bool        m_buserror;         ///< Read true if occured bus error for implementing double bus error if needed
-    bool        m_haltpin;          ///< HALT pin
-    bool        m_DCLOpin;          ///< DCLO pin
-    bool        m_ACLOpin;          ///< ACLO pin
-    bool        m_waitmode;         ///< WAIT
+    uint16_t    m_savepc = 0177777;           ///< CPC register
+    uint16_t    m_savepsw = 0777;          ///< CPSW register
+    bool        m_okStopped = true;        ///< "Processor stopped" flag
+    bool        m_stepmode = false;         ///< Read true if it's step mode
+    bool        m_buserror = false;         ///< Read true if occured bus error for implementing double bus error if needed
+    bool        m_haltpin = false;          ///< HALT pin
+    bool        m_DCLOpin = true;          ///< DCLO pin
+    bool        m_ACLOpin = true;          ///< ACLO pin
+    bool        m_waitmode = false;         ///< WAIT
 
 protected:  // Current instruction processing
-    uint16_t    m_instruction;      ///< Curent instruction
-    uint16_t    m_instructionpc;    ///< Address of the current instruction
-    uint8_t     m_regsrc;           ///< Source register number
-    uint8_t     m_methsrc;          ///< Source address mode
-    uint16_t    m_addrsrc;          ///< Source address
-    uint8_t     m_regdest;          ///< Destination register number
-    uint8_t     m_methdest;         ///< Destination address mode
-    uint16_t    m_addrdest;         ///< Destination address
+    uint16_t    m_instruction = 0;      ///< Curent instruction
+    uint16_t    m_instructionpc = 0;    ///< Address of the current instruction
+    uint8_t     m_regsrc = 0;           ///< Source register number
+    uint8_t     m_methsrc = 0;          ///< Source address mode
+    uint16_t    m_addrsrc = 0;          ///< Source address
+    uint8_t     m_regdest = 0;          ///< Destination register number
+    uint8_t     m_methdest = 0;         ///< Destination address mode
+    uint16_t    m_addrdest = 0;         ///< Destination address
 protected:  // Interrupt processing
-    bool        m_STRTrq;           ///< Start interrupt pending
-    bool        m_RPLYrq;           ///< Hangup interrupt pending
-    bool        m_ILLGrq;           ///< Illegal instruction interrupt pending
-    bool        m_RSVDrq;           ///< Reserved instruction interrupt pending
-    bool        m_TBITrq;           ///< T-bit interrupt pending
-    bool        m_ACLOrq;           ///< Power down interrupt pending
-    bool        m_HALTrq;           ///< HALT command or HALT signal
-    bool        m_EVNTrq;           ///< Timer event interrupt pending
-    bool        m_FIS_rq;           ///< FIS command interrupt pending
-    bool        m_BPT_rq;           ///< BPT command interrupt pending
-    bool        m_IOT_rq;           ///< IOT command interrupt pending
-    bool        m_EMT_rq;           ///< EMT command interrupt pending
-    bool        m_TRAPrq;           ///< TRAP command interrupt pending
+    bool        m_STRTrq = false;           ///< Start interrupt pending
+    bool        m_RPLYrq = false;           ///< Hangup interrupt pending
+    bool        m_ILLGrq = false;           ///< Illegal instruction interrupt pending
+    bool        m_RSVDrq = false;           ///< Reserved instruction interrupt pending
+    bool        m_TBITrq = false;           ///< T-bit interrupt pending
+    bool        m_ACLOrq = false;           ///< Power down interrupt pending
+    bool        m_HALTrq = false;           ///< HALT command or HALT signal
+    bool        m_EVNTrq = false;           ///< Timer event interrupt pending
+    bool        m_FIS_rq = false;           ///< FIS command interrupt pending
+    bool        m_BPT_rq = false;           ///< BPT command interrupt pending
+    bool        m_IOT_rq = false;           ///< IOT command interrupt pending
+    bool        m_EMT_rq = false;           ///< EMT command interrupt pending
+    bool        m_TRAPrq = false;           ///< TRAP command interrupt pending
     std::array<uint16_t, 16> m_virq{};         ///< VIRQ vector
-    bool        m_ACLOreset;        ///< Power fail interrupt request reset
-    bool        m_EVNTreset;        ///< EVNT interrupt request reset;
-    uint8_t     m_VIRQreset;        ///< VIRQ request reset for given device
+    bool        m_ACLOreset = false;        ///< Power fail interrupt request reset
+    bool        m_EVNTreset = false;        ///< EVNT interrupt request reset;
+    uint8_t     m_VIRQreset = 0;        ///< VIRQ request reset for given device
 protected:
-    CMemoryController* m_pMemoryController;
-    INSTRUCTIONCALLBACK m_pInstructionCallback;  ///< Called before each instruction execution, nullptr = off
-    INTERRUPTCALLBACK m_pInterruptCallback;      ///< Called when an interrupt is taken, nullptr = off
+    CMemoryController* m_pMemoryController = nullptr;
+    INSTRUCTIONCALLBACK m_pInstructionCallback = nullptr;  ///< Called before each instruction execution, nullptr = off
+    INTERRUPTCALLBACK m_pInterruptCallback = nullptr;      ///< Called when an interrupt is taken, nullptr = off
     INSTRUCTIONCONTEXTCALLBACK m_instructionContextCallback = nullptr;
     INTERRUPTCONTEXTCALLBACK m_interruptContextCallback = nullptr;
     void* m_instructionContext = nullptr;

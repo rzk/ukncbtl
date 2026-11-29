@@ -177,15 +177,39 @@ add_library(Disassembler OBJECT emulator/emubase/Disasm.cpp)
 ukncbtl_toolchain(Disassembler)
 target_include_directories(Disassembler PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 
-add_library(MemoryController OBJECT emulator/emubase/Memory.cpp)
+add_library(MemoryController OBJECT
+  emulator/emubase/Memory.cpp
+  emulator/emubase/CpuMemory.cpp
+  emulator/emubase/PpuMemory.cpp
+  emulator/emubase/PpuPorts.cpp
+)
 ukncbtl_toolchain(MemoryController)
 target_include_directories(MemoryController PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 
-add_library(Processor OBJECT emulator/emubase/Processor.cpp)
+add_library(Processor OBJECT
+  emulator/emubase/Processor.cpp
+  emulator/emubase/ProcessorControlInstructions.cpp
+  emulator/emubase/ProcessorSingleOperand.cpp
+  emulator/emubase/ProcessorShiftInstructions.cpp
+  emulator/emubase/ProcessorExtendedArithmetic.cpp
+  emulator/emubase/ProcessorDoubleOperand.cpp
+  emulator/emubase/ProcessorImage.cpp
+  emulator/emubase/ProcessorAddressing.cpp
+)
 ukncbtl_toolchain(Processor)
 target_include_directories(Processor PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 
-add_library(Motherboard OBJECT emulator/emubase/Board.cpp)
+add_library(Motherboard OBJECT
+  emulator/emubase/Board.cpp
+  emulator/emubase/BoardMemory.cpp
+  emulator/emubase/BoardFrame.cpp
+  emulator/emubase/BoardTimer.cpp
+  emulator/emubase/BoardStorage.cpp
+  emulator/emubase/BoardImage.cpp
+  emulator/emubase/BoardChannels.cpp
+  emulator/emubase/BoardSound.cpp
+  emulator/emubase/BoardTape.cpp
+)
 ukncbtl_toolchain(Motherboard)
 target_include_directories(Motherboard PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 target_link_libraries(Motherboard PRIVATE EmulatorProfiling)
@@ -442,9 +466,24 @@ ukncbtl_toolchain(PreviewSnapshot)
 target_include_directories(PreviewSnapshot PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 target_link_libraries(PreviewSnapshot PRIVATE EmulatorSnapshot FrameTiming Threads::Threads)
 
-add_executable(ukncbtl emulator/SdlMain.cpp)
+add_executable(ukncbtl
+  emulator/SdlMain.cpp
+  emulator/sdl/Startup.cpp
+  emulator/sdl/Session.cpp
+  emulator/sdl/SessionAudio.cpp
+  emulator/sdl/SessionInput.cpp
+  emulator/sdl/SessionFiles.cpp
+  emulator/sdl/SessionClipboard.cpp
+  emulator/sdl/SessionMachine.cpp
+  emulator/sdl/SessionDebug.cpp
+  emulator/sdl/SessionMenus.cpp
+  emulator/sdl/SessionTools.cpp
+  emulator/sdl/SessionVideo.cpp
+  emulator/sdl/SessionShutdown.cpp
+)
 ukncbtl_toolchain(ukncbtl)
 if(BUILD_TESTING)
+  target_sources(ukncbtl PRIVATE emulator/sdl/SessionSmoke.cpp)
   target_compile_definitions(ukncbtl PRIVATE UKNCBTL_TEST_HOOKS UKNCBTL_TRACE_TEST_HOOKS)
 endif()
 target_include_directories(ukncbtl PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
@@ -493,7 +532,8 @@ if(BUILD_TESTING)
   target_link_libraries(VirtualKeyboardTests PRIVATE VirtualKeyboard)
   ukncbtl_portable_test(PreviewOptionsTests tests/PreviewOptionsTests.cpp)
   target_link_libraries(PreviewOptionsTests PRIVATE PreviewOptions AutoBoot)
-  ukncbtl_portable_test(PreviewDebuggerTests tests/PreviewDebuggerTests.cpp)
+  ukncbtl_portable_test(PreviewDebuggerTests
+    tests/PreviewDebuggerTests.cpp tests/PreviewDebuggerTraceTests.cpp tests/FrameWorkerTests.cpp)
   target_compile_definitions(PreviewDebuggerTests PRIVATE UKNCBTL_TRACE_TEST_HOOKS)
   target_link_libraries(PreviewDebuggerTests PRIVATE PreviewDebugger FrameControl FrameWorker EmulatorCore)
   ukncbtl_portable_test(PreviewConsoleTests tests/PreviewConsoleTests.cpp)
@@ -755,6 +795,7 @@ if(BUILD_TESTING)
     tests/FloppyTests.cpp
     tests/HardDriveTests.cpp
     tests/HintTests.cpp
+    tests/HintControlFlowTests.cpp
     tests/MemoryTests.cpp
     tests/ProcessorControlTests.cpp
     tests/ProcessorSystemTests.cpp

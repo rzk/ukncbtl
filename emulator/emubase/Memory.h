@@ -49,8 +49,8 @@ struct MemoryWordView
 class CMemoryController
 {
 protected:
-    CMotherboard*   m_pBoard;       ///< Motherboard attached
-    CProcessor*     m_pProcessor;   ///< Processor attached
+    CMotherboard*   m_pBoard = nullptr;       ///< Motherboard attached
+    CProcessor*     m_pProcessor = nullptr;   ///< Processor attached
     std::array<uint8_t, 65536> m_pMapping{}; ///< Memory mapping
     std::vector<const CBusDevice*> m_pDevices; ///< Non-owning bus devices
 public:

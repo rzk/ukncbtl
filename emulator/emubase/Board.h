@@ -376,7 +376,7 @@ public:  // Saving/loading emulator status
     void        SetSoundCovox(bool onoff) { m_okSoundCovox = onoff; }
     void        SetMouse(bool onoff);
 private: // Timing
-    uint16_t    m_multiply;
+    uint16_t    m_multiply = 1;
     std::array<uint16_t, 6> freq_per{};
     std::array<uint16_t, 6> freq_out{};
     std::array<uint16_t, 6> freq_enable{};
@@ -386,7 +386,7 @@ private: // Timing
 private:
     std::span<const uint16_t> m_CPUbps{};  ///< Non-owning breakpoint list
     std::span<const uint16_t> m_PPUbps{};  ///< Non-owning breakpoint list
-    uint32_t    m_dwTrace;  ///< Trace flags
+    uint32_t    m_dwTrace = TRACE_NONE;  ///< Trace flags
 
     uint16_t    m_timer;
     uint16_t    m_timerreload;
@@ -403,31 +403,31 @@ private:
     uint8_t     m_scanned_key;
     std::array<kbd_row, 16> m_kbd_matrix{};
 
-    bool        m_okSoundAY;
+    bool        m_okSoundAY = false;
     std::array<uint8_t, 3> m_nSoundAYReg{};  ///< AY current register
-    bool        m_okSoundCovox;
+    bool        m_okSoundCovox = false;
 
 private:
-    TAPEREADCALLBACK    m_TapeReadCallback;
-    TAPEWRITECALLBACK   m_TapeWriteCallback;
+    TAPEREADCALLBACK    m_TapeReadCallback = nullptr;
+    TAPEWRITECALLBACK   m_TapeWriteCallback = nullptr;
     TAPEREADCONTEXTCALLBACK m_TapeReadContextCallback = nullptr;
     TAPEWRITECONTEXTCALLBACK m_TapeWriteContextCallback = nullptr;
     void* m_TapeContext = nullptr;
-    int                 m_nTapeSampleRate;
+    int                 m_nTapeSampleRate = 0;
     uint64_t            m_tapeSamplePhase = 0;
-    SOUNDGENCALLBACK    m_SoundGenCallback;
+    SOUNDGENCALLBACK    m_SoundGenCallback = nullptr;
     SOUNDGENCONTEXTCALLBACK m_SoundGenContextCallback = nullptr;
     void*               m_SoundGenContext = nullptr;
-    int                 m_SoundPrevValue;  ///< Previous value of the sound signal
+    int                 m_SoundPrevValue = 0;  ///< Previous value of the sound signal
     int                 m_SoundChanges;  ///< Sound signal 0 to 1 changes since the beginning of the frame
-    SERIALINCALLBACK    m_SerialInCallback;
-    SERIALOUTCALLBACK   m_SerialOutCallback;
-    PARALLELOUTCALLBACK m_ParallelOutCallback;
+    SERIALINCALLBACK    m_SerialInCallback = nullptr;
+    SERIALOUTCALLBACK   m_SerialOutCallback = nullptr;
+    PARALLELOUTCALLBACK m_ParallelOutCallback = nullptr;
     PARALLELOUTCONTEXTCALLBACK m_ParallelOutContextCallback = nullptr;
     void* m_ParallelOutContext = nullptr;
-    NETWORKINCALLBACK   m_NetworkInCallback;
-    NETWORKOUTCALLBACK  m_NetworkOutCallback;
-    TERMINALOUTCALLBACK m_TerminalOutCallback;
+    NETWORKINCALLBACK   m_NetworkInCallback = nullptr;
+    NETWORKOUTCALLBACK  m_NetworkOutCallback = nullptr;
+    TERMINALOUTCALLBACK m_TerminalOutCallback = nullptr;
 
     void DoSound();
 };
