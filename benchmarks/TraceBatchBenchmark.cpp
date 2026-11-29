@@ -95,7 +95,6 @@ int main()
         std::filesystem::path directory, synchronous, batched;
         ~Cleanup() { std::error_code ec; std::filesystem::remove(synchronous, ec); std::filesystem::remove(batched, ec); std::filesystem::remove(directory, ec); }
     } cleanup{directory, synchronous, batched};
-    CProcessor::Init();
     std::array<double, Repetitions> serialTimes{}, batchedTimes{};
     bool success = true;
     for (int i = 0; i < Repetitions; ++i)
@@ -106,7 +105,6 @@ int main()
         if (serialTimes[i] < 0 || batchedTimes[i] < 0 || expected.empty() || expected != Read(batched))
         { success = false; break; }
     }
-    CProcessor::Done();
     if (!success) { std::fprintf(stderr, "Trace workload failed or output differed.\n"); return 1; }
     std::ranges::sort(serialTimes);
     std::ranges::sort(batchedTimes);

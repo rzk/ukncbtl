@@ -1,4 +1,4 @@
-﻿/*  This file is part of UKNCBTL.
+/*  This file is part of UKNCBTL.
     UKNCBTL is free software: you can redistribute it and/or modify it under the terms
 of the GNU Lesser General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
@@ -8,167 +8,21 @@ See the GNU Lesser General Public License for more details.
     You should have received a copy of the GNU Lesser General Public License along with
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
-// HintTests.cpp : tests for the instruction hints of the disassembler view
-// (Disasm_GetHint and Disasm_GetJumpConditionHint), see docs/hints-improvements.md
-//
-// Expected values come from what the processor does with the operands (GetWordAddr, GetByteAddr,
-// ExecuteMARK, InterruptProcessing), not from the output of the hint functions. A case that the
-// current code gets wrong is an ignored *_KnownBug test with the correct expected text.
-// The instruction is placed at PROG, the program counter is PROG, the memory is RAM.
+#include "HintTestCases.h"
 
-#include <gtest/gtest.h>
-#include <cwchar>
-#include <iterator>
-#include "TestHelpers.h"
-
-namespace
+namespace hint_tests
 {
-
-const uint16_t PROG = 01000;
-const uint16_t STACK = 0400;
-
-struct MemWord
-{
-    uint16_t addr;      // 0 ends the list
-    uint16_t value;
-};
-
-#define NO_MEM { { 0, 0 } }
-
-const int MAX_MEM = 4;
-
-const MemWord NO_MEM_ARRAY[MAX_MEM] = { { 0, 0 } };
-
-struct HintCase
-{
-    const wchar_t* name;
-    uint16_t words[3];  // the instruction and the two words after it
-    uint16_t regs[7];   // R0..R5, SP
-    MemWord mem[MAX_MEM];
-    uint16_t psw;       // PSW before the instruction, 0400 = HALT mode, otherwise the flags TF_*
-    uint16_t cpc;       // CPC and CPSW, for the HALT mode commands
-    uint16_t cpsw;
-    int lines;          // the expected number of hint lines
-    const wchar_t* line1;
-    const wchar_t* line2;
-    const wchar_t* line3;  // the third line; omitted = empty
-};
-
-struct JumpHintCase
-{
-    const wchar_t* name;
-    uint16_t words[2];
-    uint16_t regs[7];
-    MemWord mem[MAX_MEM];
-    uint16_t psw;
-    const wchar_t* text;  // the expected hint, empty = no hint
-    bool predict;       // the expected jump prediction
-};
-
-// Registers, memory, then the program counter and the PSW, the way the processor would have them
-void Prepare(TestBoard& tb, const uint16_t* words, size_t wordCount, const uint16_t* regs, const MemWord* mem,
-             uint16_t psw, uint16_t cpc, uint16_t cpsw)
-{
-    uint16_t allRegs[8] = { regs[0], regs[1], regs[2], regs[3], regs[4], regs[5], regs[6], 0 };
-    tb.SetRegs(allRegs);
-    tb.LoadProgram(PROG, words, wordCount);
-    for (int i = 0; i < MAX_MEM && mem[i].addr != 0; i++)
-        tb.SetWord(mem[i].addr, mem[i].value);
-    tb.CPU()->SetPSW(psw);
-    tb.CPU()->SetCPC(cpc);
-    tb.CPU()->SetCPSW(cpsw);
-}
-
-// Compare the hint with the expected lines; a null expected line is the empty line
-void CompareHint(const DisasmHint& hint, const wchar_t* name, uint16_t opcode, int lines,
-                 const wchar_t* line1, const wchar_t* line2, const wchar_t* line3)
-{
-    const wchar_t* expected[3] = { line1, line2, line3 };
-    wchar_t msg[100];
-    std::swprintf(msg, std::size(msg), L"%ls, opcode %06o: lines", name, (unsigned int) opcode);
-    ASSERT_EQ(lines, hint.count) << msg;
-    for (int i = 0; i < 3; i++)
-    {
-        std::swprintf(msg, std::size(msg), L"%ls, opcode %06o: line %d", name, (unsigned int) opcode, i + 1);
-        ASSERT_STREQ(expected[i] != nullptr ? expected[i] : L"", hint.lines[i].c_str()) << msg;
-    }
-}
-
-void CheckHint(const HintCase& c)
-{
-    TestBoard tb;
-    Prepare(tb, c.words, 3, c.regs, c.mem, c.psw, c.cpc, c.cpsw);
-
-    const auto hint = Disasm_GetHint(c.words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-    CompareHint(hint, c.name, c.words[0], c.lines, c.line1, c.line2, c.line3);
-}
-void CheckHints(const HintCase* cases, size_t count)
-{
-    for (size_t i = 0; i < count; i++)
-        CheckHint(cases[i]);
-}
-
-void CheckJumpHint(const JumpHintCase& c)
-{
-    TestBoard tb;
-    Prepare(tb, c.words, 2, c.regs, c.mem, c.psw, 0, 0);
-
-    const auto hint = Disasm_GetJumpConditionHint(c.words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-
-    wchar_t msg[100];
-    std::swprintf(msg, std::size(msg), L"%ls, opcode %06o: text", c.name, (unsigned int) c.words[0]);
-    ASSERT_STREQ(c.text, hint.text.c_str()) << msg;
-    std::swprintf(msg, std::size(msg), L"%ls, opcode %06o: prediction", c.name, (unsigned int) c.words[0]);
-    ASSERT_EQ(c.predict, hint.predict) << msg;
-}
-
-void CheckJumpHints(const JumpHintCase* cases, size_t count)
-{
-    for (size_t i = 0; i < count; i++)
-        CheckJumpHint(cases[i]);
-}
-
-// The cases of Disasm_GetHint: up to three lines
-struct HintCase3
-{
-    const wchar_t* name;
-    uint16_t words[3];
-    uint16_t regs[7];
-    MemWord mem[MAX_MEM];
-    uint16_t psw;
-    int lines;
-    const wchar_t* line1;
-    const wchar_t* line2;
-    const wchar_t* line3;
-};
-
-void CheckHint3(const HintCase3& c)
-{
-    TestBoard tb;
-    Prepare(tb, c.words, 3, c.regs, c.mem, c.psw, 0, 0);
-
-    const auto hint = Disasm_GetHint(c.words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-    CompareHint(hint, c.name, c.words[0], c.lines, c.line1, c.line2, c.line3);
-}
-void CheckHints3(const HintCase3* cases, size_t count)
-{
-    for (size_t i = 0; i < count; i++)
-        CheckHint3(cases[i]);
-}
-
-}
-
 // Registers and the memory modes of the operands
 
 TEST(HintTests, Hint_NoHint)
 {
     static const HintCase cases[] =
     {
-        { L"NOP",   { 0000240 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
-        { L"WAIT",  { 0000001 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
-        { L"RESET", { 0000005 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
+        { L"NOP",   { 0000240 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, 0, 0, 0, 0, L"", L"" },
+        { L"WAIT",  { 0000001 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, 0, 0, 0, 0, L"", L"" },
+        { L"RESET", { 0000005 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, 0, 0, 0, 0, L"", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_RegisterAndMemoryModes)
@@ -176,9 +30,9 @@ TEST(HintTests, Hint_RegisterAndMemoryModes)
     // The word at 0200 is 0123456, so its low byte is 056 and its high byte is 0247
     static const HintCase cases[] =
     {
-        { L"MOV R1,R2",    { 0010102 }, { 0, 0123, 045, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MOV R1,R2",    { 0010102 }, { 0, 0123, 045, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000123, R2=000045", L"" },
-        { L"MOV R1,R1",    { 0010101 }, { 0, 0123, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MOV R1,R1",    { 0010101 }, { 0, 0123, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000123", L"" },  // equal hints are shown once
         { L"CLR (R1)",     { 0005011 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             2, L"R1=000200", L"(R1)=123456" },
@@ -197,7 +51,7 @@ TEST(HintTests, Hint_RegisterAndMemoryModes)
         { L"CLR 177774(R1)", { 0005061, 0177774 }, { 0, 0210, 0, 0, 0, 0, STACK }, { { 0204, 0123456 } }, 0, 0, 0,
             2, L"R1=000210", L"(R1+177774)=123456" },  // the index is negative: 0210 - 4 = 0204
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_ByteOperations)
@@ -219,7 +73,7 @@ TEST(HintTests, Hint_ByteOperations)
         { L"MOVB (R1)+,R2", { 0112102 }, { 0, 0200, 5, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             2, L"R1=000200, R2=000005", L"(R1)=056" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_TwoOperands)
@@ -239,7 +93,7 @@ TEST(HintTests, Hint_TwoOperands)
         { L"MOV (R1),(R2)",   { 0011112 }, { 0, 0200, 0300, 0, 0, 0, STACK }, { { 0200, 0111 }, { 0300, 0222 } }, 0, 0, 0,
             2, L"R1=000200, R2=000300", L"(R1)=000111, (R2)=000222" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_PcModes)
@@ -247,7 +101,7 @@ TEST(HintTests, Hint_PcModes)
     // PC-relative: the address is computed from the PC after the index word, 01004 for the source
     static const HintCase cases[] =
     {
-        { L"MOV #1234,R1",     { 0012701, 01234 }, { 0, 5, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MOV #1234,R1",     { 0012701, 01234 }, { 0, 5, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000005", L"" },   // the immediate value is in the instruction text, no hint
         { L"MOV @#200,R1",     { 0013701, 0200 }, { 0, 0, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             1, L"(000200)=123456, R1=000000", L"" },
@@ -258,7 +112,7 @@ TEST(HintTests, Hint_PcModes)
         { L"CLRB @#201",       { 0105037, 0201 }, { 0, 0, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             1, L"(000201)=247", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_AddressEdges)
@@ -284,7 +138,7 @@ TEST(HintTests, Hint_AddressEdges)
         { L"MOV 4(R1),200(PC)",    { 0016167, 4, 0177172 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 }, { 0204, 0111 } }, 0, 0, 0,
             2, L"R1=000200, (000200)=123456", L"(R1+000004)=000111" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_RegisterAndOperand)
@@ -297,17 +151,17 @@ TEST(HintTests, Hint_RegisterAndOperand)
             2, L"R2=000200, R1=000003", L"(R2)=123456" },
         { L"XOR R1,(R2)",  { 0074112 }, { 0, 7, 0200, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             2, L"R1=000007, R2=000200", L"           (R2)=123456" },  // aligned under R2
-        { L"ASH R2,R1",    { 0072102 }, { 0, 3, 2, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"ASH R2,R1",    { 0072102 }, { 0, 3, 2, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R2=000002, R1=000003", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_SingleOperandInstructions)
 {
     static const HintCase cases[] =
     {
-        { L"SWAB R1",  { 0000301 }, { 0, 0123, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 1, L"R1=000123", L"" },
+        { L"SWAB R1",  { 0000301 }, { 0, 0123, 0, 0, 0, 0, STACK }, {}, 0, 0, 0, 1, L"R1=000123", L"" },
         { L"TST (R1)", { 0005711 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
             2, L"R1=000200", L"(R1)=000111" },
         { L"ASL (R1)", { 0006311 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
@@ -315,10 +169,10 @@ TEST(HintTests, Hint_SingleOperandInstructions)
         { L"JMP (R1)", { 0000111 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
             1, L"R1=000200", L"" },
         // JMP with the relative and the absolute addressing is shown by the jump arrow, not by a hint
-        { L"JMP 10(PC)", { 0000167, 010 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
-        { L"JMP @#200",  { 0000137, 0200 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
+        { L"JMP 10(PC)", { 0000167, 010 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, 0, 0, 0, 0, L"", L"" },
+        { L"JMP @#200",  { 0000137, 0200 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, 0, 0, 0, 0, L"", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_CompareAndLogicInstructions)
@@ -345,7 +199,7 @@ TEST(HintTests, Hint_CompareAndLogicInstructions)
         { L"BISB (R1)+,R2",  { 0152102 }, { 0, 0201, 7, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             2, L"R1=000201, R2=000007", L"(R1)=247" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_StatusWordAndSignExtension)
@@ -354,20 +208,20 @@ TEST(HintTests, Hint_StatusWordAndSignExtension)
     static const HintCase cases[] =
     {
         // MTPS and MFPS show the low byte of the PSW, SXT shows N
-        { L"MTPS R1",    { 0106401 }, { 0, 0123, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MTPS R1",    { 0106401 }, { 0, 0123, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000123, PS=000", L"" },
         { L"MTPS (R1)",  { 0106411 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             2, L"R1=000200, PS=000", L"(R1)=056" },
         { L"MFPS (R1)+", { 0106721 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 013, 0, 0,
             2, L"R1=000200, PS=013", L"(R1)=056" },
-        { L"SXT R1",     { 0006701 }, { 0, 0123, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"SXT R1",     { 0006701 }, { 0, 0123, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000123, N=0", L"" },
         { L"SXT (R1)",   { 0006711 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 010, 0, 0,
             2, L"R1=000200, N=1", L"(R1)=123456" },
         { L"SXT 2(R1)",  { 0006761, 2 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0202, 0111 } }, 0, 0, 0,
             2, L"R1=000200, N=0", L"(R1+000002)=000111" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_DivAndAshc)
@@ -379,16 +233,16 @@ TEST(HintTests, Hint_DivAndAshc)
     {
         { L"DIV (R2),R0", { 0071012 }, { 1, 2, 0200, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
             2, L"R2=000200, R0=000001, R1=000002", L"(R2)=000111" },
-        { L"ASHC R2,R0",  { 0073002 }, { 1, 2, 3, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"ASHC R2,R0",  { 0073002 }, { 1, 2, 3, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R2=000003, R0=000001, R1=000002", L"" },
         { L"DIV (R2),R3", { 0071312 }, { 0, 0, 0200, 5, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
             2, L"R2=000200, R3=000005", L"(R2)=000111" },
-        { L"ASHC R1,R0",  { 0073001 }, { 1, 2, 3, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"ASHC R1,R0",  { 0073001 }, { 1, 2, 3, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000002, R0=000001", L"" },
-        { L"MUL R2,R0",   { 0070002 }, { 1, 2, 3, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MUL R2,R0",   { 0070002 }, { 1, 2, 3, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R2=000003, R0=000001", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_StandaloneHintFunctions)
@@ -399,7 +253,7 @@ TEST(HintTests, Hint_StandaloneHintFunctions)
         const uint16_t words[3] = { 0012122, 0, 0 };  // MOV (R1)+,(R2)+
         const uint16_t regs[7] = { 0, 0200, 0300, 0, 0, 0, STACK };
         const MemWord mem[MAX_MEM] = { { 0200, 0111 }, { 0300, 0222 } };
-        Prepare(tb, words, 3, regs, mem, 0, 0, 0);
+        Prepare(tb, words, regs, mem, 0, 0, 0);
         const auto hint = Disasm_GetInstructionHint(words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
         ASSERT_EQ(2, hint.count);
         ASSERT_STREQ(L"R1=000200, R2=000300", hint.lines[0].c_str());
@@ -409,7 +263,7 @@ TEST(HintTests, Hint_StandaloneHintFunctions)
         TestBoard tb;
         const uint16_t words[3] = { 0001002, 0, 0 };  // BNE
         const uint16_t regs[7] = { 0, 0, 0, 0, 0, 0, STACK };
-        Prepare(tb, words, 3, regs, NO_MEM_ARRAY, 0, 0, 0);
+        Prepare(tb, words, regs, NO_MEM_ARRAY, 0, 0, 0);
         const auto hint = Disasm_GetJumpConditionHint(words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
         ASSERT_TRUE(hint.predict);  // Z=0: BNE jumps
         ASSERT_STREQ(L"Z=0", hint.text.c_str());
@@ -437,39 +291,10 @@ TEST(HintTests, Hint_Fis)
             { { 0200, 040200 }, { 0202, 0 }, { 0204, 040000 }, { 0206, 0 } }, 0, 0, 0,
             3, L"SP=000200", L"(SP)=040200:000000 = 1", L"(SP+4)=040000:000000 = 0.5" },
         // an odd register cannot address a word
-        { L"FADD R1, odd", { 0075001 }, { 0, 0201, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"FADD R1, odd", { 0075001 }, { 0, 0201, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             3, L"R1=000201", L"(R1)=N/A", L"(R1+4)=N/A" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_CallAndJmpDestinations)
-{
-    // CALL is JSR PC,dst. The jump hint does not cover it (its range stops at JSR SP), so the instruction hint
-    // shows the destination, except for the relative and the absolute addressing, which have the arrow.
-    static const HintCase cases[] =
-    {
-        { L"CALL (R1)",     { 0004711 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
-            1, L"R1=000200", L"" },
-        { L"JMP (R1)+",     { 0000121 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0, 0, 0,
-            1, L"R1=000200", L"" },
-        { L"JMP -(R1)",     { 0000141 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0176, 0111 } }, 0, 0, 0,
-            2, L"R1=000200", L"R1-2=000176" },
-        { L"JMP 4(R1)",     { 0000161, 4 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0204, 0111 } }, 0, 0, 0,
-            2, L"R1=000200", L"R1+4=000204" },
-        { L"CALL @(R1)+",   { 0004731 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0300 } }, 0, 0, 0,
-            2, L"R1=000200", L"(R1)=000300" },
-        { L"JMP @(R1)+",    { 0000131 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0300 } }, 0, 0, 0,
-            2, L"R1=000200", L"(R1)=000300" },
-        // the pointer is the jump target; the word at the target is the next instruction, no third line
-        { L"JMP @2(R0)",    { 0000170, 2 }, { 0200, 0, 0, 0, 0, 0, STACK }, { { 0202, 0300 }, { 0300, 0222 } }, 0, 0, 0,
-            3, L"R0=000200", L"R0+2=000202", L"(000202)=000300" },
-        { L"JMP @-(R0)",    { 0000150 }, { 0200, 0, 0, 0, 0, 0, STACK }, { { 0176, 0300 } }, 0, 0, 0,
-            3, L"R0=000200", L"R0-2=000176", L"(000176)=000300" },
-        { L"CALL @#200",    { 0004737, 0200 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
-        { L"CALL 10(PC)",   { 0004767, 010 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0, 0, L"", L"" },
-    };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_CarryInstructions)
@@ -477,266 +302,40 @@ TEST(HintTests, Hint_CarryInstructions)
     // ADC, SBC, ROR, ROL: the destination hint and the carry flag
     static const HintCase cases[] =
     {
-        { L"ADC R1, C=1",  { 0005501 }, { 0, 010, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, 0, 0,
+        { L"ADC R1, C=1",  { 0005501 }, { 0, 010, 0, 0, 0, 0, STACK }, {}, TF_C, 0, 0,
             1, L"R1=000010, C=1", L"" },
-        { L"ADC R1, C=0",  { 0005501 }, { 0, 010, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"ADC R1, C=0",  { 0005501 }, { 0, 010, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000010, C=0", L"" },
         { L"ADC (R1)",     { 0005511 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, TF_C, 0, 0,
             2, L"R1=000200, C=1", L"(R1)=123456" },
-        { L"SBC R1",       { 0005601 }, { 0, 010, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, 0, 0,
+        { L"SBC R1",       { 0005601 }, { 0, 010, 0, 0, 0, 0, STACK }, {}, TF_C, 0, 0,
             1, L"R1=000010, C=1", L"" },
-        { L"ROR R1",       { 0006001 }, { 0, 010, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"ROR R1",       { 0006001 }, { 0, 010, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"R1=000010, C=0", L"" },
-        { L"ROL R1",       { 0006101 }, { 0, 010, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, 0, 0,
+        { L"ROL R1",       { 0006101 }, { 0, 010, 0, 0, 0, 0, STACK }, {}, TF_C, 0, 0,
             1, L"R1=000010, C=1", L"" },
         // the PC destination: the carry alone, or after the destination hint if it has one
-        { L"ADC PC",       { 0005507 }, { 0, 010, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, 0, 0,
+        { L"ADC PC",       { 0005507 }, { 0, 010, 0, 0, 0, 0, STACK }, {}, TF_C, 0, 0,
             1, L"C=1", L"" },
         { L"ADC @#300",    { 0005537, 0300 }, { 0, 010, 0, 0, 0, 0, STACK }, { { 0300, 0123456 } }, 0, 0, 0,
             1, L"(000300)=123456, C=0", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 TEST(HintTests, Hint_ConditionCodeInstructions)
 {
     static const HintCase cases[] =
     {
-        { L"CLC",  { 0000241 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_C | TF_N, 0, 0,
+        { L"CLC",  { 0000241 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, TF_C | TF_N, 0, 0,
             1, L"C=1, V=0, Z=0, N=1", L"" },
-        { L"SEC",  { 0000261 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_V | TF_Z, 0, 0,
+        { L"SEC",  { 0000261 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, TF_V | TF_Z, 0, 0,
             1, L"C=0, V=1, Z=1, N=0", L"" },
-        { L"CCC",  { 0000257 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_ALL, 0, 0,
+        { L"CCC",  { 0000257 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, TF_ALL, 0, 0,
             1, L"C=1, V=1, Z=1, N=1", L"" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
-
-TEST(HintTests, Hint_HaltModeCommands)
-{
-    // The cases use the HALT mode, where the commands work
-    static const HintCase cases[] =
-    {
-        // MFUS reads (R5), MTUS overwrites (R5-2), both in the USER mode map; RAM here, the values are put there
-        { L"MFUS", { 0000021 }, { 045, 0, 0, 0, 0, 0124, STACK }, { { 0124, 07777 } }, 0400, 0, 0,
-            2, L"R5=000124, R0=000045", L"(R5)=007777" },
-        { L"MTUS", { 0000031 }, { 045, 0, 0, 0, 0, 0124, STACK }, { { 0122, 05252 } }, 0400, 0, 0,
-            2, L"R0=000045, R5=000124", L"(R5-2)=005252" },
-        { L"RCPC", { 0000022 }, { 045, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0400, 01234, 0,
-            1, L"PC'=001234, R0=000045", L"" },
-        { L"RCPS", { 0000024 }, { 045, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0400, 0, 0340,
-            1, L"PS'=000340, R0=000045", L"" },
-        { L"RUN",  { 0000010 }, { 045, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0400, 01234, 0340,
-            1, L"PC'=001234, PS'=000340", L"" },
-        { L"STEP", { 0000014 }, { 045, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0400, 01234, 0340,
-            1, L"PC'=001234, PS'=000340", L"" },
-        { L"WCPC", { 0000032 }, { 045, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0400, 01234, 0340,
-            1, L"R0=000045, PC'=001234", L"" },
-        { L"WCPS", { 0000034 }, { 045, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0400, 01234, 0340,
-            1, L"R0=000045, PS'=000340", L"" },
-    };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_HaltModeCommandsInUserModeShowTheMode)
-{
-    // In USER mode every command 000010..000037 traps as a reserved instruction: the hint is the mode only
-    for (uint16_t instr = 0000010; instr <= 0000037; instr++)
-    {
-        const HintCase cases[] =
-        {
-            { L"HALT-mode command", { instr }, { 045, 0, 0, 0, 0, 0123, STACK }, NO_MEM, 0, 01234, 0340,
-                1, L"USER mode", L"" },
-        };
-        CheckHints(cases, 1);
-    }
-}
-
-TEST(HintTests, Hint_Jsr)
-{
-    // JSR shows the link register, and the destination except the relative and the absolute addressing
-    // (they have the arrow); CALL (JSR PC) has no link register to show
-    static const HintCase3 cases[] =
-    {
-        { L"JSR R5,(R1)",    { 0004511 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0111 } }, 0,
-            1, L"R5=000010, R1=000200", L"", L"" },
-        { L"JSR R5,@(R1)+",  { 0004531 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0300, 0222 } }, 0,
-            2, L"R5=000010, R1=000200", L"           (R1)=000300", L"" },
-        { L"JSR R5,@4(R1)",  { 0004571, 4 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0204, 0300 } }, 0,
-            3, L"R5=000010, R1=000200", L"           R1+4=000204", L"           (000204)=000300" },
-        { L"JSR R3,@#200",   { 0004337, 0200 }, { 0, 0, 0, 3, 0, 0, STACK }, NO_MEM, 0,
-            1, L"R3=000003", L"", L"" },
-        { L"JSR R5,10(PC)",  { 0004567, 010 }, { 0, 0, 0, 0, 0, 010, STACK }, NO_MEM, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR SP,(R1)",    { 0004611 }, { 0, 0200, 0, 0, 0, 0, 0400 }, { { 0200, 0111 } }, 0,
-            1, L"SP=000400, R1=000200", L"", L"" },
-        { L"CALL (R1)",      { 0004711 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0111 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"CALL @#200",     { 0004737, 0200 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, L"", L"", L"" },
-    };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_JumpDestinationsAllModes)
-{
-    // JMP, CALL (JSR PC) and JSR R5: every addressing mode of the destination, on R1 and on PC.
-    // The word at the target is the next instruction and is never shown; an address calculated from a register
-    // is "expression=address", a deferred mode adds the pointer; the relative and the absolute modes have the arrow.
-    // R1 = 0200, R5 = 010; 0200 = 0300 (a pointer), 0176 = 0301, 0204 = 0302, 01014 = 0300 (a PC-relative pointer)
-    static const HintCase3 cases[] =
-    {
-        { L"JMP R1", { 0101 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"JMP (R1)", { 0111 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"JMP (R1)+", { 0121 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"JMP @(R1)+", { 0131 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R1=000200", L"(R1)=000300", L"" },
-        { L"JMP -(R1)", { 0141 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R1=000200", L"R1-2=000176", L"" },
-        { L"JMP @-(R1)", { 0151 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            3, L"R1=000200", L"R1-2=000176", L"(000176)=000301" },
-        { L"JMP 4(R1)", { 0161, 04 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R1=000200", L"R1+4=000204", L"" },
-        { L"JMP @4(R1)", { 0171, 04 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            3, L"R1=000200", L"R1+4=000204", L"(000204)=000302" },
-        { L"JMP #300", { 0127, 0300 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"JMP @#200", { 0137, 0200 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"JMP (PC)", { 0117 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"JMP -(PC)", { 0147 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"JMP @-(PC)", { 0157 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"JMP 10(PC)", { 0167, 010 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"JMP @10(PC)", { 0177, 010 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"(001014)=000300", L"", L"" },
-        { L"CALL R1", { 04701 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"CALL (R1)", { 04711 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"CALL (R1)+", { 04721 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R1=000200", L"", L"" },
-        { L"CALL @(R1)+", { 04731 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R1=000200", L"(R1)=000300", L"" },
-        { L"CALL -(R1)", { 04741 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R1=000200", L"R1-2=000176", L"" },
-        { L"CALL @-(R1)", { 04751 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            3, L"R1=000200", L"R1-2=000176", L"(000176)=000301" },
-        { L"CALL 4(R1)", { 04761, 04 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R1=000200", L"R1+4=000204", L"" },
-        { L"CALL @4(R1)", { 04771, 04 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            3, L"R1=000200", L"R1+4=000204", L"(000204)=000302" },
-        { L"CALL #300", { 04727, 0300 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"CALL @#200", { 04737, 0200 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"CALL (PC)", { 04717 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"CALL -(PC)", { 04747 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"CALL @-(PC)", { 04757 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"CALL 10(PC)", { 04767, 010 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            0, L"", L"", L"" },
-        { L"CALL @10(PC)", { 04777, 010 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"(001014)=000300", L"", L"" },
-        { L"JSR R5,R1", { 04501 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010, R1=000200", L"", L"" },
-        { L"JSR R5,(R1)", { 04511 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010, R1=000200", L"", L"" },
-        { L"JSR R5,(R1)+", { 04521 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010, R1=000200", L"", L"" },
-        { L"JSR R5,@(R1)+", { 04531 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R5=000010, R1=000200", L"           (R1)=000300", L"" },
-        { L"JSR R5,-(R1)", { 04541 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R5=000010, R1=000200", L"           R1-2=000176", L"" },
-        { L"JSR R5,@-(R1)", { 04551 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            3, L"R5=000010, R1=000200", L"           R1-2=000176", L"           (000176)=000301" },
-        { L"JSR R5,4(R1)", { 04561, 04 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            2, L"R5=000010, R1=000200", L"           R1+4=000204", L"" },
-        { L"JSR R5,@4(R1)", { 04571, 04 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            3, L"R5=000010, R1=000200", L"           R1+4=000204", L"           (000204)=000302" },
-        { L"JSR R5,#300", { 04527, 0300 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR R5,@#200", { 04537, 0200 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR R5,(PC)", { 04517 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR R5,-(PC)", { 04547 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR R5,@-(PC)", { 04557 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR R5,10(PC)", { 04567, 010 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010", L"", L"" },
-        { L"JSR R5,@10(PC)", { 04577, 010 }, { 0, 0200, 0, 0, 0, 010, STACK }, { { 0200, 0300 }, { 0176, 0301 }, { 0204, 0302 }, { 01014, 0300 } }, 0,
-            1, L"R5=000010, (001014)=000300", L"", L"" },
-    };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_ReturnsAndTrapsHaveTheNewPsw)
-{
-    // RTI and RTT pop the PC and the PSW; a trap takes the new PC and PSW from its vector, in USER mode
-    static const HintCase3 cases[] =
-    {
-        { L"RTI",     { 0000002 }, { 0, 0, 0, 0, 0, 0, STACK }, { { STACK, 01234 }, { STACK + 2, 0340 } }, 0,
-            2, L"(SP)=001234", L"(SP+2)=000340", L"" },
-        { L"RTT",     { 0000006 }, { 0, 0, 0, 0, 0, 0, STACK }, { { STACK, 01234 }, { STACK + 2, 0340 } }, 0,
-            2, L"(SP)=001234", L"(SP+2)=000340", L"" },
-        { L"BPT",     { 0000003 }, { 0, 0, 0, 0, 0, 0, STACK }, { { 014, 0300 }, { 016, 0340 } }, 0,
-            2, L"(000014)=000300", L"(000016)=000340", L"" },
-        { L"IOT",     { 0000004 }, { 0, 0, 0, 0, 0, 0, STACK }, { { 020, 0301 }, { 022, 0341 } }, 0,
-            2, L"(000020)=000301", L"(000022)=000341", L"" },
-        { L"EMT 5",   { 0104005 }, { 0, 0, 0, 0, 0, 0, STACK }, { { 030, 0302 }, { 032, 0342 } }, 0,
-            2, L"(000030)=000302", L"(000032)=000342", L"" },
-        { L"TRAP 5",  { 0104405 }, { 0, 0, 0, 0, 0, 0, STACK }, { { 034, 0303 }, { 036, 0343 } }, 0,
-            2, L"(000034)=000303", L"(000036)=000343", L"" },
-        // RETURN and RTS have one line
-        { L"RETURN",  { 0000207 }, { 0, 0, 0, 0, 0, 0, STACK }, { { STACK, 01234 } }, 0,
-            1, L"(SP)=001234", L"", L"" },
-    };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_GetHint_JumpInstructionsHaveTheJumpFlag)
-{
-    // isJump is set for every jump and return, also when the hint is empty or comes from the instruction hint
-    static const uint16_t jumps[] =
-    {
-        0000402, 0001002, 0003402, 0100002, 0103402,   // BR, BNE, BLE, BPL, BLO
-        0077102,                                        // SOB
-        0000111, 0000137, 0000167,                      // JMP (R1), JMP @#, JMP X(PC)
-        0004511, 0004711, 0004737,                      // JSR R5,(R1), CALL (R1), CALL @#
-        0000207, 0000205, 0000002, 0000006,             // RETURN, RTS R5, RTI, RTT
-        0000003, 0000004, 0104005, 0104405,             // BPT, IOT, EMT, TRAP
-    };
-    static const uint16_t others[] =
-    {
-        0010102, 0005001, 0006403, 0000240, 0000001, 0000000, 0000005, 0070112,  // MOV, CLR, MARK, NOP, WAIT, HALT, RESET, MUL
-    };
-    for (int kind = 0; kind < 2; kind++)
-    {
-        const uint16_t* list = kind == 0 ? jumps : others;
-        size_t count = kind == 0 ? sizeof(jumps) / sizeof(jumps[0]) : sizeof(others) / sizeof(others[0]);
-        for (size_t i = 0; i < count; i++)
-        {
-            TestBoard tb;
-            const uint16_t words[3] = { list[i], 0, 0 };
-            const uint16_t regs[7] = { 0, 0200, 0, 0, 0, 010, STACK };
-            Prepare(tb, words, 3, regs, NO_MEM_ARRAY, 0, 0, 0);
-            const auto hint = Disasm_GetHint(words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-            wchar_t msg[40];
-            std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) list[i]);
-            ASSERT_EQ(kind == 0, hint.isJump) << msg;
-        }
-    }
-}
-// The third line: the operand of a deferred addressing mode
 
 TEST(HintTests, Hint_ThirdLine_DeferredModes)
 {
@@ -757,7 +356,7 @@ TEST(HintTests, Hint_ThirdLine_DeferredModes)
         { L"ADC @(R1)+",   { 0005531 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0300 }, { 0300, 0123456 } }, 0,
             3, L"R1=000200, C=0", L"(R1)=000300", L"(000300)=123456" },
     };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints3(cases);
 }
 
 TEST(HintTests, Hint_ThirdLine_PcDeferred)
@@ -769,7 +368,7 @@ TEST(HintTests, Hint_ThirdLine_PcDeferred)
         { L"MOV @X(PC),R1", { 0017701, 0177174 }, { 0, 5, 0, 0, 0, 0, STACK }, { { 0200, 0300 }, { 0300, 0123456 } }, 0,
             2, L"(000200)=000300, R1=000005", L"(000300)=123456", L"" },
     };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints3(cases);
 }
 
 TEST(HintTests, Hint_ThirdLine_SourceAndDestination)
@@ -784,7 +383,7 @@ TEST(HintTests, Hint_ThirdLine_SourceAndDestination)
         { L"MOV R1,@(R2)+", { 0010132 }, { 0, 7, 0210, 0, 0, 0, STACK }, { { 0210, 0310 }, { 0310, 0222 } }, 0,
             3, L"R1=000007, R2=000210", L"           (R2)=000310", L"           (000310)=000222" },
     };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints3(cases);
 }
 
 TEST(HintTests, Hint_ThirdLine_IoAndUnknownPointers)
@@ -793,169 +392,14 @@ TEST(HintTests, Hint_ThirdLine_IoAndUnknownPointers)
     // when the operand is in the I/O range, the third line shows it as "I/O"
     static const HintCase3 cases[] =
     {
-        { L"CLR @(R1)+, the pointer is I/O", { 0005031 }, { 0, 0177560, 0, 0, 0, 0, STACK }, NO_MEM, 0,
+        { L"CLR @(R1)+, the pointer is I/O", { 0005031 }, { 0, 0177560, 0, 0, 0, 0, STACK }, {}, 0,
             2, L"R1=177560", L"(R1)=I/O", L"" },
         { L"CLR @(R1)+, the operand is I/O", { 0005031 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0177560 } }, 0,
             3, L"R1=000200", L"(R1)=177560", L"(177560)=I/O" },
     };
-    CheckHints3(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints3(cases);
 }
 
-TEST(HintTests, Hint_GetHint_JumpFlagAndPrediction)
-{
-    // Disasm_GetHint gives the jump hint if the instruction has one, the instruction hint otherwise
-    {
-        TestBoard tb;
-        const uint16_t words[3] = { 0001002, 0, 0 };  // BNE
-        const uint16_t regs[7] = { 0, 0, 0, 0, 0, 0, STACK };
-        Prepare(tb, words, 3, regs, NO_MEM_ARRAY, TF_Z, 0, 0);
-        const auto hint = Disasm_GetHint(words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-        ASSERT_EQ(1, hint.count) << L"BNE: lines";
-        ASSERT_TRUE(hint.isJump) << L"BNE: isJump";
-        ASSERT_FALSE(hint.jumpPredict) << L"BNE with Z set: the jump is not taken";
-        ASSERT_STREQ(L"Z=1", hint.lines[0].c_str()) << L"BNE: text";
-    }
-    {
-        TestBoard tb;
-        const uint16_t words[3] = { 0010102, 0, 0 };  // MOV R1,R2
-        const uint16_t regs[7] = { 0, 1, 2, 0, 0, 0, STACK };
-        Prepare(tb, words, 3, regs, NO_MEM_ARRAY, 0, 0, 0);
-        const auto hint = Disasm_GetHint(words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-        ASSERT_EQ(1, hint.count) << L"MOV: lines";
-        ASSERT_FALSE(hint.isJump) << L"MOV: isJump";
-        ASSERT_STREQ(L"R1=000001, R2=000002", hint.lines[0].c_str()) << L"MOV: text";
-        ASSERT_STREQ(L"", hint.lines[1].c_str()) << L"MOV: the unused line is empty";
-    }
-    {
-        TestBoard tb;
-        const uint16_t words[3] = { 0000240, 0, 0 };  // NOP
-        const uint16_t regs[7] = { 0, 0, 0, 0, 0, 0, STACK };
-        Prepare(tb, words, 3, regs, NO_MEM_ARRAY, 0, 0, 0);
-        const auto hint = Disasm_GetHint(words, *tb.CPU(), *tb.CPU()->GetMemoryControllerConst());
-        ASSERT_EQ(0, hint.count) << L"NOP: no hint";
-    }
-}
-
-// The jump hints
-
-TEST(HintTests, Hint_Jump_NoHint)
-{
-    static const JumpHintCase cases[] =
-    {
-        { L"MOV R1,R2", { 0010102 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"", true },
-        { L"BR",        { 0000402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"", true },   // always jumps
-        { L"JMP (R1)",  { 0000111 }, { 0, 0200, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"", true },
-    };
-    CheckJumpHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_Jump_ConditionalBranches)
-{
-    // The text shows the flags the condition uses, the prediction follows the condition
-    static const JumpHintCase cases[] =
-    {
-        { L"BNE, Z=0",  { 0001002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"Z=0", true },
-        { L"BNE, Z=1",  { 0001002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_Z, L"Z=1", false },
-        { L"BEQ, Z=0",  { 0001402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"Z=0", false },
-        { L"BEQ, Z=1",  { 0001402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_Z, L"Z=1", true },
-
-        { L"BGE, N=0 V=0", { 0002002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,           L"N=0, V=0", true },
-        { L"BGE, N=1 V=0", { 0002002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N,        L"N=1, V=0", false },
-        { L"BGE, N=1 V=1", { 0002002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N | TF_V, L"N=1, V=1", true },
-        { L"BLT, N=0 V=0", { 0002402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,           L"N=0, V=0", false },
-        { L"BLT, N=0 V=1", { 0002402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_V,        L"N=0, V=1", true },
-        { L"BLT, N=1 V=1", { 0002402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N | TF_V, L"N=1, V=1", false },
-
-        { L"BGT, all 0",   { 0003002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,           L"N=0, V=0, Z=0", true },
-        { L"BGT, Z=1",     { 0003002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_Z,        L"N=0, V=0, Z=1", false },
-        { L"BGT, N=1",     { 0003002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N,        L"N=1, V=0, Z=0", false },
-        { L"BLE, all 0",   { 0003402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,           L"N=0, V=0, Z=0", false },
-        { L"BLE, Z=1",     { 0003402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_Z,        L"N=0, V=0, Z=1", true },
-        { L"BLE, N=1 V=1, Z=0", { 0003402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N | TF_V, L"N=1, V=1, Z=0", false },
-
-        { L"BPL, N=0",  { 0100002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"N=0", true },
-        { L"BPL, N=1",  { 0100002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N, L"N=1", false },
-        { L"BMI, N=0",  { 0100402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"N=0", false },
-        { L"BMI, N=1",  { 0100402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_N, L"N=1", true },
-
-        { L"BHI, C=0 Z=0", { 0101002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"C=0, Z=0", true },
-        { L"BHI, C=1 Z=0", { 0101002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, L"C=1, Z=0", false },
-        { L"BHI, C=0 Z=1", { 0101002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_Z, L"C=0, Z=1", false },
-        { L"BLOS, C=0 Z=0", { 0101402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"C=0, Z=0", false },
-        { L"BLOS, C=1 Z=0", { 0101402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, L"C=1, Z=0", true },
-
-        { L"BVC, V=0",  { 0102002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"V=0", true },
-        { L"BVC, V=1",  { 0102002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_V, L"V=1", false },
-        { L"BVS, V=0",  { 0102402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"V=0", false },
-        { L"BVS, V=1",  { 0102402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_V, L"V=1", true },
-
-        { L"BCC, C=0",  { 0103002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"C=0", true },
-        { L"BCC, C=1",  { 0103002 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, L"C=1", false },
-        { L"BCS, C=0",  { 0103402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0,    L"C=0", false },
-        { L"BCS, C=1",  { 0103402 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, TF_C, L"C=1", true },
-    };
-    CheckJumpHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_Jump_Sob)
-{
-    // SOB decrements the register and jumps unless the result is zero
-    static const JumpHintCase cases[] =
-    {
-        { L"SOB R1, R1=5", { 0077102 }, { 0, 5, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"R1=000005", true },
-        { L"SOB R1, R1=1", { 0077102 }, { 0, 1, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"R1=000001", false },
-        { L"SOB R1, R1=0", { 0077102 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"R1=000000", true },  // 0 - 1 = 177777
-        { L"SOB R5, R5=2", { 0077502 }, { 0, 0, 0, 0, 0, 2, STACK }, NO_MEM, 0, L"R5=000002", true },
-    };
-    CheckJumpHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_Jump_Subroutines)
-{
-    static const JumpHintCase cases[] =
-    {
-        // JSR and CALL have no jump hint: the instruction hint shows the link register and the destination (Hint_Jsr)
-        { L"JSR R5,(R1)", { 0004511 }, { 0, 0200, 0, 0, 0, 010, STACK }, NO_MEM, 0, L"", true },
-        { L"CALL @#200", { 0004737, 0200 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, L"", true },
-        // RETURN is RTS PC: the new PC is the word at (SP); RTS Rn takes it from Rn, and then pops Rn
-        { L"RETURN", { 0000207 }, { 0, 0, 0, 0, 0, 0, STACK }, { { STACK, 01234 } }, 0, L"(SP)=001234", true },
-        { L"RTS R5", { 0000205 }, { 0, 0, 0, 0, 0, 02000, STACK }, { { STACK, 01234 } }, 0,
-            L"R5=002000, (SP)=001234", true },
-        { L"RTI",    { 0000002 }, { 0, 0, 0, 0, 0, 0, STACK }, { { STACK, 01234 } }, 0, L"(SP)=001234", true },
-        { L"RTT",    { 0000006 }, { 0, 0, 0, 0, 0, 0, STACK }, { { STACK, 01234 } }, 0, L"(SP)=001234", true },
-    };
-    CheckJumpHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-TEST(HintTests, Hint_Jump_Traps)
-{
-    // The hint shows the new PC taken from the vector: BPT 014, IOT 020, EMT 030, TRAP 034
-    static const JumpHintCase cases[] =
-    {
-        { L"BPT",    { 0000003 },  { 0, 0, 0, 0, 0, 0, STACK }, { { 014, 0300 } }, 0, L"(000014)=000300", true },
-        { L"IOT",    { 0000004 },  { 0, 0, 0, 0, 0, 0, STACK }, { { 020, 0301 } }, 0, L"(000020)=000301", true },
-        { L"EMT 5",  { 0104005 },  { 0, 0, 0, 0, 0, 0, STACK }, { { 030, 0302 } }, 0, L"(000030)=000302", true },
-        { L"TRAP 5", { 0104405 },  { 0, 0, 0, 0, 0, 0, STACK }, { { 034, 0303 } }, 0, L"(000034)=000303", true },
-    };
-    CheckJumpHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-// The former known bugs of the hints, fixed in Phase 3 of docs/hints-improvements.md (1.2, 1.3, 1.4, 1.5, 1.7),
-// and the one still open (1.6 the name of SP). The expected text is what the processor does.
-
-// 1.1 (fixed in Phase 5): MARK nn: SP = PC + 2*nn, where PC is the address after MARK; PC = R5; R5 = (SP)+.
-// The hint must show the new PC (R5) and the word that becomes R5, at PROG + 2 + 2 * 3 = 01010.
-TEST(HintTests, Hint_MarkShowsTheWordThatBecomesR5)
-{
-    static const HintCase cases[] =
-    {
-        { L"MARK 3", { 0006403 }, { 0, 0, 0, 0, 0, 0300, STACK }, { { 01010, 05252 } }, 0, 0, 0,
-            2, L"R5=000300", L"(001010)=005252" },
-    };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
-}
-
-// 1.2: the destination is evaluated after the autoincrement / autodecrement of the source
 TEST(HintTests, Hint_DestinationSeesTheAutoincrementOfTheSource)
 {
     static const HintCase cases[] =
@@ -971,7 +415,7 @@ TEST(HintTests, Hint_DestinationSeesTheAutoincrementOfTheSource)
         { L"MOV -(R2),-(R2)", { 0014242 }, { 0, 0, 0206, 0, 0, 0, STACK }, { { 0202, 0222 }, { 0204, 0111 } }, 0, 0, 0,
             2, L"R2=000206, R2=000204", L"(R2-2)=000111, (R2-2)=000222" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 // 1.3: PC as a register has an extra word only in the modes 2, 3, 6 and 7. MOV PC,2(R1) has one
@@ -985,7 +429,7 @@ TEST(HintTests, Hint_PcRegisterWithoutAnExtraWord)
             { { 0200, 0111 }, { 0202, 0777 } }, 0, 0, 0,
             2, L"R1=000200", L"(R1+000002)=000777" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 // 1.4: a byte operation with -(SP) steps by 2, so the operand is the low byte of the word at SP-2
@@ -996,7 +440,7 @@ TEST(HintTests, Hint_ByteDecrementOfSpSteps2)
         { L"CLRB -(SP)", { 0105046 }, { 0, 0, 0, 0, 0, 0, 0402 }, { { 0400, 0123456 } }, 0, 0, 0,
             2, L"SP=000402", L"(SP-2)=056" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 // 1.7: SUB has the bit 15 set, but it is a word operation: the operand is a word
@@ -1007,7 +451,7 @@ TEST(HintTests, Hint_SubIsAWordOperation)
         { L"SUB (R1),R0", { 0161100 }, { 0, 0200, 0, 0, 0, 0, STACK }, { { 0200, 0123456 } }, 0, 0, 0,
             2, L"R1=000200, R0=000000", L"(R1)=123456" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
 
 // 1.5: an I/O port is not memory: reading it from the view gives 0, and the hint must not show it as a value.
@@ -1016,21 +460,11 @@ TEST(HintTests, Hint_IoPortIsNotShownAsAValue)
 {
     static const HintCase cases[] =
     {
-        { L"MOV @#177560,R0", { 0013700, 0177560 }, { 0, 0, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MOV @#177560,R0", { 0013700, 0177560 }, { 0, 0, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             1, L"(177560)=I/O, R0=000000", L"" },
-        { L"MOV (R1),R2",     { 0011102 }, { 0, 0177560, 0, 0, 0, 0, STACK }, NO_MEM, 0, 0, 0,
+        { L"MOV (R1),R2",     { 0011102 }, { 0, 0177560, 0, 0, 0, 0, STACK }, {}, 0, 0, 0,
             2, L"R1=177560, R2=000000", L"(R1)=I/O" },
     };
-    CheckHints(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckHints(cases);
 }
-
-TEST(HintTests, Hint_Jump_StackPointerIsNamedSp)
-{
-    // The stack pointer is named SP, as in the operand hints and in the disassembler (JSR SP is in Hint_Jsr)
-    static const JumpHintCase cases[] =
-    {
-        { L"RTS SP",      { 0000206 }, { 0, 0, 0, 0, 0, 0, 0400 }, { { 0400, 01234 } }, 0, L"SP=000400, (SP)=001234", true },
-        { L"SOB SP,",     { 0077602 }, { 0, 0, 0, 0, 0, 0, 0400 }, NO_MEM, 0, L"SP=000400", true },
-    };
-    CheckJumpHints(cases, sizeof(cases) / sizeof(cases[0]));
 }

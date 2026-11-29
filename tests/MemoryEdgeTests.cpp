@@ -11,13 +11,13 @@ protected:
     CSecondMemoryController* ppu;
     void SetUp() override
     {
-        CProcessor::Init(); board=std::make_unique<CMotherboard>(); board->Reset();
+        board=std::make_unique<CMotherboard>(); board->Reset();
         cpu=static_cast<CFirstMemoryController*>(board->GetCPUMemoryController());
         ppu=static_cast<CSecondMemoryController*>(board->GetPPUMemoryController());
         board->GetPPU()->InterruptProcessing(); ppu->SetWord(0177716,false,0100000); board->GetCPU()->InterruptProcessing();
         for (auto* processor : {board->GetCPU(),board->GetPPU()}) { processor->SetPSW(0); processor->SetPC(01000); processor->SetSP(0400); }
     }
-    void TearDown() override { board.reset(); CProcessor::Done(); }
+    void TearDown() override { board.reset(); }
     uint16_t C(uint16_t address) { return cpu->GetWord(address,false,false); }
     uint16_t P(uint16_t address) { return ppu->GetWord(address,false,false); }
     static int Signed7(unsigned value) { return value&64 ? int(value)-128 : int(value); }

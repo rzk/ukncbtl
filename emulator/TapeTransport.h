@@ -4,21 +4,25 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace tape
 {
-class State
+class Transport
 {
 public:
-    void Insert(bool recording) { inserted_ = true; recording_ = recording; playing_ = false; }
-    void Eject() { inserted_ = recording_ = playing_ = false; }
-    bool Play() { if (!inserted_ || playing_) return false; playing_ = true; return true; }
-    bool Stop() { const bool wasPlaying = playing_; playing_ = false; return wasPlaying; }
-    bool Inserted() const { return inserted_; }
-    bool Recording() const { return recording_; }
+    bool Play(bool inserted)
+    {
+        if (!inserted || playing_) return false;
+        playing_ = true;
+        return true;
+    }
+
+    bool Stop() { return std::exchange(playing_, false); }
     bool Playing() const { return playing_; }
+
 private:
-    bool inserted_ = false, recording_ = false, playing_ = false;
+    bool playing_ = false;
 };
 struct BatchResult
 {

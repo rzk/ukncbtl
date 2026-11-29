@@ -20,7 +20,7 @@ protected:
     preview_debugger::Processor processor = preview_debugger::Processor::cpu;
     void SetUp() override
     {
-        CProcessor::Init(); board = std::make_unique<CMotherboard>(); board->Reset();
+        board = std::make_unique<CMotherboard>(); board->Reset();
         board->GetCPU()->SetDCLOPin(true); board->GetPPU()->SetDCLOPin(true);
         auto* cpu = board->GetCPU();
         cpu->SetACLOPin(true); cpu->SetDCLOPin(false); cpu->SetACLOPin(false); cpu->InterruptProcessing();
@@ -29,7 +29,7 @@ protected:
         cpu->GetMemoryController()->SetWord(01002, false, 0000240);
         debugger = std::make_unique<preview_debugger::Session>(*board);
     }
-    void TearDown() override { debugger.reset(); board.reset(); CProcessor::Done(); }
+    void TearDown() override { debugger.reset(); board.reset(); }
     preview_console::Action Submit(std::string_view command, bool running = false)
     { return console.Submit(command, *debugger, processor, running); }
 };

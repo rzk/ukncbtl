@@ -24,7 +24,6 @@ protected:
     std::unique_ptr<CMotherboard> board;
     void SetUp() override
     {
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         directory = std::filesystem::temp_directory_path() /
             ("ukncbtl-roms-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -46,7 +45,6 @@ protected:
     void TearDown() override
     {
         board.reset();
-        CProcessor::Done();
         std::error_code error;
         for (const auto& path : {system, cartridge, shortFile, snapshot}) std::filesystem::remove(path, error);
         std::filesystem::remove(directory / "alias.bin", error);

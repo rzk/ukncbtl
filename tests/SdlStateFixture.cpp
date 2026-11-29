@@ -20,7 +20,6 @@ int main(int argc, char** argv)
         auto file = WavPcmFile::Create(std::filesystem::path(path), 44100);
         return file && file->WriteOne(0) && file->WriteOne(0xff000000) && file->Close() ? 0 : 1;
     }
-    CProcessor::Init();
     bool saved = false;
     {
         CMotherboard board;
@@ -28,6 +27,5 @@ int main(int argc, char** argv)
         board.Reset();
         saved = snapshot::Save(std::filesystem::path(path), board, 123);
     }
-    CProcessor::Done();
     return saved ? 0 : 1;
 }

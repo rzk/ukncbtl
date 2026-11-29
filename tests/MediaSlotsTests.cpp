@@ -32,7 +32,6 @@ protected:
     std::filesystem::path directory, floppy, hard;
     void SetUp() override
     {
-        CProcessor::Init();
         directory = std::filesystem::temp_directory_path() /
             ("ukncbtl-media-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         ASSERT_TRUE(std::filesystem::create_directory(directory));
@@ -56,7 +55,6 @@ protected:
         std::filesystem::remove(directory / "startup.uknc", error);
         std::filesystem::remove(directory / "startup.wav", error);
         std::filesystem::remove(directory, error);
-        CProcessor::Done();
     }
 };
 

@@ -27,7 +27,6 @@ protected:
             ("ukncbtl-preview-printer-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.log");
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         board->Reset();
         board->GetCPU()->SetDCLOPin(true);
@@ -35,7 +34,7 @@ protected:
     }
     void TearDown() override
     {
-        board.reset(); CProcessor::Done();
+        board.reset();
         std::error_code error;
         std::filesystem::remove(path, error);
         std::filesystem::remove(directory, error);

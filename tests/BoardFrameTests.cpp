@@ -49,7 +49,7 @@ protected:
     CMemoryController* ppuMem;
     void SetUp() override
     {
-        CProcessor::Init(); board=std::make_unique<CMotherboard>(); board->Reset();
+        board=std::make_unique<CMotherboard>(); board->Reset();
         // Reset presses the reserved keyboard row; isolate synthetic key events.
         for (int column=0;column<8;++column)
             board->KeyboardEvent(static_cast<uint8_t>((column<<4)|3),false);
@@ -57,7 +57,7 @@ protected:
         cpuMem=board->GetCPUMemoryController(); ppuMem=board->GetPPUMemoryController();
         data.board=board.get(); capture=&data;
     }
-    void TearDown() override { board.reset(); CProcessor::Done(); capture=nullptr; }
+    void TearDown() override { board.reset(); capture=nullptr; }
     void Start(CProcessor* cpu,uint16_t opcode=1)
     {
         cpu->SetACLOPin(true); cpu->SetDCLOPin(false); cpu->SetACLOPin(false); cpu->InterruptProcessing();

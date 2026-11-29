@@ -56,7 +56,7 @@ protected:
     { Put(vector,Handler,halt); Put(vector+2,psw,halt); }
     void SetUp() override
     {
-        CProcessor::Init(); board = std::make_unique<CMotherboard>(); cpu = std::make_unique<CProcessor>(L"TEST");
+        board = std::make_unique<CMotherboard>(); cpu = std::make_unique<CProcessor>(L"TEST");
         memory.Attach(board.get(),cpu.get()); cpu->AttachMemoryController(&memory);
         Vector(memory.sel,true,0600);
         cpu->SetDCLOPin(false); cpu->SetACLOPin(false); ASSERT_TRUE(cpu->InterruptProcessing());
@@ -64,7 +64,7 @@ protected:
         instructions.clear(); interrupts.clear();
         cpu->SetInstructionCallback(Instruction); cpu->SetInterruptCallback(Interrupt);
     }
-    void TearDown() override { cpu.reset(); board.reset(); CProcessor::Done(); }
+    void TearDown() override { cpu.reset(); board.reset(); }
     void Run(uint16_t opcode,bool halt=false)
     { Put(Program,opcode,halt); cpu->SetPC(Program); cpu->CommandExecution(); }
     void Halt() { cpu->SetPSW(0600); cpu->SetCPC(01234); cpu->SetCPSW(011); }

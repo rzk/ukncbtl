@@ -27,7 +27,6 @@ protected:
     std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> stream{nullptr, SDL_DestroyAudioStream};
     void SetUp() override
     {
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         board->Reset();
         board->GetCPU()->SetDCLOPin(true);
@@ -36,7 +35,7 @@ protected:
         stream.reset(SDL_CreateAudioStream(&spec, &spec));
         ASSERT_TRUE(stream) << SDL_GetError();
     }
-    void TearDown() override { stream.reset(); board.reset(); CProcessor::Done(); }
+    void TearDown() override { stream.reset(); board.reset(); }
 };
 
 TEST_F(SdlAudioTest, SubmitsInterleavedPcmAndDetachesOnDestruction)
@@ -232,8 +231,6 @@ TEST(SdlAudioPlayback, ReopensTransactionallyAndPreservesCallbackOwnership)
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
     struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
-    CProcessor::Init();
-    struct ProcessorGuard { ~ProcessorGuard() { CProcessor::Done(); } } processorGuard;
     CMotherboard board;
     board.Reset();
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);
@@ -292,8 +289,6 @@ TEST(SdlAudioPlayback, HandlesSelectedAndLogicalDeviceRemoval)
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
     struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
-    CProcessor::Init();
-    struct ProcessorGuard { ~ProcessorGuard() { CProcessor::Done(); } } processorGuard;
     CMotherboard board;
     board.Reset();
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);
@@ -332,8 +327,6 @@ TEST(SdlAudioPlayback, BoardWorkerSubmitsAndReprimesAroundDeviceControls)
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
     struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
-    CProcessor::Init();
-    struct ProcessorGuard { ~ProcessorGuard() { CProcessor::Done(); } } processorGuard;
     CMotherboard board;
     board.Reset();
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);

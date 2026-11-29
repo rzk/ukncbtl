@@ -10,7 +10,6 @@ void DebugLog(const wchar_t*) {}
 
 TEST(PreviewSprite, CapturesCpuMemoryTopDownWithOpaqueColors)
 {
-    CProcessor::Init();
     {
         CMotherboard board;
         board.Reset();
@@ -37,7 +36,6 @@ TEST(PreviewSprite, CapturesCpuMemoryTopDownWithOpaqueColors)
         EXPECT_FALSE(preview_sprite::Capture(board, 0, 0, 0));
         EXPECT_FALSE(preview_sprite::Capture(board, 0, 1, 5));
     }
-    CProcessor::Done();
 }
 
 namespace
@@ -45,8 +43,6 @@ namespace
 class SpriteImageTest : public testing::Test
 {
 protected:
-    void SetUp() override { CProcessor::Init(); }
-    void TearDown() override { CProcessor::Done(); }
 };
 }
 

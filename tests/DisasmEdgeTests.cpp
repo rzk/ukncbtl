@@ -18,8 +18,8 @@ constexpr std::array<const wchar_t*,15> names{L"BR",L"BNE",L"BEQ",L"BGE",L"BLT",
 class DisasmEdges : public testing::Test {
 protected:
     std::unique_ptr<CMotherboard> board;
-    void SetUp() override { CProcessor::Init(); board=std::make_unique<CMotherboard>(); board->Reset(); board->GetCPU()->SetPC(0177776); }
-    void TearDown() override { board.reset(); CProcessor::Done(); }
+    void SetUp() override { board=std::make_unique<CMotherboard>(); board->Reset(); board->GetCPU()->SetPC(0177776); }
+    void TearDown() override { board.reset(); }
 };
 TEST_F(DisasmEdges, EmptyInputHasNoInstructionArrowOrHint) {
     EXPECT_FALSE(DisassembleInstruction({},0)); EXPECT_FALSE(Disasm_CheckForJump({},0));

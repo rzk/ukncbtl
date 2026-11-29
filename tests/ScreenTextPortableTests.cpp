@@ -21,7 +21,6 @@ TEST(ScreenTextPortable, ConvertsUkncCharactersToUtf8)
 
 TEST(ScreenTextPortable, CapturesTwentySixRowsFromBoard)
 {
-    CProcessor::Init();
     {
         CMotherboard board;
         board.Reset();
@@ -34,13 +33,10 @@ TEST(ScreenTextPortable, CapturesTwentySixRowsFromBoard)
             EXPECT_EQ(text->substr(row * 82 + 80, 2), "\r\n");
         }
     }
-    CProcessor::Done();
 }
 
 TEST(ScreenTextPortable, WorkerRecognizesDisplayAndFontsFromTheSameSnapshot)
 {
-    CProcessor::Init();
-    struct CoreLifetime { ~CoreLifetime() { CProcessor::Done(); } } lifetime;
     CMotherboard board;
     board.Reset();
     constexpr std::uint16_t displayTag = 0270, pixelAddress = 0x5000, glyphAddress = 0x6000;

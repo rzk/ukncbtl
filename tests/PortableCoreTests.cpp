@@ -35,8 +35,6 @@ struct TempImage {
 
 class PortableCore : public testing::Test {
 protected:
-    void SetUp() override { CProcessor::Init(); }
-    void TearDown() override { CProcessor::Done(); }
 };
 
 TEST_F(PortableCore, VideoSnapshotMatchesBoardAndSurvivesConcurrentFrame)

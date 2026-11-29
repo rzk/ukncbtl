@@ -13,6 +13,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #pragma once
 
 #include "Defines.h"
+#include "BoardTimer.h"
+#include "KeyboardMatrix.h"
 #include <memory>
 #include <array>
 #include <cassert>
@@ -66,12 +68,6 @@ struct chan_stc
     uint8_t ready;
     uint8_t irq;
     uint8_t rdwr;
-};
-
-struct kbd_row
-{
-    uint8_t processed;
-    uint8_t row_Y;
 };
 
 // Tape emulator callback used to read a tape recorded data.
@@ -264,11 +260,11 @@ public:  // System control
     void        TimerTick(); ///< Timer Tick, 2uS -- dividers are within timer routine
     void        ResetFloppy();     ///< INIT signal for FDD
     uint16_t    GetTimerValue();    ///< Returns current timer value
-    uint16_t    GetTimerValueView() { return m_timer; } ///< Returns current timer value for debugger
+    uint16_t    GetTimerValueView() { return timer_.Value(); } ///< Returns current timer value for debugger
     uint16_t    GetTimerReload();   ///< Returns timer reload value
-    uint16_t    GetTimerReloadView() { return m_timerreload; }  ///< Returns timer reload value for debugger
+    uint16_t    GetTimerReloadView() { return timer_.Reload(); }  ///< Returns timer reload value for debugger
     uint16_t    GetTimerState();    ///< Returns timer state
-    uint16_t    GetTimerStateView() { return m_timerflags; } ///< Returns timer state for debugger
+    uint16_t    GetTimerStateView() { return timer_.Status(); } ///< Returns timer state for debugger
 
     void        ChanWriteByCPU(uint8_t chan, uint8_t data);
     void        ChanWriteByPPU(uint8_t chan, uint8_t data);
@@ -294,7 +290,7 @@ public:  // System control
     bool        SystemFrame();  ///< Do one frame -- use for normal run
     void        KeyboardEvent(uint8_t scancode, bool okPressed);  ///< Key pressed or released
     uint16_t    GetKeyboardRegister();
-    uint16_t    GetScannedKey() const { return m_scanned_key; }
+    uint16_t    GetScannedKey() const { return keyboard_.ScannedKey(); }
     int         GetSoundChanges() const { return m_SoundChanges; }  ///< Sound signal 0 to 1 changes since the beginning of the frame
     void        MouseMove(int16_t dx, int16_t dy, bool btnLeft, bool btnRight);
 
@@ -376,7 +372,6 @@ public:  // Saving/loading emulator status
     void        SetSoundCovox(bool onoff) { m_okSoundCovox = onoff; }
     void        SetMouse(bool onoff);
 private: // Timing
-    uint16_t    m_multiply;
     std::array<uint16_t, 6> freq_per{};
     std::array<uint16_t, 6> freq_out{};
     std::array<uint16_t, 6> freq_enable{};
@@ -386,12 +381,9 @@ private: // Timing
 private:
     std::span<const uint16_t> m_CPUbps{};  ///< Non-owning breakpoint list
     std::span<const uint16_t> m_PPUbps{};  ///< Non-owning breakpoint list
-    uint32_t    m_dwTrace;  ///< Trace flags
+    uint32_t    m_dwTrace = TRACE_NONE;  ///< Trace flags
 
-    uint16_t    m_timer;
-    uint16_t    m_timerreload;
-    uint16_t    m_timerflags;
-    uint16_t    m_timerdivider;
+    BoardTimer timer_;
 
     std::array<chan_stc, 3> m_chancputx{};
     std::array<chan_stc, 2> m_chancpurx{};
@@ -400,34 +392,33 @@ private:
     uint8_t     m_chan0disabled;
     uint8_t     m_irq_cpureset;
 
-    uint8_t     m_scanned_key;
-    std::array<kbd_row, 16> m_kbd_matrix{};
+    KeyboardMatrix keyboard_;
 
-    bool        m_okSoundAY;
+    bool        m_okSoundAY = false;
     std::array<uint8_t, 3> m_nSoundAYReg{};  ///< AY current register
-    bool        m_okSoundCovox;
+    bool        m_okSoundCovox = false;
 
 private:
-    TAPEREADCALLBACK    m_TapeReadCallback;
-    TAPEWRITECALLBACK   m_TapeWriteCallback;
+    TAPEREADCALLBACK    m_TapeReadCallback = nullptr;
+    TAPEWRITECALLBACK   m_TapeWriteCallback = nullptr;
     TAPEREADCONTEXTCALLBACK m_TapeReadContextCallback = nullptr;
     TAPEWRITECONTEXTCALLBACK m_TapeWriteContextCallback = nullptr;
     void* m_TapeContext = nullptr;
-    int                 m_nTapeSampleRate;
+    int                 m_nTapeSampleRate = 0;
     uint64_t            m_tapeSamplePhase = 0;
-    SOUNDGENCALLBACK    m_SoundGenCallback;
+    SOUNDGENCALLBACK    m_SoundGenCallback = nullptr;
     SOUNDGENCONTEXTCALLBACK m_SoundGenContextCallback = nullptr;
     void*               m_SoundGenContext = nullptr;
-    int                 m_SoundPrevValue;  ///< Previous value of the sound signal
+    int                 m_SoundPrevValue = 0;  ///< Previous value of the sound signal
     int                 m_SoundChanges;  ///< Sound signal 0 to 1 changes since the beginning of the frame
-    SERIALINCALLBACK    m_SerialInCallback;
-    SERIALOUTCALLBACK   m_SerialOutCallback;
-    PARALLELOUTCALLBACK m_ParallelOutCallback;
+    SERIALINCALLBACK    m_SerialInCallback = nullptr;
+    SERIALOUTCALLBACK   m_SerialOutCallback = nullptr;
+    PARALLELOUTCALLBACK m_ParallelOutCallback = nullptr;
     PARALLELOUTCONTEXTCALLBACK m_ParallelOutContextCallback = nullptr;
     void* m_ParallelOutContext = nullptr;
-    NETWORKINCALLBACK   m_NetworkInCallback;
-    NETWORKOUTCALLBACK  m_NetworkOutCallback;
-    TERMINALOUTCALLBACK m_TerminalOutCallback;
+    NETWORKINCALLBACK   m_NetworkInCallback = nullptr;
+    NETWORKOUTCALLBACK  m_NetworkOutCallback = nullptr;
+    TERMINALOUTCALLBACK m_TerminalOutCallback = nullptr;
 
     void DoSound();
 };

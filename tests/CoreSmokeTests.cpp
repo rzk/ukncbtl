@@ -8,12 +8,7 @@
 
 
 namespace {
-class CoreSmokeTests : public testing::Test
-{
-protected:
-    void SetUp() override { CProcessor::Init(); }
-    void TearDown() override { CProcessor::Done(); }
-};
+using CoreSmokeTests = testing::Test;
 
 TEST_F(CoreSmokeTests, DisassemblesThreeWordInstruction)
 {

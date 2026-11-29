@@ -166,7 +166,6 @@ int main()
         }
     } cleanup{directory, directPath, bufferedPath, playbackPath};
     if (!MakePlaybackFixture(playbackPath)) return 1;
-    CProcessor::Init();
     std::array<double, Repetitions> baseline{}, direct{}, buffered{};
     std::array<double, Repetitions> directPlayback{}, bufferedPlayback{};
     bool success = true;
@@ -191,7 +190,6 @@ int main()
             bufferedPlayback[i] < 0 || !SameRecording(directPath, bufferedPath))
         { success = false; break; }
     }
-    CProcessor::Done();
     if (!success) { std::fprintf(stderr, "Tape workload failed or produced different WAV output.\n"); return 1; }
     std::ranges::sort(baseline);
     std::ranges::sort(direct);
