@@ -137,7 +137,7 @@ struct CHardDrive::SectorReader
             return false;
 #endif
         return ReadFileSector(*stream, position, sector);
-    }};
+    }, {}, "Hard disk read-ahead"};
 };
 
 //////////////////////////////////////////////////////////////////////
@@ -179,6 +179,7 @@ void CHardDrive::Reset()
 
 bool CHardDrive::AttachImage(const std::filesystem::path& path, bool readOnly)
 {
+    UKNC_PROFILE_SCOPE("Open hard disk image");
     if (path.empty() || m_fpFile != nullptr)
         return false;
 
@@ -578,6 +579,7 @@ void CHardDrive::ReadSectorDone()
 
 void CHardDrive::WriteSectorDone()
 {
+    UKNC_PROFILE_SCOPE("Hard disk sector commit");
     m_status &= ~IDE_STATUS_BUSY;
     m_status &= ~IDE_STATUS_ERROR;
     m_status |= IDE_STATUS_BUFFER_READY;

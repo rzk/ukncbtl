@@ -133,17 +133,27 @@ and pacing. `Video memory snapshot` measures the RAM comparison and any copy
 before the SDL frame worker starts. `ImGui draw data` overlaps the video band
 worker on frames with new pixels. `Screen texture upload` appears when SDL
 needs a new texture image. `Frame worker wait` measures the remaining wait
-after video and presentation overlap the frame. Compare these zones and total
-frame time when evaluating the worker. `Hard disk host read` measures the file
+after video and presentation overlap the frame. The named emulation and video
+threads show where those waits overlap active work. `Video display list`,
+`Video band decode`, `Screen scale`, and `Video worker wait` distinguish the
+phases of parallel video preparation. `Hard disk host read` measures the file
 read on the read-ahead worker or on the board owner when a synchronous read
 is needed. `Hard disk read handoff` measures the time to collect a pending
 sector when the emulated seek ends, a write needs the stream, or a replacement
 read reuses the worker. `Floppy host track read` measures host track reads, and
 `Floppy track read handoff` measures collection of floppy read-ahead work.
-Audio and pacing waits are deliberate
-throttling, so inspect them separately from computation. The screen-scaling zone
-appears only on paths that call the CPU scaler. No per-instruction or per-sample
-zones are emitted, to keep the capture size and instrumentation cost manageable.
+Floppy track encoding and decoding, floppy flushes, and hard disk sector
+commits have their own zones.
+
+Compare tape, printer, and trace worker zones with the matching handoff zones
+to see when file I/O stalls emulation. Tape block values count samples.
+Printer and trace batch values count bytes. Audio drops appear as messages
+on the thread that attempted to queue the frame. Use `Frame pacing wait`
+to identify deliberate throttling. Startup and shutdown, debugger views and
+exports, snapshots, and screenshot and clipboard operations have their own
+zones. The screen-scaling zone appears on paths that call the CPU scaler.
+Instruction and sample processing is measured at frame or batch granularity
+to keep capture size and instrumentation cost manageable.
 
 If needed, enable benchmarks in this profiling build to capture the synthetic
 workloads too. They use the same instrumented core and scaler; their timings

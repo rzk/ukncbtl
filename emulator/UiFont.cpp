@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "UiFont.h"
+#include "util/Profiler.h"
 #include <imgui.h>
 
 namespace
@@ -12,6 +13,7 @@ unsigned char fontData[]{
 
 bool ui_font::Install()
 {
+    UKNC_PROFILE_SCOPE("Install ImGui font");
     if (!ImGui::GetCurrentContext()) return false;
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;

@@ -2,6 +2,7 @@
 #include "AsyncDebuggerExport.h"
 #include "DisplayListDump.h"
 #include "MemoryDump.h"
+#include "util/Profiler.h"
 #include <fstream>
 #include <type_traits>
 #include <utility>
@@ -23,6 +24,7 @@ bool debugger_export::AsyncSave::Start(std::filesystem::path path, Data data)
                         return value && display_list_dump::Save(path, *value).has_value();
                     else
                     {
+                        UKNC_PROFILE_SCOPE("Write debugger console export");
                         std::ofstream file(path, std::ios::binary | std::ios::trunc);
                         if (!file) return false;
                         file.write(value.data(), static_cast<std::streamsize>(value.size()));

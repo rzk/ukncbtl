@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewSettings.h"
+#include "util/Profiler.h"
 #include "FramePacing.h"
 #include "util/ScreenScale.h"
 #include "util/SettingsCodec.h"
@@ -164,6 +165,7 @@ bool preview_settings::ValidWindowSize(int width, int height)
 
 std::expected<preview_settings::Settings, IniFileError> preview_settings::Load(const std::filesystem::path& path)
 {
+    UKNC_PROFILE_SCOPE("Load settings");
     auto file = Read(path);
     if (!file) return std::unexpected(file.error());
     Settings settings;
@@ -263,6 +265,7 @@ std::expected<preview_settings::Settings, IniFileError> preview_settings::Load(c
 
 std::expected<void, IniFileError> preview_settings::Save(const std::filesystem::path& path, const Settings& settings)
 {
+    UKNC_PROFILE_SCOPE("Save settings");
     if (!ValidWindowSize(settings.windowWidth, settings.windowHeight) || settings.screenshotMode < 0 ||
         static_cast<std::size_t>(settings.screenshotMode) >= screen_scale::Modes().size() || settings.displayMode < 0 ||
         static_cast<std::size_t>(settings.displayMode) >= screen_scale::Modes().size() ||

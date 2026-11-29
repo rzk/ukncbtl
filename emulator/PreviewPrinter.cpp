@@ -3,6 +3,7 @@
 #include "util/PathIdentity.h"
 #include "FrameWorker.h"
 #include "emubase/Board.h"
+#include "util/Profiler.h"
 #include <algorithm>
 #include <utility>
 #ifdef UKNCBTL_PRINTER_TEST_HOOKS
@@ -36,11 +37,13 @@ bool preview_printer::Session::Start(const std::filesystem::path& path)
     try
     {
         writer = std::make_unique<FrameWorker>([this] {
+            UKNC_PROFILE_SCOPE("Write printer batch");
+            UKNC_PROFILE_VALUE(writingSize_);
 #ifdef UKNCBTL_PRINTER_TEST_HOOKS
             if (failWorkerWrites.load()) return false;
 #endif
             return output_.Write(std::span{writing_}.first(writingSize_));
-        });
+        }, std::function<void()>{}, "Printer output");
     }
     catch (...) { return false; }
     if (!output_.Open(path)) return false;
@@ -80,6 +83,7 @@ void preview_printer::Session::Submit()
 void preview_printer::Session::Collect(bool wait)
 {
     if (!pending_ || (!wait && !writer_->WaitFor(std::chrono::milliseconds(0)))) return;
+    UKNC_PROFILE_SCOPE("Printer batch handoff");
     failed_ = writer_->WaitOutcome() != FrameWorker::Outcome::completed;
     pending_ = false;
 }

@@ -52,7 +52,7 @@ struct sdl_audio::FrameQueue::Worker
     FrameWorker thread{[this] {
         thread_local const SdlThreadCleanup cleanup;
         return SubmitSamples(*stream, frame.Bytes()) && (!resume || SDL_ResumeAudioStreamDevice(stream));
-    }};
+    }, {}, "Audio submission"};
 };
 
 sdl_audio::FrameQueue::FrameQueue() : worker_(std::make_unique<Worker>()) {}
@@ -61,7 +61,11 @@ sdl_audio::FrameQueue::~FrameQueue() = default;
 sdl_audio::FrameQueue::Result sdl_audio::FrameQueue::Submit(SDL_AudioStream& stream, PcmFrame frame, bool resume)
 {
     if (!Check()) return Result::failed;
-    if (worker_->pending) return Result::dropped;
+    if (worker_->pending)
+    {
+        UKNC_PROFILE_MESSAGE("Audio frame dropped while the submission worker was busy");
+        return Result::dropped;
+    }
     worker_->stream = &stream;
     worker_->frame = std::move(frame);
     worker_->resume = resume;
@@ -78,6 +82,7 @@ bool sdl_audio::FrameQueue::Check()
 
 bool sdl_audio::FrameQueue::Drain()
 {
+    UKNC_PROFILE_SCOPE("Audio submission drain");
     if (!worker_->Collect(true)) worker_->failed = true;
     return !worker_->failed;
 }
@@ -120,6 +125,7 @@ bool sdl_audio::Output::Configure(std::uint16_t speed, int volume)
 
 std::vector<sdl_audio::DeviceInfo> sdl_audio::PlaybackDevices()
 {
+    UKNC_PROFILE_SCOPE("Enumerate audio devices");
     int count = 0;
     const std::unique_ptr<SDL_AudioDeviceID, decltype(&SDL_free)> devices(SDL_GetAudioPlaybackDevices(&count), SDL_free);
     std::vector<DeviceInfo> result;
@@ -167,6 +173,7 @@ std::unique_ptr<sdl_audio::PreparedDevice> sdl_audio::Playback::Prepare(
 
 bool sdl_audio::Playback::Install(std::unique_ptr<PreparedDevice> prepared, std::uint16_t speed, int volume, bool active)
 {
+    UKNC_PROFILE_SCOPE("Install audio device");
     if (!prepared || !prepared->LogicalDevice() || !prepared->queue_) return false;
     if ((prepared->speed_ != speed || prepared->volume_ != volume) &&
         !ConfigureStream(*prepared->stream_, speed, volume)) return false;

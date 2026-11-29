@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "Snapshot.h"
+#include "util/Profiler.h"
 #include "InstructionHistory.h"
 #include "emubase/Board.h"
 #include "emubase/ImageSerialization.h"
@@ -10,6 +11,7 @@
 namespace snapshot {
 std::vector<uint8_t> Capture(CMotherboard& board, uint32_t uptime)
 {
+    UKNC_PROFILE_SCOPE("Capture snapshot");
     std::vector<uint8_t> bytes(UKNCIMAGE_SIZE, 0);
     image::Writer header(std::span{bytes}.first<20>());
     header.dword(UKNCIMAGE_HEADER1);
@@ -23,6 +25,7 @@ std::vector<uint8_t> Capture(CMotherboard& board, uint32_t uptime)
 
 bool Write(const std::filesystem::path& path, std::span<const uint8_t> bytes)
 {
+    UKNC_PROFILE_SCOPE("Write snapshot");
     if (path.empty() || bytes.size() != UKNCIMAGE_SIZE) return false;
     auto staged = staged_file::File::Create(path);
     if (!staged) return false;
@@ -41,6 +44,7 @@ bool Save(const std::filesystem::path& path, CMotherboard& board, uint32_t uptim
 
 std::optional<std::vector<uint8_t>> Read(const std::filesystem::path& path)
 {
+    UKNC_PROFILE_SCOPE("Read snapshot");
     if (path.empty()) return std::nullopt;
     std::ifstream file(path, std::ios::binary);
     if (!file) return std::nullopt;
@@ -57,6 +61,7 @@ std::optional<std::vector<uint8_t>> Read(const std::filesystem::path& path)
 bool Restore(std::span<const uint8_t> bytes, CMotherboard& board, uint32_t& uptime,
              InstructionHistory& history, const std::function<void()>& stop)
 {
+    UKNC_PROFILE_SCOPE("Restore snapshot");
     if (bytes.size() != UKNCIMAGE_SIZE) return false;
     image::Reader header(bytes.first<20>());
     if (header.dword() != UKNCIMAGE_HEADER1 || header.dword() != UKNCIMAGE_HEADER2 ||

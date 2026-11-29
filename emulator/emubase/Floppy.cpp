@@ -128,7 +128,7 @@ struct CFloppyController::TrackReader
         if (!ReadTrackData(*stream, offset, image, true)) return false;
         EncodeTrackData(image, data, markers, track, side);
         return true;
-    }};
+    }, {}, "Floppy read-ahead"};
 };
 
 //////////////////////////////////////////////////////////////////////
@@ -224,6 +224,7 @@ bool CFloppyController::PrepareAttachment(int drive)
 
 std::optional<PreparedFloppyImage> CFloppyController::OpenImage(const std::filesystem::path& path, bool readOnly)
 {
+    UKNC_PROFILE_SCOPE("Open floppy image");
     if (path.empty()) return std::nullopt;
     // Detect if this is a .dsk image or .rtd image, using the file extension
     auto extension = path.extension().u8string();
@@ -557,6 +558,7 @@ bool CFloppyController::FlushChanges()
 {
     if (!IsAttached(m_drive) || !m_trackchanged) return true;
 
+    UKNC_PROFILE_SCOPE("Floppy track flush");
     if (Tracing()) Trace(std::format(L"Floppy FLUSH {} TR {} SD {}\r\n", m_drive, m_pDrive->datatrack, m_pDrive->dataside));
 
     // Decode track data from m_data
@@ -630,6 +632,7 @@ static void EncodeTrackData(std::span<const uint8_t, 5120> source,
     std::span<uint8_t, FLOPPY_RAWTRACKSIZE> data,
     std::span<uint8_t, FLOPPY_RAWMARKERSIZE> marker, uint16_t track, uint16_t side)
 {
+    UKNC_PROFILE_SCOPE("Floppy track encode");
     std::ranges::fill(data, 0);
     std::ranges::fill(marker, 0);
     uint32_t count;
@@ -677,6 +680,7 @@ static void EncodeTrackData(std::span<const uint8_t, 5120> source,
 static bool DecodeTrackData(std::span<const uint8_t, FLOPPY_RAWTRACKSIZE> raw,
     std::span<uint8_t, 5120> destination)
 {
+    UKNC_PROFILE_SCOPE("Floppy track decode");
     constexpr size_t sectorSize = 512;
     constexpr size_t sectorCount = 10;
     std::array<bool, sectorCount> seen{};

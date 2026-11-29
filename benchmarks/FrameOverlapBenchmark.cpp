@@ -1,6 +1,7 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "Workloads.h"
 #include "FrameWorker.h"
+#include "util/Profiler.h"
 #include "VideoDecoder.h"
 #include "util/ScreenScale.h"
 #include <algorithm>
@@ -63,6 +64,7 @@ Result Measure(Mode mode, int displayMode)
     const auto start = Clock::now();
     for (int frame = 0; frame < Frames; ++frame)
     {
+        UKNC_PROFILE_SCOPE("Frame overlap benchmark iteration");
         if (overlap)
         {
             video::CaptureMemory(board, snapshot);

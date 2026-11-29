@@ -3,6 +3,7 @@
 #include "util/PathIdentity.h"
 #include "FrameWorker.h"
 #include "emubase/Board.h"
+#include "util/Profiler.h"
 #include <chrono>
 #include <utility>
 #ifdef UKNCBTL_TAPE_TEST_HOOKS
@@ -31,7 +32,7 @@ class preview_tape::Session::PlaybackReader
 public:
     explicit PlaybackReader(WavPcmFile file)
         : file_(std::move(file)), length_(file_.Length()), frequency_(file_.Frequency()),
-          reader_([this] { return ReadBlock(); }) {}
+          reader_([this] { return ReadBlock(); }, {}, "Tape playback") {}
 
     void Prefetch()
     {
@@ -115,6 +116,7 @@ private:
     void Collect()
     {
         if (!pending_) return;
+        UKNC_PROFILE_SCOPE("Tape playback handoff");
         blocks_[filling_].failed = reader_.WaitOutcome() != FrameWorker::Outcome::completed;
         pending_ = false;
     }
@@ -135,12 +137,14 @@ public:
     explicit RecordingWriter(WavPcmFile file)
         : file_(std::move(file)), limit_(file_.RecordingLimit()), frequency_(file_.Frequency()),
           writer_([this] {
+              UKNC_PROFILE_SCOPE("Write tape sample block");
 #ifdef UKNCBTL_TAPE_TEST_HOOKS
               if (failRecordingWrites.load()) return false;
 #endif
               const auto& block = blocks_[writing_];
+              UKNC_PROFILE_VALUE(block.size);
               return file_.WriteSamples(std::span{block.samples}.first(block.size)).has_value();
-          }) {}
+          }, {}, "Tape recording") {}
 
     [[nodiscard]] std::expected<void, WavError> WriteOne(std::uint32_t value)
     {
@@ -210,6 +214,7 @@ private:
     void Collect(bool wait)
     {
         if (!pending_ || (!wait && !writer_.WaitFor(std::chrono::milliseconds(0)))) return;
+        UKNC_PROFILE_SCOPE("Tape recording handoff");
         const auto outcome = writer_.WaitOutcome();
         pending_ = false;
         blocks_[writing_].size = 0;

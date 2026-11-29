@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewSprite.h"
+#include "util/Profiler.h"
 #include "FrameWorker.h"
 #include "SpriteDecoder.h"
 #include "emubase/Board.h"
@@ -11,6 +12,7 @@ namespace
 {
 bool CaptureWords(CMotherboard& board, preview_sprite::Selection selection, std::vector<std::uint16_t>& words)
 {
+    UKNC_PROFILE_SCOPE("Capture sprite memory");
     const int bytes = sprite::PageBytes(selection.width, selection.mode);
     if (!bytes) return false;
     const auto* cpu = board.GetCPU();
@@ -31,6 +33,7 @@ bool CaptureWords(CMotherboard& board, preview_sprite::Selection selection, std:
 bool Decode(preview_sprite::Selection selection, std::span<const std::uint16_t> words,
     std::span<std::uint32_t> pixels)
 {
+    UKNC_PROFILE_SCOPE("Decode sprite image");
     const auto start = static_cast<std::uint16_t>(selection.address & 0xfffe);
     if (!sprite::Decode(pixels, selection.address, selection.width, selection.mode, [&](std::uint16_t address) {
         return words[static_cast<std::uint16_t>(address - start) / 2];
@@ -79,7 +82,11 @@ bool preview_sprite::Image::Update(CMotherboard& board, Selection selection)
     decoding_.resize(sprite::Width * sprite::Height);
     if (enableWorker_ && !worker_)
     {
-        try { worker_ = std::make_unique<FrameWorker>([this] { return Decode(*captured_, words_, decoding_); }, notify_); }
+        try
+        {
+            worker_ = std::make_unique<FrameWorker>(
+                [this] { return Decode(*captured_, words_, decoding_); }, notify_, "Sprite decode");
+        }
         catch (const std::system_error&) { enableWorker_ = false; }
     }
     if (worker_ && worker_->Start())

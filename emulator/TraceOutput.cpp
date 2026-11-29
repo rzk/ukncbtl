@@ -3,6 +3,7 @@
 
 #include "PreviewDebugger.h"
 #include "util/PathIdentity.h"
+#include "util/Profiler.h"
 
 #include <chrono>
 #include <utility>
@@ -36,11 +37,13 @@ bool preview_debugger::TraceOutput::Start(const std::filesystem::path& path, std
     try
     {
         worker_ = std::make_unique<FrameWorker>([this] {
+            UKNC_PROFILE_SCOPE("Write trace batch");
+            UKNC_PROFILE_VALUE(writing_.size());
 #ifdef UKNCBTL_TRACE_TEST_HOOKS
             if (failWorkerTraceWrites.load()) return false;
 #endif
             return file_->Append(writing_);
-        });
+        }, std::function<void()>{}, "Trace output");
     }
     catch (...) { file_.reset(); return false; }
     path_ = std::move(savedPath);
@@ -118,6 +121,7 @@ bool preview_debugger::TraceOutput::FinishBatch(bool wait)
     {
         if (!wait && !worker_->WaitFor(std::chrono::milliseconds(0)))
             return !failed_;
+        UKNC_PROFILE_SCOPE("Trace batch handoff");
         const auto outcome = worker_->WaitOutcome();
         pending_ = false;
         writing_.clear();
@@ -129,6 +133,7 @@ bool preview_debugger::TraceOutput::FinishBatch(bool wait)
 void preview_debugger::TraceOutput::SubmitBatch()
 {
     if (batch_.empty()) return;
+    UKNC_PROFILE_SCOPE("Submit trace batch");
     if (!file_ || !FinishBatch(true)) { batch_.clear(); return; }
     try
     {

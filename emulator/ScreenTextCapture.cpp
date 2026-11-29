@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "ScreenTextCapture.h"
+#include "util/Profiler.h"
 #include "VideoPalette.h"
 #include "emubase/Board.h"
 #include "emubase/Memory.h"
@@ -9,6 +10,7 @@
 
 void screen_text::Capture(CMotherboard& board, CaptureInput& input)
 {
+    UKNC_PROFILE_SCOPE("Capture screen text inputs");
     video::CaptureMemory(board, input.memory);
     const auto* memory = board.GetPPUMemoryController();
     const auto byte = [&](std::uint16_t address) {
@@ -28,6 +30,7 @@ void screen_text::Capture(CMotherboard& board, CaptureInput& input)
 
 std::optional<std::string> screen_text::Recognize(const CaptureInput& input)
 {
+    UKNC_PROFILE_SCOPE("Recognize screen text");
     std::vector<std::uint32_t> pixels(FrameSize);
     if (!video::RenderText(input.memory, pixels, video_palette::Get(video_palette::Mode::gray))) return std::nullopt;
     std::array<std::uint8_t, OutputSize> output{};

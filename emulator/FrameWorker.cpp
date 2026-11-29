@@ -1,12 +1,13 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "FrameWorker.h"
 #include "BackgroundJob.h"
+#include "util/Profiler.h"
 #include <stdexcept>
 #include <utility>
 
-FrameWorker::FrameWorker(std::function<bool()> task, std::function<void()> notify)
+FrameWorker::FrameWorker(std::function<bool()> task, std::function<void()> notify, const char* threadName)
     : task_(std::move(task)), notify_(std::move(notify)),
-      worker_([this](std::stop_token stop) { Run(stop); }) {}
+      worker_([this, threadName](std::stop_token stop) { Run(stop, threadName); }) {}
 FrameWorker::~FrameWorker() = default;
 bool FrameWorker::Start()
 {
@@ -47,8 +48,9 @@ FrameWorker::Outcome FrameWorker::WaitOutcome() noexcept
     try { return Wait() ? Outcome::completed : Outcome::stopped; }
     catch (...) { return Outcome::failed; }
 }
-void FrameWorker::Run(std::stop_token stop)
+void FrameWorker::Run(std::stop_token stop, [[maybe_unused]] const char* threadName)
 {
+    UKNC_PROFILE_THREAD(threadName);
     for (;;)
     {
         std::function<bool()> operation;
@@ -61,7 +63,19 @@ void FrameWorker::Run(std::stop_token stop)
         }
         bool result = false;
         std::exception_ptr error{};
-        try { result = operation ? operation() : task_(); } catch (...) { error = std::current_exception(); }
+        try
+        {
+            if (operation)
+            {
+                UKNC_PROFILE_SCOPE("Exclusive worker operation");
+                result = operation();
+            }
+            else
+            {
+                result = task_();
+            }
+        }
+        catch (...) { error = std::current_exception(); }
         operation = {};
         {
             const std::scoped_lock lock(mutex_);

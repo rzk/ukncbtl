@@ -15,7 +15,8 @@ namespace sdl_frontend
 class BoardExecution
 {
 public:
-    explicit BoardExecution(std::function<bool()> frame) : worker_(std::move(frame), wake_.Notifier()) {}
+    explicit BoardExecution(std::function<bool()> frame)
+        : worker_(std::move(frame), wake_.Notifier(), "Emulation") {}
 
     [[nodiscard]] bool SubmitFrame() { return worker_.Start(); }
 

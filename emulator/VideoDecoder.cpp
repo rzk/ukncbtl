@@ -141,7 +141,7 @@ struct ParallelDecoder::Worker
 {
     explicit Worker(Scheduling scheduling)
         : waitUntilReady(std::move(scheduling.waitUntilReady)),
-          thread([this] { return RenderRows(*job, Split, Height); }, std::move(scheduling.notify))
+          thread([this] { return RenderRows(*job, Split, Height); }, std::move(scheduling.notify), "Video decode")
     {}
 
     static constexpr int Split = Height / 2;
@@ -156,7 +156,7 @@ struct ParallelDecoder::Worker
     bool RenderRows(const Job& view, int start, int end) const noexcept
     {
         {
-            UKNC_PROFILE_SCOPE("Video row decode");
+            UKNC_PROFILE_SCOPE("Video band decode");
             for (int row = start; row < end; ++row)
                 RenderRow(view.snapshot.get(), lines[row], view.pixels.subspan(row * Width, Width));
         }
@@ -211,7 +211,10 @@ bool ParallelDecoder::Run(const MemorySnapshot& snapshot, std::span<uint32_t> pi
     }
     UKNC_PROFILE_SCOPE("Parallel video preparation");
     auto& worker = *worker_;
-    VisitScanlines(snapshot, colors, [&](int row, const Scanline& line) { worker.lines[row] = line; });
+    {
+        UKNC_PROFILE_SCOPE("Video display list");
+        VisitScanlines(snapshot, colors, [&](int row, const Scanline& line) { worker.lines[row] = line; });
+    }
     worker.job.emplace(Worker::Job{snapshot, pixels, scaled});
     if (!worker.thread.Start())
     {
@@ -220,11 +223,14 @@ bool ParallelDecoder::Run(const MemorySnapshot& snapshot, std::span<uint32_t> pi
         return serial();
     }
     bool firstBand;
+    FrameWorker::Outcome outcome;
     try
     {
         if (prepareUi) prepareUi();
         firstBand = worker.RenderRows(*worker.job, 0, Worker::Split);
+        UKNC_PROFILE_SCOPE("Video worker wait");
         if (worker.waitUntilReady) worker.waitUntilReady(worker.thread);
+        outcome = worker.thread.WaitOutcome();
     }
     catch (...)
     {
@@ -232,7 +238,6 @@ bool ParallelDecoder::Run(const MemorySnapshot& snapshot, std::span<uint32_t> pi
         worker.job.reset();
         throw;
     }
-    const auto outcome = worker.thread.WaitOutcome();
     worker.job.reset();
     return (firstBand && outcome == FrameWorker::Outcome::completed) || serial();
 }
@@ -247,6 +252,7 @@ namespace
 template<class Memory>
 bool RenderTextFrom(const Memory& memory, std::span<uint32_t> pixels, std::span<const uint32_t> colors)
 {
+    UKNC_PROFILE_SCOPE("Decode video for screen text");
     if (pixels.size() < Width * Height || colors.size() < 8) return false;
     DisplayListCursor tags;
     int scale = 1;

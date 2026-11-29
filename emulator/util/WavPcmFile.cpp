@@ -9,6 +9,7 @@ See the GNU Lesser General Public License for more details.
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "WavPcmFile.h"
+#include "Profiler.h"
 #include "LittleEndian.h"
 #include <algorithm>
 #include <array>
@@ -47,6 +48,7 @@ WavPcmFile::~WavPcmFile()
 
 std::expected<WavPcmFile, WavError> WavPcmFile::Create(const std::filesystem::path& filename, int sampleRate)
 {
+    UKNC_PROFILE_SCOPE("Create WAV recording");
     if (filename.empty() || sampleRate <= 0) return std::unexpected(WavError::invalid_argument);
     auto file = std::make_unique<std::fstream>(filename, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
     if (!*file) return std::unexpected(WavError::open_failed);
@@ -76,6 +78,7 @@ std::expected<WavPcmFile, WavError> WavPcmFile::Create(const std::filesystem::pa
 
 std::expected<WavPcmFile, WavError> WavPcmFile::Open(const std::filesystem::path& filename)
 {
+    UKNC_PROFILE_SCOPE("Open WAV playback");
     if (filename.empty()) return std::unexpected(WavError::invalid_argument);
     auto file = std::make_unique<std::fstream>(filename, std::ios::binary | std::ios::in);
     if (!*file) return std::unexpected(WavError::open_failed);
@@ -189,6 +192,7 @@ std::expected<uint32_t, WavError> WavPcmFile::ReadOne()
 
 WavReadResult WavPcmFile::ReadSamples(std::span<uint32_t> output)
 {
+    UKNC_PROFILE_SCOPE("Read WAV sample block");
     if (!file_ || writing_) return {0, WavError::io_error};
     if (output.empty()) return {};
     if (position_ >= Length()) return {0, WavError::end_of_data};
@@ -222,6 +226,7 @@ WavReadResult WavPcmFile::ReadSamples(std::span<uint32_t> output)
             break;
         }
     }
+    UKNC_PROFILE_VALUE(result.samples);
     return result;
 }
 
@@ -253,6 +258,7 @@ std::expected<void, WavError> WavPcmFile::WriteSamples(std::span<const uint8_t> 
 std::expected<void, WavError> WavPcmFile::Sync()
 {
     if (!file_ || !writing_) return std::unexpected(WavError::io_error);
+    UKNC_PROFILE_SCOPE("Sync WAV recording");
     bool ok = true;
     if (dataSize_ & 1)
     {

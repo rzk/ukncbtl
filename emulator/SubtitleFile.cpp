@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "SubtitleFile.h"
+#include "util/Profiler.h"
 #include "util/IniEncoding.h"
 #include <array>
 #include <cstdint>
@@ -9,6 +10,7 @@
 
 std::expected<std::vector<DisasmSubtitleItem>, subtitles::FileError> subtitles::LoadFile(const std::filesystem::path& path)
 {
+    UKNC_PROFILE_SCOPE("Load debugger subtitles");
     constexpr std::size_t maxBytes = 1024 * 1024;
     std::ifstream file(path, std::ios::binary);
     if (!file) return std::unexpected(FileError::open_failed);

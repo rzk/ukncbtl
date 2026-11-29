@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "DisplayListDump.h"
+#include "util/Profiler.h"
 #include <format>
 #include <fstream>
 #include <ostream>
@@ -34,6 +35,7 @@ template<class Memory> bool WriteFrom(std::ostream& output, const Memory& memory
 template<class Memory> std::expected<void, display_list_dump::FileError> SaveFrom(
     const std::filesystem::path& path, const Memory& memory)
 {
+    UKNC_PROFILE_SCOPE("Save debugger display list");
     using display_list_dump::FileError;
     if (path.empty()) return std::unexpected(FileError::open_failed);
     std::ofstream file(path, std::ios::out | std::ios::trunc);

@@ -9,6 +9,7 @@ See the GNU Lesser General Public License for more details.
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Board.h"
+#include "util/Profiler.h"
 
 #include "Emubase.h"
 
@@ -164,6 +165,7 @@ void CMotherboard::SetInterruptCallbackWithContext(INTERRUPTCONTEXTCALLBACK call
 
 void CMotherboard::Reset ()
 {
+    UKNC_PROFILE_SCOPE("Board reset");
     m_pPPU->SetDCLOPin(true);
     m_pPPU->SetACLOPin(true);
 
