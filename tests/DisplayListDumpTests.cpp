@@ -34,7 +34,6 @@ protected:
     std::filesystem::path directory, path;
     void SetUp() override
     {
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         board->SetRAMWord(0, 0000270, 0012345);
         board->SetRAMWord(0, 0000272, 0014000);
@@ -46,7 +45,6 @@ protected:
     void TearDown() override
     {
         board.reset();
-        CProcessor::Done();
         std::error_code error;
         std::filesystem::remove(path, error);
         std::filesystem::remove(directory, error);

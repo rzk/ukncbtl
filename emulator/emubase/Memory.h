@@ -159,6 +159,11 @@ public:  // Saving/loading emulator status (64 bytes)
     void LoadFromImage(std::span<const uint8_t, 64> image) override;
 public:  // PPU specifics
     void KeyboardEvent(uint8_t scancode, bool okPressed);  ///< Keyboard key pressed or released
+    [[nodiscard]] bool ReadyForKeyboardScan() const { return (m_Port177700 & 0200) == 0; }
+    void ApplyKeyboardScan(uint8_t code, bool notify);
+    [[nodiscard]] std::optional<uint8_t> PollPrinterOutput();
+    void AcknowledgePrinterOutput() { m_Port177101 |= 0x80; }
+    [[nodiscard]] uint8_t ParallelOutputByte() const { return m_Port177100; }
     bool TapeInput(bool inputBit);
     bool TapeOutput();
     void SetMouse(bool onoff) { m_okMouse = onoff; }

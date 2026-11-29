@@ -29,14 +29,14 @@ void CMotherboard::SetSoundAYVal(int chip, uint8_t val)
 
 void CMotherboard::DoSound()
 {
-    freq_out[0] = (m_timer >> 3) & 1; //8000
-    if (m_multiply >= 4)
+    freq_out[0] = (timer_.Value() >> 3) & 1; //8000
+    if (timer_.SoundMultiplier() >= 4)
         freq_out[0] = 0;
 
-    freq_out[1] = (m_timer >> 6) & 1; //1000
-    freq_out[2] = (m_timer >> 7) & 1; //500
-    freq_out[3] = (m_timer >> 8) & 1; //250
-    freq_out[4] = (m_timer >> 10) & 1; //60
+    freq_out[1] = (timer_.Value() >> 6) & 1; //1000
+    freq_out[2] = (timer_.Value() >> 7) & 1; //500
+    freq_out[3] = (timer_.Value() >> 8) & 1; //250
+    freq_out[4] = (timer_.Value() >> 10) & 1; //60
 
     const bool global = freq_enable[5] != 0 &&
         !(freq_out[0] & freq_enable[0]) && !(freq_out[1] & freq_enable[1]) &&
@@ -63,8 +63,7 @@ void CMotherboard::DoSound()
     if (m_okSoundCovox)
     {
         // Get byte from printer port output register, inverted, and merge it with the channel data
-        CSecondMemoryController* pSecondMemCtl = m_pSecondMemCtl.get();
-        uint8_t valuecovox = pSecondMemCtl->m_Port177100 ^ 0xff;
+        uint8_t valuecovox = m_pSecondMemCtl->ParallelOutputByte() ^ 0xff;
         value ^= valuecovox << 7;
     }
 

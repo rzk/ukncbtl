@@ -9,6 +9,17 @@
 
 namespace sdl_frontend
 {
+namespace command = sdl_file_dialog::command;
+
+namespace
+{
+template<class... Handler>
+struct DialogHandlers : Handler...
+{
+    using Handler::operator()...;
+};
+}
+
 bool Session::IsSettingsFile(const std::filesystem::path& path)
 {
     return path_identity::SameFile(path, resources.protectedPath);
@@ -293,286 +304,325 @@ bool Session::CollectMedia(media_slots::Kind diskKind)
 
 bool Session::HandleFileSelection(UiFrame& ui)
 {
-    if (const auto result = fileDialog->Take())
+    const auto result = fileDialog->Take();
+    if (!result) return true;
+    if (result->status == sdl_file_dialog::Status::failed)
     {
-        if (result->status == sdl_file_dialog::Status::failed)
-        {
-            actionError = "Could not open the file dialog.";
-            showActionError = true;
-        }
-        else if (result->status == sdl_file_dialog::Status::selected)
-        {
-            const auto path = PathFromUtf8(result->path);
-            if (result->purpose == sdl_file_dialog::Purpose::trace)
+        actionError = "Could not open the file dialog.";
+        showActionError = true;
+        return true;
+    }
+    if (result->status == sdl_file_dialog::Status::canceled) return true;
+
+    const auto path = PathFromUtf8(result->path);
+    const auto acceptsInput = [&] {
+        if (!ConflictsWithOutputOrPendingFile(path)) return true;
+        actionError = "The selected file is used for emulator output. Choose another file.";
+        showActionError = true;
+        return false;
+    };
+    return std::visit(DialogHandlers{
+        [&](command::StartTrace request) {
+            HandleTraceSelection(path, request);
+            return true;
+        },
+        [&](command::DumpMemory) { return HandleExportSelection(path, result->command); },
+        [&](command::DumpDisplayList) { return HandleExportSelection(path, result->command); },
+        [&](command::SaveConsoleLog) { return HandleExportSelection(path, result->command); },
+        [&](command::OpenTape) { return HandleTapeSelection(path, preview_tape::FileMode::playback); },
+        [&](command::CreateTape) { return HandleTapeSelection(path, preview_tape::FileMode::recording); },
+        [&](command::CreateDisk request) { return HandleDiskCreation(path, request); },
+        [&](command::SavePrinter) {
+            HandlePrinterSelection(path);
+            return true;
+        },
+        [&](command::SaveScreenshot) {
+            HandleScreenshotSelection(path, result->filter, ui);
+            return true;
+        },
+        [&](command::LoadSubtitles) { return !acceptsInput() || HandleSubtitleSelection(path); },
+        [&](command::LoadSnapshot) { return !acceptsInput() || HandleSnapshotLoad(path); },
+        [&](command::SaveSnapshot) { return HandleSnapshotSave(path); },
+        [&](command::LoadSystemRom) { return !acceptsInput() || HandleSystemRomSelection(path); },
+        [&](command::LoadCartridge request) { return !acceptsInput() || HandleCartridgeSelection(path, request); },
+        [&](command::MountDisk request) { return !acceptsInput() || HandleDiskMount(path, request); },
+    }, result->command);
+}
+
+void Session::HandleTraceSelection(const std::filesystem::path& path, const command::StartTrace& request)
+{
+    auto target = path;
+    if (!target.has_extension()) target += ".log";
+    if (Conflicts(target) || !StartTrace(target, request.mask))
+    {
+        actionError = "Could not start the trace. The selected file may be in use or unavailable.";
+        showActionError = true;
+    }
+}
+
+bool Session::HandleExportSelection(const std::filesystem::path& path, const sdl_file_dialog::Command& request)
+{
+    const auto* memory = std::get_if<command::DumpMemory>(&request);
+    auto target = path;
+    if (!target.has_extension()) target += memory ? ".bin" : ".txt";
+    if (Conflicts(target))
+    {
+        actionError = "The selected file is used by the emulator. Choose another file.";
+        showActionError = true;
+    }
+    else if (debuggerExport.Pending())
+        ReportActionError("A debugger export is already being saved.");
+    else
+    {
+        std::optional<debugger_export::AsyncSave::Data> data;
+        const bool captured = RunBoardOperation([&] {
+            if (memory)
             {
-                auto target = path;
-                if (!target.has_extension()) target += ".log";
-                if (Conflicts(target) || !StartTrace(target, static_cast<std::uint16_t>(result->slot)))
-                {
-                    actionError = "Could not start the trace. The selected file may be in use or unavailable.";
-                    showActionError = true;
-                }
+                auto words = resources.debugger.CaptureMemory(
+                    memory->source, debugProcessor,
+                    memory->start, memory->end);
+                if (!words) return false;
+                data.emplace(std::move(*words));
             }
-            else if (result->purpose == sdl_file_dialog::Purpose::memoryDump ||
-                     result->purpose == sdl_file_dialog::Purpose::displayListDump ||
-                     result->purpose == sdl_file_dialog::Purpose::consoleLog)
-            {
-                auto target = path;
-                const bool memory = result->purpose == sdl_file_dialog::Purpose::memoryDump;
-                const bool log = result->purpose == sdl_file_dialog::Purpose::consoleLog;
-                if (!target.has_extension()) target += memory ? ".bin" : ".txt";
-                if (Conflicts(target))
-                {
-                    actionError = "The selected file is used by the emulator. Choose another file.";
-                    showActionError = true;
-                }
-                else if (debuggerExport.Pending())
-                    ReportActionError("A debugger export is already being saved.");
-                else
-                {
-                    std::optional<debugger_export::AsyncSave::Data> data;
-                    const bool captured = RunBoardOperation([&] {
-                        if (memory)
-                        {
-                            auto words = resources.debugger.CaptureMemory(
-                                static_cast<preview_debugger::MemorySource>(result->slot), debugProcessor,
-                                result->start, result->end);
-                            if (!words) return false;
-                            data.emplace(std::move(*words));
-                        }
-                        else if (log)
-                            data.emplace(console.Log());
-                        else
-                        {
-                            auto snapshot = std::make_unique<video::MemorySnapshot>();
-                            video::CaptureMemory(resources.board, *snapshot);
-                            data.emplace(std::move(snapshot));
-                        }
-                        return true;
-                    });
-                    if (!captured || !debuggerExport.Start(target, std::move(*data)))
-                        ReportActionError("Could not start saving the debugger export.");
-#ifdef UKNCBTL_TEST_HOOKS
-                    else if (smoke.exportPath)
-                    {
-                        if (!debuggerExport.Pending() || !Conflicts(target.parent_path() / "." / target.filename()) ||
-                            (smoke.boardOperations && smoke.pumpedBoardOperations != 1))
-                            return false;
-                        smoke.verifiedExportReservation = true;
-                    }
-#endif
-                }
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::tapeOpen ||
-                     result->purpose == sdl_file_dialog::Purpose::tapeCreate)
-            {
-                auto target = path;
-                const bool creating = result->purpose == sdl_file_dialog::Purpose::tapeCreate;
-                if (creating && !target.has_extension()) target += ".wav";
-                if (Conflicts(target))
-                {
-                    actionError = "The selected file is used by the emulator. Choose another file.";
-                    showActionError = true;
-                }
-                else if (tapePrepare.Pending())
-                    ReportActionError("A tape file operation is already in progress.");
-                else if (resources.tape.Inserted() ||
-                         !tapePrepare.Start(target, creating ? preview_tape::FileMode::recording
-                                                             : preview_tape::FileMode::playback))
-                    ReportActionError(creating ? "Could not start creating the WAV file."
-                                               : "Could not start opening the WAV file.");
-#ifdef UKNCBTL_TEST_HOOKS
-                else if (smoke.tapePath)
-                {
-                    if (!Conflicts(target.parent_path() / "." / target.filename())) return false;
-                    if (smoke.tapeCreateExit) done = true;
-                }
-#endif
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::createDisk)
-            {
-                auto target = path;
-                if (!target.has_extension()) target += ".dsk";
-                if (Conflicts(target))
-                {
-                    actionError = "The selected file is used by the emulator. Choose another file.";
-                    showActionError = true;
-                }
-                else if (diskCreate.Pending())
-                    ReportActionError("A disk image is already being created.");
-                else if (!diskCreate.Start(target, result->slot))
-                    ReportActionError("Could not start creating the disk image.");
-#ifdef UKNCBTL_TEST_HOOKS
-                else if (smoke.diskPath)
-                {
-                    if (!diskCreate.Pending() || !Conflicts(target.parent_path() / "." / target.filename()))
-                        return false;
-                    smoke.verifiedDiskReservation = true;
-                }
-#endif
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::printer)
-            {
-                const auto& target = path;
-                if (Conflicts(target))
-                {
-                    actionError = "The selected file is used by the emulator. Choose another file.";
-                    showActionError = true;
-                }
-                else if (!StartPrinter(target))
-                {
-                    actionError = "Could not open the printer output file.";
-                    showActionError = true;
-                }
-            }
-            else if (result->purpose != sdl_file_dialog::Purpose::screenshot &&
-                     result->purpose != sdl_file_dialog::Purpose::snapshotSave &&
-                     ConflictsWithOutputOrPendingFile(path))
-            {
-                actionError = "The selected file is used for emulator output. Choose another file.";
-                showActionError = true;
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::screenshot)
-            {
-                const auto format =
-                    result->filter == 1 ? screenshot_format::Format::bmp : screenshot_format::Format::png;
-                ui.screenshotPath = screenshot_file::WithDefaultExtension(path, format);
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::subtitles)
-            {
-                const auto& source = path;
-                if (subtitleLoad.Pending())
-                    ReportActionError("A disassembly listing is already being loaded.");
-                else if (Conflicts(source))
-                    ReportActionError("The selected file is used by the emulator. Choose another file.");
-                else if (!subtitleLoad.Start(source))
-                    ReportActionError("Could not start loading the disassembly listing.");
-#ifdef UKNCBTL_TEST_HOOKS
-                else if (smoke.subtitlePath)
-                {
-                    if (!subtitleLoad.Pending() || !Conflicts(source.parent_path() / "." / source.filename()))
-                        return false;
-                    if (smoke.subtitleCancel) subtitleLoad.Cancel();
-                }
-#endif
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::snapshotLoad)
-            {
-                if (snapshotLoad.Pending())
-                    ReportActionError("A state image is already being loaded.");
-                else if (Conflicts(path))
-                    ReportActionError("The selected file is used by the emulator. Choose another file.");
-                else if (!snapshotLoad.Start(path))
-                    ReportActionError("Could not start loading the state image.");
-                else if (romLoad.Pending() && romLoad.Slot() == -1)
-                    romLoad.Cancel();
-#ifdef UKNCBTL_TEST_HOOKS
-                else if (smoke.snapshotLoadPath)
-                {
-                    if (!snapshotLoad.Pending() || !Conflicts(path.parent_path() / "." / path.filename())) return false;
-                    if (smoke.snapshotLoadCancel && (!ResetMachine() || !snapshotLoad.Cancelled() ||
-                                                     (smoke.boardOperations && smoke.pumpedBoardOperations != 2)))
-                        return false;
-                }
-#endif
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::snapshotSave)
-            {
-                const auto target = preview_snapshot::WithDefaultExtension(path);
-                if (Conflicts(target))
-                {
-                    actionError = "The selected file is used by the emulator. Choose another file.";
-                    showActionError = true;
-                }
-                else if (snapshotSave.Pending())
-                {
-                    actionError = "A state image is already being saved.";
-                    showActionError = true;
-                }
-                else
-                {
-                    std::vector<std::uint8_t> image;
-                    bool flushed = false;
-                    const bool captured = RunBoardOperation([&] {
-                        flushed = resources.media.FlushFloppy();
-                        if (!flushed) return false;
-                        image = resources.snapshots.Capture();
-                        return true;
-                    });
-                    if (!captured)
-                        ReportActionError(flushed ? "Could not capture the state image."
-                                                  : "Could not flush floppy changes; state save was canceled.");
-                    else if (!snapshotSave.Start(target, std::move(image)))
-                        ReportActionError("Could not start saving the state image.");
-#ifdef UKNCBTL_TEST_HOOKS
-                    else if (smoke.snapshotPath)
-                    {
-                        const auto alias = target.parent_path() / "." / target.filename();
-                        if (!snapshotSave.Pending() || !Conflicts(alias) ||
-                            (smoke.boardOperations && smoke.pumpedBoardOperations != 1))
-                            return false;
-                        smoke.verifiedSnapshotReservation = true;
-                    }
-#endif
-                }
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::systemRom)
-            {
-                const auto& source = path;
-                if (romLoad.Pending())
-                    ReportActionError("A ROM image is already being loaded.");
-                else if (resources.media.Conflicts(source))
-                    ReportActionError("The selected file is used by the emulator. Choose another file.");
-                else if (!romLoad.Start(source, -1))
-                    ReportActionError("Could not start loading the system ROM image.");
-                else
-                {
-                    snapshotLoad.Cancel();
-#ifdef UKNCBTL_TEST_HOOKS
-                    if (smoke.romPath)
-                    {
-                        if (!Conflicts(source.parent_path() / "." / source.filename())) return false;
-                        if (smoke.romCancel && (!ResetMachine() || !romLoad.Cancelled())) return false;
-                    }
-#endif
-                }
-            }
-            else if (result->purpose == sdl_file_dialog::Purpose::cartridge)
-            {
-                const auto& source = path;
-                if (romLoad.Pending())
-                    ReportActionError("A ROM image is already being loaded.");
-                else if (result->slot < 0 || result->slot >= 2 || resources.roms.Inserted(result->slot) ||
-                         resources.media.Conflicts(source))
-                    ReportActionError("Could not load the ROM cartridge image.");
-                else if (!romLoad.Start(source, result->slot))
-                    ReportActionError("Could not start loading the ROM cartridge image.");
-#ifdef UKNCBTL_TEST_HOOKS
-                else if (smoke.romPath)
-                {
-                    if (!Conflicts(source.parent_path() / "." / source.filename())) return false;
-                    if (smoke.romCancel) romLoad.Cancel();
-                }
-#endif
-            }
+            else if (std::holds_alternative<command::SaveConsoleLog>(request))
+                data.emplace(console.Log());
             else
             {
-                const auto& source = path;
-                if (diskMount.Pending())
-                    ReportActionError("A disk image is already being opened.");
-                else if (const auto allowed =
-                             resources.media.CheckAttach(result->kind, result->slot, source, result->readOnly);
-                         !allowed)
-                    ReportMountError(allowed.error());
-                else if (!diskMount.Start(result->kind, source, result->slot, result->readOnly))
-                    ReportActionError("Could not start opening the disk image.");
-#ifdef UKNCBTL_TEST_HOOKS
-                else if (smoke.diskMountPath && !Conflicts(source.parent_path() / "." / source.filename()))
-                    return false;
-#endif
+                auto snapshot = std::make_unique<video::MemorySnapshot>();
+                video::CaptureMemory(resources.board, *snapshot);
+                data.emplace(std::move(snapshot));
             }
+            return true;
+        });
+        if (!captured || !debuggerExport.Start(target, std::move(*data)))
+            ReportActionError("Could not start saving the debugger export.");
+#ifdef UKNCBTL_TEST_HOOKS
+        else if (smoke.exportPath)
+        {
+            if (!debuggerExport.Pending() || !Conflicts(target.parent_path() / "." / target.filename()) ||
+                (smoke.boardOperations && smoke.pumpedBoardOperations != 1))
+                return false;
+            smoke.verifiedExportReservation = true;
         }
+#endif
     }
+    return true;
+}
+
+bool Session::HandleTapeSelection(const std::filesystem::path& path, preview_tape::FileMode mode)
+{
+    const bool creating = mode == preview_tape::FileMode::recording;
+    auto target = path;
+    if (creating && !target.has_extension()) target += ".wav";
+    if (Conflicts(target))
+    {
+        actionError = "The selected file is used by the emulator. Choose another file.";
+        showActionError = true;
+    }
+    else if (tapePrepare.Pending())
+        ReportActionError("A tape file operation is already in progress.");
+    else if (resources.tape.Inserted() ||
+             !tapePrepare.Start(target, mode))
+        ReportActionError(creating ? "Could not start creating the WAV file."
+                                   : "Could not start opening the WAV file.");
+#ifdef UKNCBTL_TEST_HOOKS
+    else if (smoke.tapePath)
+    {
+        if (!Conflicts(target.parent_path() / "." / target.filename())) return false;
+        if (smoke.tapeCreateExit) done = true;
+    }
+#endif
+    return true;
+}
+
+bool Session::HandleDiskCreation(const std::filesystem::path& path, const command::CreateDisk& request)
+{
+    auto target = path;
+    if (!target.has_extension()) target += ".dsk";
+    if (Conflicts(target))
+    {
+        actionError = "The selected file is used by the emulator. Choose another file.";
+        showActionError = true;
+    }
+    else if (diskCreate.Pending())
+        ReportActionError("A disk image is already being created.");
+    else if (!diskCreate.Start(target, request.tracks))
+        ReportActionError("Could not start creating the disk image.");
+#ifdef UKNCBTL_TEST_HOOKS
+    else if (smoke.diskPath)
+    {
+        if (!diskCreate.Pending() || !Conflicts(target.parent_path() / "." / target.filename()))
+            return false;
+        smoke.verifiedDiskReservation = true;
+    }
+#endif
+    return true;
+}
+
+void Session::HandlePrinterSelection(const std::filesystem::path& path)
+{
+    const auto& target = path;
+    if (Conflicts(target))
+    {
+        actionError = "The selected file is used by the emulator. Choose another file.";
+        showActionError = true;
+    }
+    else if (!StartPrinter(target))
+    {
+        actionError = "Could not open the printer output file.";
+        showActionError = true;
+    }
+}
+
+void Session::HandleScreenshotSelection(const std::filesystem::path& path, int filter, UiFrame& ui)
+{
+    const auto format =
+        filter == 1 ? screenshot_format::Format::bmp : screenshot_format::Format::png;
+    ui.screenshotPath = screenshot_file::WithDefaultExtension(path, format);
+}
+
+bool Session::HandleSubtitleSelection(const std::filesystem::path& path)
+{
+    const auto& source = path;
+    if (subtitleLoad.Pending())
+        ReportActionError("A disassembly listing is already being loaded.");
+    else if (Conflicts(source))
+        ReportActionError("The selected file is used by the emulator. Choose another file.");
+    else if (!subtitleLoad.Start(source))
+        ReportActionError("Could not start loading the disassembly listing.");
+#ifdef UKNCBTL_TEST_HOOKS
+    else if (smoke.subtitlePath)
+    {
+        if (!subtitleLoad.Pending() || !Conflicts(source.parent_path() / "." / source.filename()))
+            return false;
+        if (smoke.subtitleCancel) subtitleLoad.Cancel();
+    }
+#endif
+    return true;
+}
+
+bool Session::HandleSnapshotLoad(const std::filesystem::path& path)
+{
+    if (snapshotLoad.Pending())
+        ReportActionError("A state image is already being loaded.");
+    else if (Conflicts(path))
+        ReportActionError("The selected file is used by the emulator. Choose another file.");
+    else if (!snapshotLoad.Start(path))
+        ReportActionError("Could not start loading the state image.");
+    else if (romLoad.Pending() && romLoad.Slot() == -1)
+        romLoad.Cancel();
+#ifdef UKNCBTL_TEST_HOOKS
+    else if (smoke.snapshotLoadPath)
+    {
+        if (!snapshotLoad.Pending() || !Conflicts(path.parent_path() / "." / path.filename())) return false;
+        if (smoke.snapshotLoadCancel && (!ResetMachine() || !snapshotLoad.Cancelled() ||
+                                         (smoke.boardOperations && smoke.pumpedBoardOperations != 2)))
+            return false;
+    }
+#endif
+    return true;
+}
+
+bool Session::HandleSnapshotSave(const std::filesystem::path& path)
+{
+    const auto target = preview_snapshot::WithDefaultExtension(path);
+    if (Conflicts(target))
+    {
+        actionError = "The selected file is used by the emulator. Choose another file.";
+        showActionError = true;
+    }
+    else if (snapshotSave.Pending())
+    {
+        actionError = "A state image is already being saved.";
+        showActionError = true;
+    }
+    else
+    {
+        std::vector<std::uint8_t> image;
+        bool flushed = false;
+        const bool captured = RunBoardOperation([&] {
+            flushed = resources.media.FlushFloppy();
+            if (!flushed) return false;
+            image = resources.snapshots.Capture();
+            return true;
+        });
+        if (!captured)
+            ReportActionError(flushed ? "Could not capture the state image."
+                                      : "Could not flush floppy changes; state save was canceled.");
+        else if (!snapshotSave.Start(target, std::move(image)))
+            ReportActionError("Could not start saving the state image.");
+#ifdef UKNCBTL_TEST_HOOKS
+        else if (smoke.snapshotPath)
+        {
+            const auto alias = target.parent_path() / "." / target.filename();
+            if (!snapshotSave.Pending() || !Conflicts(alias) ||
+                (smoke.boardOperations && smoke.pumpedBoardOperations != 1))
+                return false;
+            smoke.verifiedSnapshotReservation = true;
+        }
+#endif
+    }
+    return true;
+}
+
+bool Session::HandleSystemRomSelection(const std::filesystem::path& path)
+{
+    const auto& source = path;
+    if (romLoad.Pending())
+        ReportActionError("A ROM image is already being loaded.");
+    else if (resources.media.Conflicts(source))
+        ReportActionError("The selected file is used by the emulator. Choose another file.");
+    else if (!romLoad.Start(source, -1))
+        ReportActionError("Could not start loading the system ROM image.");
+    else
+    {
+        snapshotLoad.Cancel();
+#ifdef UKNCBTL_TEST_HOOKS
+        if (smoke.romPath)
+        {
+            if (!Conflicts(source.parent_path() / "." / source.filename())) return false;
+            if (smoke.romCancel && (!ResetMachine() || !romLoad.Cancelled())) return false;
+        }
+#endif
+    }
+    return true;
+}
+
+bool Session::HandleCartridgeSelection(const std::filesystem::path& path, const command::LoadCartridge& request)
+{
+    const auto& source = path;
+    if (romLoad.Pending())
+        ReportActionError("A ROM image is already being loaded.");
+    else if (request.slot < 0 || request.slot >= 2 || resources.roms.Inserted(request.slot) ||
+             resources.media.Conflicts(source))
+        ReportActionError("Could not load the ROM cartridge image.");
+    else if (!romLoad.Start(source, request.slot))
+        ReportActionError("Could not start loading the ROM cartridge image.");
+#ifdef UKNCBTL_TEST_HOOKS
+    else if (smoke.romPath)
+    {
+        if (!Conflicts(source.parent_path() / "." / source.filename())) return false;
+        if (smoke.romCancel) romLoad.Cancel();
+    }
+#endif
+    return true;
+}
+
+bool Session::HandleDiskMount(const std::filesystem::path& path, const command::MountDisk& request)
+{
+    const auto& source = path;
+    if (diskMount.Pending())
+        ReportActionError("A disk image is already being opened.");
+    else if (const auto allowed =
+                 resources.media.CheckAttach(request.kind, request.slot, source, request.readOnly);
+             !allowed)
+        ReportMountError(allowed.error());
+    else if (!diskMount.Start(request.kind, source, request.slot, request.readOnly))
+        ReportActionError("Could not start opening the disk image.");
+#ifdef UKNCBTL_TEST_HOOKS
+    else if (smoke.diskMountPath && !Conflicts(source.parent_path() / "." / source.filename()))
+        return false;
+#endif
     return true;
 }
 
@@ -596,7 +646,7 @@ void Session::EjectCartridge(int slot)
 
 void Session::OpenCartridge(int slot)
 {
-    if (!sdl_file_dialog::OpenRom(fileDialog, *resources.window, sdl_file_dialog::Purpose::cartridge, slot))
+    if (!sdl_file_dialog::OpenRom(fileDialog, *resources.window, sdl_file_dialog::command::LoadCartridge{slot}))
     {
         actionError = "Could not open the file dialog.";
         showActionError = true;

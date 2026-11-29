@@ -204,6 +204,7 @@ add_library(Motherboard OBJECT
   emulator/emubase/BoardMemory.cpp
   emulator/emubase/BoardFrame.cpp
   emulator/emubase/BoardTimer.cpp
+  emulator/emubase/KeyboardMatrix.cpp
   emulator/emubase/BoardStorage.cpp
   emulator/emubase/BoardImage.cpp
   emulator/emubase/BoardChannels.cpp
@@ -244,7 +245,7 @@ ukncbtl_toolchain(FrameControl)
 target_include_directories(FrameControl PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 target_link_libraries(FrameControl PUBLIC EmulatorCore)
 
-add_library(PreviewDebugger STATIC emulator/PreviewDebugger.cpp)
+add_library(PreviewDebugger STATIC emulator/PreviewDebugger.cpp emulator/TraceOutput.cpp)
 ukncbtl_toolchain(PreviewDebugger)
 if(BUILD_TESTING)
   target_compile_definitions(PreviewDebugger PRIVATE UKNCBTL_TRACE_TEST_HOOKS)
@@ -435,7 +436,7 @@ target_link_libraries(AsyncSubtitles PRIVATE SubtitleFile Threads::Threads)
 
 add_library(IniFile STATIC emulator/util/IniFile.cpp)
 ukncbtl_toolchain(IniFile)
-target_link_libraries(IniFile PUBLIC IniDocument IniEncoding)
+target_link_libraries(IniFile PUBLIC IniDocument IniEncoding PRIVATE StagedFile)
 
 add_library(MouseInput STATIC emulator/MouseInput.cpp)
 ukncbtl_toolchain(MouseInput)

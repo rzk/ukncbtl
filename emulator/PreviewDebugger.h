@@ -3,7 +3,7 @@
 #include "BreakpointSet.h"
 #include "InstructionHistory.h"
 #include "SubtitleFile.h"
-#include "util/DebugLogFile.h"
+#include "TraceOutput.h"
 #include "emubase/Disasm.h"
 #include <array>
 #include <bitset>
@@ -17,7 +17,6 @@
 
 class CMotherboard;
 class CProcessor;
-class FrameWorker;
 namespace preview_debugger
 {
 enum class Processor { cpu, ppu };
@@ -121,19 +120,16 @@ public:
     [[nodiscard]] bool StartTrace(const std::filesystem::path& path, std::uint16_t mask);
     [[nodiscard]] bool SetTraceMask(std::uint16_t mask);
     void StopTrace();
-    [[nodiscard]] bool ClearTrace();
-    [[nodiscard]] std::uint16_t TraceMask() const { return traceMask_; }
-    [[nodiscard]] const std::filesystem::path* TracePath() const { return trace_ ? &tracePath_ : nullptr; }
-    [[nodiscard]] bool TraceConflicts(const std::filesystem::path& path) const;
+    [[nodiscard]] bool ClearTrace() { return trace_.Clear(); }
+    [[nodiscard]] std::uint16_t TraceMask() const { return trace_.Mask(); }
+    [[nodiscard]] const std::filesystem::path* TracePath() const { return trace_.Path(); }
+    [[nodiscard]] bool TraceConflicts(const std::filesystem::path& path) const { return trace_.Conflicts(path); }
     // Collect a ready write result. TakeTraceError stops tracing and consumes the error.
-    [[nodiscard]] bool PollTraceError();
+    [[nodiscard]] bool PollTraceError() { return trace_.PollError(); }
     [[nodiscard]] bool TakeTraceError();
 private:
     struct Comparison;
     void UpdateCallbacks();
-    void TraceWrite(std::string_view text);
-    void SubmitTraceBatch();
-    bool FinishTraceBatch(bool wait);
     static void OnInstruction(void* context, const CProcessor* processor, std::uint16_t address, std::uint16_t opcode);
     static void OnInterrupt(void* context, const CProcessor* processor, std::uint16_t oldPc, std::uint16_t vector);
     static void OnFloppyTrace(void* context, std::wstring_view text);
@@ -142,15 +138,7 @@ private:
     BreakpointSet cpu_, ppu_;
     InstructionHistory history_;
     bool historyEnabled_ = false;
-    std::optional<DebugLogFile> trace_;
-    std::string traceBatch_;
-    std::string traceWork_;
-    std::unique_ptr<FrameWorker> traceWriter_;
-    bool tracePending_ = false;
-    bool inFrame_ = false;
-    std::filesystem::path tracePath_;
-    std::uint16_t traceMask_ = 0;
-    bool traceError_ = false;
+    TraceOutput trace_;
     std::vector<DisasmSubtitleItem> subtitles_;
     std::filesystem::path subtitlePath_;
     bool subtitlesLoaded_ = false;

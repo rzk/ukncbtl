@@ -79,8 +79,6 @@ TEST(DisasmCorpusTests, EveryOpcodeMatchesDisassemblyBaseline)
 }
 TEST(DisasmCorpusTests, EveryOpcodeMatchesHintBaseline)
 {
-    CProcessor::Init();
     const auto hash=HintHash();
-    CProcessor::Done();
     EXPECT_EQ(0xe2a07d058b2a589dull,hash);
 }

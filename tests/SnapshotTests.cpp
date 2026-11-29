@@ -23,7 +23,6 @@ protected:
 
     void SetUp() override
     {
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         board->Reset();
         board->GetCPU()->SetReg(0, 012345);
@@ -39,7 +38,6 @@ protected:
     void TearDown() override
     {
         board.reset();
-        CProcessor::Done();
     }
 
     std::vector<uint8_t> State()

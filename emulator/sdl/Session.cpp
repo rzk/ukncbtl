@@ -50,7 +50,7 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
 #ifdef UKNCBTL_TEST_HOOKS
     if (!PrepareSmokeTest()) return 1;
 #endif
-    frameWorker.emplace([this] { return RunFrame(); }, boardWake.Notifier());
+    boardExecution.emplace([this] { return RunFrame(); });
 #ifdef UKNCBTL_TEST_HOOKS
     if (!StartSmokeOutputs()) return 1;
 #endif

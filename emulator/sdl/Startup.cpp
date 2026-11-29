@@ -21,11 +21,6 @@ void DebugLog(const wchar_t* message)
 
 namespace
 {
-struct ProcessorRuntime
-{
-    ProcessorRuntime() { CProcessor::Init(); }
-    ~ProcessorRuntime() { CProcessor::Done(); }
-};
 struct SdlRuntime
 {
     ~SdlRuntime() { SDL_Quit(); }
@@ -176,7 +171,6 @@ int Run(const preview_options::Options& options)
         (void)SDL_SetWindowTitle(window.get(), "UKNCBTL");
         return true;
     };
-    ProcessorRuntime processorRuntime;
     CMotherboard board;
     media_slots::Slots media(board);
     preview_roms::Roms roms(board);

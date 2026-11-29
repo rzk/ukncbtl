@@ -71,8 +71,6 @@ int main(int argc, char** argv)
 {
     benchmark::Initialize(&argc, argv);
     if (benchmark::ReportUnrecognizedArguments(argc, argv)) return 1;
-    CProcessor::Init();
     benchmark::RunSpecifiedBenchmarks();
-    CProcessor::Done();
     benchmark::Shutdown();
 }

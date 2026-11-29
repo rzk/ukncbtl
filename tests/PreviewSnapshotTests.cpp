@@ -23,7 +23,6 @@ protected:
     std::unique_ptr<CMotherboard> board;
     void SetUp() override
     {
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         board->Reset();
         directory = std::filesystem::temp_directory_path() /
@@ -35,7 +34,6 @@ protected:
     void TearDown() override
     {
         board.reset();
-        CProcessor::Done();
         std::error_code error;
         std::filesystem::remove(path, error);
         std::filesystem::remove(invalid, error);

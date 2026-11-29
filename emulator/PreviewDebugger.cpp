@@ -1,25 +1,14 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewDebugger.h"
-#include "util/PathIdentity.h"
 #include "DebugStep.h"
 #include "FrameControl.h"
-#include "FrameWorker.h"
 #include "MemoryDump.h"
 #include "emubase/Board.h"
 #include "emubase/Processor.h"
-#ifdef UKNCBTL_TRACE_TEST_HOOKS
-#include "TraceTestHooks.h"
-#include <atomic>
-#include <stdexcept>
-namespace { std::atomic<bool> failWorkerTraceWrites{false}; std::atomic<unsigned> traceRecordCountdown{0}; }
-void preview_debugger::testing::FailWorkerTraceWrites(bool fail) { failWorkerTraceWrites.store(fail); }
-void preview_debugger::testing::ThrowOnTraceRecord(unsigned count) { traceRecordCountdown.store(count); }
-#endif
 #include "util/IniEncoding.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <chrono>
 #include <format>
 #include <utility>
 
@@ -365,18 +354,16 @@ bool preview_debugger::Session::StepOver(Processor which)
 }
 bool preview_debugger::Session::RunFrame()
 {
-    inFrame_ = true;
+    trace_.BeginFrame();
     try
     {
         const bool completed = frame_control::RunFrame(board_, cpu_, ppu_);
-        inFrame_ = false;
-        SubmitTraceBatch();
+        trace_.EndFrame();
         return completed;
     }
     catch (...)
     {
-        inFrame_ = false;
-        SubmitTraceBatch();
+        trace_.EndFrame();
         throw;
     }
 }
@@ -396,136 +383,47 @@ void preview_debugger::Session::SetHistoryEnabled(bool enabled)
 
 void preview_debugger::Session::UpdateCallbacks()
 {
-    const bool enabled = historyEnabled_ || trace_.has_value();
+    const bool enabled = historyEnabled_ || trace_.Active();
     board_.SetInstructionCallbackWithContext(enabled ? OnInstruction : nullptr, enabled ? this : nullptr);
     board_.SetInterruptCallbackWithContext(enabled ? OnInterrupt : nullptr, enabled ? this : nullptr);
-    const bool floppy = (traceMask_ & TraceFloppy) != 0;
+    const bool floppy = (trace_.Mask() & TraceFloppy) != 0;
     board_.SetFloppyTraceCallback(floppy ? OnFloppyTrace : nullptr, floppy ? this : nullptr);
 }
 
 bool preview_debugger::Session::StartTrace(const std::filesystem::path& path, std::uint16_t mask)
 {
-    if (trace_ || traceError_ || path.empty() || !mask || (mask & ~TraceAll)) return false;
-    auto savedPath = path;
-    trace_.emplace(path);
-    if (!trace_->Open()) { trace_.reset(); return false; }
-    try
-    {
-        traceWriter_ = std::make_unique<FrameWorker>([this] {
-#ifdef UKNCBTL_TRACE_TEST_HOOKS
-            if (failWorkerTraceWrites.load()) return false;
-#endif
-            return trace_->Append(traceWork_);
-        });
-    }
-    catch (...) { trace_.reset(); return false; }
-    tracePath_ = std::move(savedPath);
-    traceMask_ = mask;
-    traceError_ = false;
+    if (!trace_.Start(path, mask)) return false;
     UpdateCallbacks();
     return true;
 }
 
 bool preview_debugger::Session::SetTraceMask(std::uint16_t mask)
 {
-    if (!trace_ || !mask || (mask & ~TraceAll)) return false;
-    traceMask_ = mask;
+    if (!trace_.SetMask(mask)) return false;
     UpdateCallbacks();
     return true;
 }
 
 void preview_debugger::Session::StopTrace()
 {
-    traceMask_ = 0;
-    (void)FinishTraceBatch(true);
-    traceWriter_.reset();
-    traceWork_.clear();
-    traceBatch_.clear();
-    trace_.reset();
-    tracePath_.clear();
+    trace_.Stop();
     UpdateCallbacks();
-}
-
-bool preview_debugger::Session::ClearTrace()
-{
-    if (!trace_ || !traceMask_) return false;
-    if (!FinishTraceBatch(true)) return false;
-    if (trace_->Clear()) return true;
-    traceError_ = true; traceMask_ = 0;
-    return false;
-}
-
-bool preview_debugger::Session::TraceConflicts(const std::filesystem::path& path) const
-{
-    if (!trace_ || path.empty()) return false;
-    return path_identity::SameFile(tracePath_, path);
-}
-
-bool preview_debugger::Session::PollTraceError()
-{
-    return !FinishTraceBatch(false);
 }
 
 bool preview_debugger::Session::TakeTraceError()
 {
-    if (!PollTraceError()) return false;
-    StopTrace();
-    traceError_ = false;
+    if (!trace_.TakeError()) return false;
+    UpdateCallbacks();
     return true;
-}
-
-void preview_debugger::Session::TraceWrite(std::string_view text)
-{
-    if (!trace_ || !traceMask_) return;
-#ifdef UKNCBTL_TRACE_TEST_HOOKS
-    if (traceRecordCountdown.load() > 0 && traceRecordCountdown.fetch_sub(1) == 1)
-        throw std::runtime_error("Injected trace record failure");
-#endif
-    if (inFrame_)
-    {
-        traceBatch_.append(text);
-        if (traceBatch_.size() >= 256 * 1024) SubmitTraceBatch();
-        return;
-    }
-    if (!FinishTraceBatch(true)) return;
-    if (!trace_->Append(text)) { traceError_ = true; traceMask_ = 0; }
-}
-
-bool preview_debugger::Session::FinishTraceBatch(bool wait)
-{
-    if (tracePending_)
-    {
-        if (!wait && !traceWriter_->WaitFor(std::chrono::milliseconds(0)))
-            return !traceError_;
-        const auto outcome = traceWriter_->WaitOutcome();
-        tracePending_ = false;
-        traceWork_.clear();
-        if (outcome != FrameWorker::Outcome::completed) { traceError_ = true; traceMask_ = 0; }
-    }
-    return !traceError_;
-}
-
-void preview_debugger::Session::SubmitTraceBatch()
-{
-    if (traceBatch_.empty()) return;
-    if (!trace_ || !FinishTraceBatch(true)) { traceBatch_.clear(); return; }
-    try
-    {
-        traceWork_ = std::move(traceBatch_);
-        traceBatch_.clear();
-        if (!traceWriter_->Start()) { traceWork_.clear(); traceError_ = true; traceMask_ = 0; return; }
-        tracePending_ = true;
-    }
-    catch (...) { traceBatch_.clear(); traceWork_.clear(); traceError_ = true; traceMask_ = 0; }
 }
 
 void preview_debugger::Session::OnFloppyTrace(void* context, std::wstring_view text)
 {
     auto& session = *static_cast<Session*>(context);
-    if (!(session.traceMask_ & TraceFloppy)) return;
+    if (!(session.trace_.Mask() & TraceFloppy)) return;
     const auto utf8 = ToUtf8(text);
-    if (utf8) session.TraceWrite(*utf8);
-    else { session.traceError_ = true; session.traceMask_ = 0; }
+    if (utf8) session.trace_.Record(*utf8);
+    else session.trace_.ReportError();
 }
 
 void preview_debugger::Session::OnInstruction(void* context, const CProcessor* processor, std::uint16_t address, std::uint16_t opcode)
@@ -538,10 +436,10 @@ void preview_debugger::Session::OnInstruction(void* context, const CProcessor* p
         memory->GetWordView(static_cast<std::uint16_t>(address + 4), halt, true).value};
     const bool cpu = processor == session.board_.GetCPU();
     if (session.historyEnabled_) session.history_.RecordInstruction(cpu, address, words, processor->GetPSW());
-    if (session.traceMask_ & (cpu ? TraceInstructionsCpu : TraceInstructionsPpu))
+    if (session.trace_.Mask() & (cpu ? TraceInstructionsCpu : TraceInstructionsPpu))
     {
         const auto decoded = DisassembleInstruction(words, address);
-        if (decoded) session.TraceWrite(std::format("{}\t{:06o}\t{}\t{}\n", cpu ? "CPU" : "PPU", address,
+        if (decoded) session.trace_.Record(std::format("{}\t{:06o}\t{}\t{}\n", cpu ? "CPU" : "PPU", address,
             ToUtf8(decoded->mnemonic).value_or("?"), ToUtf8(decoded->argument).value_or("?")));
     }
 }
@@ -551,7 +449,7 @@ void preview_debugger::Session::OnInterrupt(void* context, const CProcessor* pro
     auto& session = *static_cast<Session*>(context);
     const bool cpu = processor == session.board_.GetCPU();
     if (session.historyEnabled_) session.history_.RecordInterrupt(cpu, oldPc, vector, processor->GetPC(), processor->GetPSW());
-    if (session.traceMask_ & (cpu ? TraceInterruptsCpu : TraceInterruptsPpu))
-        session.TraceWrite(std::format("{}\t{:06o}\tINT\t{:06o}\t{}\t{:06o}\n", cpu ? "CPU" : "PPU", oldPc,
+    if (session.trace_.Mask() & (cpu ? TraceInterruptsCpu : TraceInterruptsPpu))
+        session.trace_.Record(std::format("{}\t{:06o}\tINT\t{:06o}\t{}\t{:06o}\n", cpu ? "CPU" : "PPU", oldPc,
             vector, ToUtf8(InstructionHistory::InterruptName(vector)).value_or("?"), processor->GetPC()));
 }

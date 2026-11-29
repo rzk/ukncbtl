@@ -38,13 +38,10 @@ public:  // Constructor / initialization
     /// \brief Get the processor name, assigned in the constructor
     const wchar_t* GetName() const { return m_name.data(); }
 
-public:
-    static void Init();  ///< Initialize static tables
-    static void Done();  ///< Release memory used for static tables
 protected:  // Statics
     using ExecuteMethodRef = void (CProcessor::*)();
     using ExecuteMethodMap = std::array<ExecuteMethodRef, 1u << 16>;
-    static std::unique_ptr<ExecuteMethodMap> m_pExecuteMethodMap;
+    static const ExecuteMethodMap& ExecutionMethods();
 
 protected:  // Processor state
     std::array<wchar_t, 5> m_name{};        ///< Processor name (DO NOT use it inside the processor code!!!)

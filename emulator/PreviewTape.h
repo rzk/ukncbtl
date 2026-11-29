@@ -7,6 +7,7 @@
 #include <optional>
 #include <array>
 #include <span>
+#include <variant>
 
 class CMotherboard;
 namespace preview_tape
@@ -64,9 +65,9 @@ public:
     [[nodiscard]] bool Rewind();
     // Seeking is only supported for stopped playback, never for recordings.
     [[nodiscard]] bool Seek(std::uint32_t position);
-    [[nodiscard]] bool Inserted() const { return state_.Inserted(); }
-    [[nodiscard]] bool Playing() const { return state_.Playing(); }
-    [[nodiscard]] bool Recording() const { return state_.Recording(); }
+    [[nodiscard]] bool Inserted() const { return !std::holds_alternative<std::monostate>(medium_); }
+    [[nodiscard]] bool Playing() const { return transport_.Playing(); }
+    [[nodiscard]] bool Recording() const { return std::holds_alternative<std::unique_ptr<RecordingWriter>>(medium_); }
     [[nodiscard]] std::uint32_t Position() const;
     [[nodiscard]] std::uint32_t Length() const;
     [[nodiscard]] int Frequency() const;
@@ -82,9 +83,10 @@ private:
     static bool Read(void* context, unsigned samples);
     static void Write(void* context, int value, unsigned samples);
     CMotherboard& board_;
-    tape::State state_;
-    std::unique_ptr<PlaybackReader> playback_;
-    std::unique_ptr<RecordingWriter> recording_;
+    PlaybackReader* Playback() const;
+    RecordingWriter* Recorder() const;
+    std::variant<std::monostate, std::unique_ptr<PlaybackReader>, std::unique_ptr<RecordingWriter>> medium_;
+    tape::Transport transport_;
     std::filesystem::path path_;
     bool error_ = false;
     std::array<std::uint8_t, 256> waveform_{};

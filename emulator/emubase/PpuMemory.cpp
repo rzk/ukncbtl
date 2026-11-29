@@ -189,6 +189,24 @@ int CSecondMemoryController::TranslateAddress(uint16_t address, bool /*okHaltMod
     //return ADDRTYPE_NONE;
 }
 
+void CSecondMemoryController::ApplyKeyboardScan(uint8_t code, bool notify)
+{
+    m_Port177702 = code;
+    if (!notify) return;
+    m_Port177700 |= 0200;
+    if (m_Port177700 & 0100)
+        m_pProcessor->InterruptVIRQ(3, 0300);
+}
+
+std::optional<uint8_t> CSecondMemoryController::PollPrinterOutput()
+{
+    const bool strobe = (m_Port177102 & 0x80) != 0;
+    const bool acknowledged = (m_Port177101 & 0x80) != 0;
+    if (strobe && acknowledged) m_Port177101 &= ~0x80;
+    if (!strobe && !acknowledged) return m_Port177100;
+    return std::nullopt;
+}
+
 // Keyboard key pressed or released
 void CSecondMemoryController::KeyboardEvent(uint8_t scancode, bool okPressed)
 {

@@ -140,7 +140,6 @@ TEST(SdlKeyboard, MergesVirtualAndPhysicalKeyOwnership)
 
 TEST(SdlKeyboard, VirtualTransitionsAreDeliveredAcrossEmulatedFrames)
 {
-    struct Runtime { Runtime() { CProcessor::Init(); } ~Runtime() { CProcessor::Done(); } } runtime;
     CMotherboard board;
     board.Reset();
     for (int column = 0; column < 8; ++column)
@@ -181,7 +180,6 @@ TEST(SdlKeyboard, ReleasesAllOnFocusLossAndCanRestart)
 
 TEST(SdlKeyboard, MappedTransitionsReachMotherboardKeyboard)
 {
-    struct Runtime { Runtime() { CProcessor::Init(); } ~Runtime() { CProcessor::Done(); } } runtime;
     {
         CMotherboard board;
         board.Reset();

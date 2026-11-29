@@ -191,9 +191,7 @@ bool BenchmarkUploadLayout(int displayMode)
 
 int main()
 {
-    CProcessor::Init();
     const bool success = BenchmarkMode(1) && BenchmarkMode(6) && BenchmarkIdle(1) && BenchmarkIdle(6) &&
         BenchmarkUploadLayout(1) && BenchmarkUploadLayout(6);
-    CProcessor::Done();
     return success ? 0 : 1;
 }

@@ -11,6 +11,7 @@
 #include "AsyncSubtitles.h"
 #include "AutoBoot.h"
 #include "BackgroundJob.h"
+#include "BoardExecution.h"
 #include "FramePacing.h"
 #include "FrameWorker.h"
 #include "MediaSlots.h"
@@ -179,6 +180,18 @@ class Session
     void CollectFileOutputs();
     bool CollectMedia(media_slots::Kind diskKind);
     bool HandleFileSelection(UiFrame& ui);
+    void HandleTraceSelection(const std::filesystem::path& path, const sdl_file_dialog::command::StartTrace& request);
+    bool HandleExportSelection(const std::filesystem::path& path, const sdl_file_dialog::Command& request);
+    bool HandleTapeSelection(const std::filesystem::path& path, preview_tape::FileMode mode);
+    bool HandleDiskCreation(const std::filesystem::path& path, const sdl_file_dialog::command::CreateDisk& request);
+    void HandlePrinterSelection(const std::filesystem::path& path);
+    void HandleScreenshotSelection(const std::filesystem::path& path, int filter, UiFrame& ui);
+    bool HandleSubtitleSelection(const std::filesystem::path& path);
+    bool HandleSnapshotLoad(const std::filesystem::path& path);
+    bool HandleSnapshotSave(const std::filesystem::path& path);
+    bool HandleSystemRomSelection(const std::filesystem::path& path);
+    bool HandleCartridgeSelection(const std::filesystem::path& path, const sdl_file_dialog::command::LoadCartridge& request);
+    bool HandleDiskMount(const std::filesystem::path& path, const sdl_file_dialog::command::MountDisk& request);
     void EjectCartridge(int slot);
     void OpenCartridge(int slot);
     void EjectDisk(media_slots::Kind kind, int slot);
@@ -474,7 +487,6 @@ class Session
     static constexpr std::string_view screenTextError = "Could not copy screen text to the clipboard.";
 
     // The worker must join before any of the objects used by RunFrame are destroyed.
-    sdl_display::CompletionWake boardWake{false};
-    std::optional<FrameWorker> frameWorker;
+    std::optional<BoardExecution> boardExecution;
 };
 } // namespace sdl_frontend

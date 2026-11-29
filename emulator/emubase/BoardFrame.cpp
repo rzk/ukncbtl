@@ -144,36 +144,10 @@ bool CMotherboard::SystemFrame()
         {
             m_pFloppyCtl->Periodic();  // Each 32nd tick -- FDD tick
 
-            // Keyboard processing
-            CSecondMemoryController* pMemCtl = m_pSecondMemCtl.get();
-            if ((pMemCtl->m_Port177700 & 0200) == 0)
+            if (m_pSecondMemCtl->ReadyForKeyboardScan())
             {
-                uint8_t row_Y = m_scanned_key & 0xF;
-                uint8_t col_X = (m_scanned_key & 0x70) >> 4;
-                uint8_t bit_X = 1 << col_X;
-                pMemCtl->m_Port177702 = m_scanned_key;
-                if ((m_scanned_key & 0200) == 0)
-                {
-                    if ((m_kbd_matrix[row_Y].processed == 0) && ((m_kbd_matrix[row_Y].row_Y & bit_X) != 0))
-                    {
-                        pMemCtl->m_Port177700 |= 0200;
-                        m_kbd_matrix[row_Y].processed = 1;
-                        if (pMemCtl->m_Port177700 & 0100)
-                            m_pPPU->InterruptVIRQ(3, 0300);
-                    }
-                }
-                else
-                {
-                    if ((m_kbd_matrix[row_Y].processed != 0) && (m_kbd_matrix[row_Y].row_Y == 0))
-                    {
-                        pMemCtl->m_Port177700 |= 0200;
-                        m_kbd_matrix[row_Y].processed = 0;
-                        if (pMemCtl->m_Port177700 & 0100)
-                            m_pPPU->InterruptVIRQ(3, 0300);
-                        pMemCtl->m_Port177702 = m_scanned_key & 0x8F;
-                    }
-                }
-                m_scanned_key++;
+                const auto scan = keyboard_.ScanNext();
+                m_pSecondMemCtl->ApplyKeyboardScan(scan.code, scan.notify);
             }
         }
 
@@ -203,7 +177,7 @@ bool CMotherboard::SystemFrame()
                     CSecondMemoryController* pMemCtl = m_pSecondMemCtl.get();
                     if (pMemCtl->TapeInput(tapeBit))
                     {
-                        m_timerflags |= 040;  // Set bit 5 of timer state: external event ready to read
+                        timer_.LatchExternalEvent();
                     }
                 }
                 else if (m_TapeWriteCallback || m_TapeWriteContextCallback)  // Tape writing
@@ -300,22 +274,13 @@ bool CMotherboard::SystemFrame()
 
         if ((m_ParallelOutCallback != nullptr || m_ParallelOutContextCallback != nullptr) && !m_okSoundCovox)
         {
-            CSecondMemoryController* pMemCtl = m_pSecondMemCtl.get();
-            if ((pMemCtl->m_Port177102 & 0x80) == 0x80 && (pMemCtl->m_Port177101 & 0x80) == 0x80)
+            if (const auto byte = m_pSecondMemCtl->PollPrinterOutput())
             {
-                // Strobe set, Printer Ack set => reset Printer Ack
-                pMemCtl->m_Port177101 &= ~0x80;
-                // Now printer waits for a next byte
-            }
-            else if ((pMemCtl->m_Port177102 & 0x80) == 0 && (pMemCtl->m_Port177101 & 0x80) == 0)
-            {
-                // Strobe reset, Printer Ack reset => byte is ready, print it
                 if (m_ParallelOutContextCallback)
-                    m_ParallelOutContextCallback(m_ParallelOutContext, pMemCtl->m_Port177100);
+                    m_ParallelOutContextCallback(m_ParallelOutContext, *byte);
                 else
-                    m_ParallelOutCallback(pMemCtl->m_Port177100);
-                pMemCtl->m_Port177101 |= 0x80;  // Set Printer Acknowledge
-                // Now the printer waits for Strobe
+                    m_ParallelOutCallback(*byte);
+                m_pSecondMemCtl->AcknowledgePrinterOutput();
             }
         }
 

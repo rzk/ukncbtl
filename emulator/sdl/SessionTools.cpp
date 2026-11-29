@@ -414,15 +414,13 @@ bool Session::DrawPopups()
             ImGui::TextUnformatted("Choose how to use this file:");
             ImGui::Checkbox("Mount disk read-only", &dropReadOnly);
             ImGui::TextDisabled("Eject media first; hard disks also require a cartridge.");
-            const auto choose = [&](const char* label, sdl_file_dialog::Purpose purpose, media_slots::Kind kind,
-                                    int slot, bool enabled) {
+            const auto choose = [&](const char* label, sdl_file_dialog::Command command, bool enabled) {
                 ImGui::BeginDisabled(!enabled);
                 if (ImGui::Button(label))
                 {
                     if (fileDialog->Begin())
                     {
-                        fileDialog->Complete({kind, slot, sdl_file_dialog::Status::selected, *droppedFile, purpose, -1,
-                                              0, 0, dropReadOnly});
+                        fileDialog->Complete({sdl_file_dialog::Status::selected, *droppedFile, command});
                         droppedFile.reset();
                         ImGui::CloseCurrentPopup();
                     }
@@ -438,14 +436,14 @@ bool Session::DrawPopups()
             {
                 if (slot) ImGui::SameLine();
                 const auto label = std::format("Floppy {}", slot);
-                choose(label.c_str(), sdl_file_dialog::Purpose::disk, media_slots::Kind::floppy, slot,
+                choose(label.c_str(), sdl_file_dialog::command::MountDisk{media_slots::Kind::floppy, slot, dropReadOnly},
                        !resources.media.Attached(media_slots::Kind::floppy, slot) && !diskMount.Pending());
             }
             for (int slot = 0; slot < 2; ++slot)
             {
                 if (slot) ImGui::SameLine();
                 const auto label = std::format("Hard disk {}", slot + 1);
-                choose(label.c_str(), sdl_file_dialog::Purpose::disk, media_slots::Kind::hardDisk, slot,
+                choose(label.c_str(), sdl_file_dialog::command::MountDisk{media_slots::Kind::hardDisk, slot, dropReadOnly},
                        resources.roms.Inserted(slot) && !resources.media.Attached(media_slots::Kind::hardDisk, slot) &&
                            !diskMount.Pending());
             }
@@ -453,14 +451,14 @@ bool Session::DrawPopups()
             {
                 if (slot) ImGui::SameLine();
                 const auto label = std::format("Cartridge {}", slot + 1);
-                choose(label.c_str(), sdl_file_dialog::Purpose::cartridge, media_slots::Kind::floppy, slot,
+                choose(label.c_str(), sdl_file_dialog::command::LoadCartridge{slot},
                        !resources.roms.Inserted(slot));
             }
-            choose("System ROM and reset", sdl_file_dialog::Purpose::systemRom, media_slots::Kind::floppy, -1, true);
-            choose("Load state", sdl_file_dialog::Purpose::snapshotLoad, media_slots::Kind::floppy, -1, true);
-            choose("Open tape", sdl_file_dialog::Purpose::tapeOpen, media_slots::Kind::floppy, -1,
+            choose("System ROM and reset", sdl_file_dialog::command::LoadSystemRom{}, true);
+            choose("Load state", sdl_file_dialog::command::LoadSnapshot{}, true);
+            choose("Open tape", sdl_file_dialog::command::OpenTape{},
                    !resources.tape.Inserted() && !tapePrepare.Pending());
-            choose("Load disassembly subtitles", sdl_file_dialog::Purpose::subtitles, media_slots::Kind::floppy, -1,
+            choose("Load disassembly subtitles", sdl_file_dialog::command::LoadSubtitles{},
                    true);
             if (ImGui::Button("Cancel"))
             {

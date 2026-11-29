@@ -36,10 +36,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
 {
     image::Writer writer(image.subspan<32, 128>());
-    writer.word(m_timer);
-    writer.word(m_timerreload);
-    writer.word(m_timerflags);
-    writer.word(m_timerdivider);
+    timer_.SaveRegisters(writer);
     const auto writeChannels = [&writer](auto& channels) {
         for (const auto& channel : channels)
         {
@@ -56,13 +53,8 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
     writer.byte(m_chan0disabled);
     writer.byte(m_irq_cpureset);
     writer.byte(0);
-    writer.byte(m_scanned_key);
-    for (const auto& row : m_kbd_matrix)
-    {
-        writer.byte(row.processed);
-        writer.byte(row.row_Y);
-    }
-    writer.word(m_multiply);
+    keyboard_.Save(writer);
+    writer.word(timer_.SoundMultiplier());
     for (auto value : freq_per) writer.word(value);
     for (auto value : freq_out) writer.word(value);
     for (auto value : freq_enable) writer.word(value);
@@ -87,10 +79,7 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
 void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
 {
     image::Reader reader(image.subspan<32, 128>());
-    m_timer = reader.word();
-    m_timerreload = reader.word();
-    m_timerflags = reader.word();
-    m_timerdivider = reader.word();
+    timer_.LoadRegisters(reader);
     const auto readChannels = [&reader](auto& channels) {
         for (auto& channel : channels)
         {
@@ -107,13 +96,8 @@ void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
     m_chan0disabled = reader.byte();
     m_irq_cpureset = reader.byte();
     reader.skip(1);
-    m_scanned_key = reader.byte();
-    for (auto& row : m_kbd_matrix)
-    {
-        row.processed = reader.byte();
-        row.row_Y = reader.byte();
-    }
-    m_multiply = reader.word();
+    keyboard_.Load(reader);
+    timer_.RestoreSoundMultiplier(reader.word());
     for (auto& value : freq_per) value = reader.word();
     for (auto& value : freq_out) value = reader.word();
     for (auto& value : freq_enable) value = reader.word();

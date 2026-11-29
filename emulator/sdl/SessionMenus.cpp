@@ -212,7 +212,7 @@ void Session::DrawEmulatorMenu(UiFrame& ui, frame_pacing::Clock::time_point star
                                         : "Restored from state");
             if (ImGui::MenuItem("Load ROM and reset...", nullptr, false,
                                 !fileDialog->Pending() && !romLoad.Pending()) &&
-                !sdl_file_dialog::OpenRom(fileDialog, *resources.window, sdl_file_dialog::Purpose::systemRom))
+                !sdl_file_dialog::OpenRom(fileDialog, *resources.window, sdl_file_dialog::command::LoadSystemRom{}))
             {
                 actionError = "Could not open the file dialog.";
                 showActionError = true;

@@ -253,16 +253,28 @@ bool preview_tape::Session::Open(const std::filesystem::path& path)
 
 bool preview_tape::Session::Insert(std::filesystem::path path, WavPcmFile file, FileMode mode)
 {
+    if (Inserted()) return false;
     try
     {
-        if (mode == FileMode::recording) recording_ = std::make_unique<RecordingWriter>(std::move(file));
-        else playback_ = std::make_unique<PlaybackReader>(std::move(file));
+        if (mode == FileMode::recording) medium_ = std::make_unique<RecordingWriter>(std::move(file));
+        else medium_ = std::make_unique<PlaybackReader>(std::move(file));
     }
     catch (...) { return false; }
     path_ = std::move(path);
     waveform_.fill(128);
-    state_.Insert(mode == FileMode::recording);
     return true;
+}
+
+preview_tape::Session::PlaybackReader* preview_tape::Session::Playback() const
+{
+    const auto* stream = std::get_if<std::unique_ptr<PlaybackReader>>(&medium_);
+    return stream ? stream->get() : nullptr;
+}
+
+preview_tape::Session::RecordingWriter* preview_tape::Session::Recorder() const
+{
+    const auto* stream = std::get_if<std::unique_ptr<RecordingWriter>>(&medium_);
+    return stream ? stream->get() : nullptr;
 }
 
 preview_tape::AsyncPrepare::Result::Result(
@@ -343,63 +355,78 @@ bool preview_tape::Session::Create(const std::filesystem::path& path)
 
 std::uint32_t preview_tape::Session::Position() const
 {
-    return recording_ ? recording_->Position() : playback_ ? playback_->Position() : 0;
+    if (const auto* recorder = Recorder()) return recorder->Position();
+    if (const auto* playback = Playback()) return playback->Position();
+    return 0;
 }
 
 std::uint32_t preview_tape::Session::Length() const
 {
-    return recording_ ? recording_->Length() : playback_ ? playback_->Length() : 0;
+    if (const auto* recorder = Recorder()) return recorder->Length();
+    if (const auto* playback = Playback()) return playback->Length();
+    return 0;
 }
 
 int preview_tape::Session::Frequency() const
 {
-    return recording_ ? recording_->Frequency() : playback_ ? playback_->Frequency() : 0;
+    if (const auto* recorder = Recorder()) return recorder->Frequency();
+    if (const auto* playback = Playback()) return playback->Frequency();
+    return 0;
 }
 
 bool preview_tape::Session::Close()
 {
     Stop();
-    const bool closed = recording_ ? recording_->Close() : !playback_ || playback_->Close();
-    recording_.reset(); playback_.reset(); path_.clear(); state_.Eject(); waveform_.fill(128);
+    bool closed = true;
+    if (auto* recorder = Recorder()) closed = recorder->Close();
+    else if (auto* playback = Playback()) closed = playback->Close();
+    medium_.emplace<std::monostate>();
+    path_.clear();
+    waveform_.fill(128);
     const bool failed = std::exchange(error_, false);
     return closed && !failed;
 }
 
 bool preview_tape::Session::Play()
 {
-    if ((recording_ && recording_->Failed()) || !state_.Play()) return false;
-    if (Recording()) board_.SetTapeWriteCallbackWithContext(Write, this, recording_->Frequency());
+    auto* recorder = Recorder();
+    if ((recorder && recorder->Failed()) || !transport_.Play(Inserted())) return false;
+    if (recorder) board_.SetTapeWriteCallbackWithContext(Write, this, recorder->Frequency());
     else
     {
-        playback_->Prefetch();
-        board_.SetTapeReadCallbackWithContext(Read, this, playback_->Frequency());
+        auto& playback = *Playback();
+        playback.Prefetch();
+        board_.SetTapeReadCallbackWithContext(Read, this, playback.Frequency());
     }
     return true;
 }
 
 void preview_tape::Session::Stop()
 {
-    if (!state_.Stop()) return;
-    if (Recording())
+    if (!transport_.Stop()) return;
+    if (auto* recorder = Recorder())
     {
         board_.SetTapeWriteCallbackWithContext(nullptr, nullptr, 0);
-        if (!recording_->Sync()) error_ = true;
+        if (!recorder->Sync()) error_ = true;
     }
     else board_.SetTapeReadCallbackWithContext(nullptr, nullptr, 0);
 }
 
 bool preview_tape::Session::Rewind()
 {
-    const bool rewound = recording_ ? recording_->Rewind() : playback_ && playback_->Seek(0);
+    auto* playback = Playback();
+    auto* recorder = Recorder();
+    const bool rewound = recorder ? recorder->Rewind() : playback && playback->Seek(0);
     if (!rewound) { Stop(); return false; }
-    if (playback_ && Playing()) playback_->Prefetch();
+    if (playback && Playing()) playback->Prefetch();
     waveform_.fill(128);
     return true;
 }
 
 bool preview_tape::Session::Seek(std::uint32_t position)
 {
-    if (!playback_ || Playing() || !playback_->Seek(position)) return false;
+    auto* playback = Playback();
+    if (!playback || Playing() || !playback->Seek(position)) return false;
     waveform_.fill(128);
     return true;
 }
@@ -407,7 +434,7 @@ bool preview_tape::Session::Seek(std::uint32_t position)
 bool preview_tape::Session::Read(void* context, unsigned samples)
 {
     auto& self = *static_cast<Session*>(context);
-    const auto result = tape::Read(*self.playback_, samples, self.waveform_);
+    const auto result = tape::Read(*self.Playback(), samples, self.waveform_);
     if (result.stop) self.Stop();
     self.error_ |= result.error.has_value();
     return result.bit;
@@ -416,7 +443,7 @@ bool preview_tape::Session::Read(void* context, unsigned samples)
 void preview_tape::Session::Write(void* context, int value, unsigned samples)
 {
     auto& self = *static_cast<Session*>(context);
-    const auto result = tape::Write(*self.recording_, static_cast<std::uint32_t>(value), samples, self.waveform_);
+    const auto result = tape::Write(*self.Recorder(), static_cast<std::uint32_t>(value), samples, self.waveform_);
     if (result.stop) self.Stop();
     self.error_ |= result.error.has_value();
 }
@@ -429,6 +456,6 @@ bool preview_tape::Session::Conflicts(const std::filesystem::path& path) const
 
 bool preview_tape::Session::TakeError()
 {
-    if (recording_ && Playing() && !recording_->Check()) Stop();
+    if (auto* recorder = Recorder(); recorder && Playing() && !recorder->Check()) Stop();
     return std::exchange(error_, false);
 }

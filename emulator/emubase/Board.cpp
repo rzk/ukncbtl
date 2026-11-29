@@ -177,16 +177,11 @@ void CMotherboard::Reset ()
     m_cputicks = 0;
     m_pputicks = 0;
     m_lineticks = 0;
-    m_timer = 0;
-    m_timerreload = 0;
-    m_timerflags = 0;
-    m_timerdivider = 0;
+    timer_.Reset();
 
     m_chan0disabled = 0;
 
-    m_scanned_key = 0;
-    m_kbd_matrix.fill({});
-    m_kbd_matrix[3].row_Y = 0xFF;
+    keyboard_.Reset();
 
     m_nSoundAYReg.fill({});
     m_pSoundAY[0]->Reset();
@@ -218,15 +213,9 @@ void CMotherboard::MouseMove(int16_t dx, int16_t dy, bool btnLeft, bool btnRight
 }
 
 // Key pressed or released
-void CMotherboard::KeyboardEvent(uint8_t scancode, bool okPressed)
+void CMotherboard::KeyboardEvent(uint8_t scancode, bool pressed)
 {
-    uint8_t row_Y = scancode & 0xF;
-    uint8_t col_X = (scancode & 0x70) >> 4;
-    uint8_t bit_X = 1 << col_X;
-    if (okPressed)
-        m_kbd_matrix[row_Y].row_Y |= bit_X;
-    else
-        m_kbd_matrix[row_Y].row_Y &= ~bit_X;
+    keyboard_.SetKey(scancode, pressed);
 }
 
 uint16_t CMotherboard::GetKeyboardRegister()

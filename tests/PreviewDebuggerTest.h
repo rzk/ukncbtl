@@ -13,7 +13,7 @@ protected:
     std::unique_ptr<CMotherboard> board;
     void SetUp() override
     {
-        CProcessor::Init(); board = std::make_unique<CMotherboard>(); board->Reset();
+        board = std::make_unique<CMotherboard>(); board->Reset();
         board->GetCPU()->SetDCLOPin(true); board->GetPPU()->SetDCLOPin(true);
         auto* cpu = board->GetCPU();
         cpu->SetACLOPin(true); cpu->SetDCLOPin(false); cpu->SetACLOPin(false); cpu->InterruptProcessing();
@@ -23,5 +23,5 @@ protected:
         memory->SetWord(01002, false, 0000240); // NOP
         memory->SetWord(01004, false, 0000240);
     }
-    void TearDown() override { board.reset(); CProcessor::Done(); }
+    void TearDown() override { board.reset(); }
 };

@@ -10,118 +10,92 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Board.h"
 
-#include "Emubase.h"
+#include "ImageSerialization.h"
+#include "Processor.h"
 
 
-void CMotherboard::TimerTick() // Timer Tick, 2uS -- dividers are within timer routine
+void BoardTimer::Reset()
 {
-    if ((m_timerflags & 1) == 0)  // Timer is off
-        return;
-    if ((m_timerflags & 040) != 0)  // External event is ready
-        return;
-
-    m_timerdivider++;
-
-    int flag = 0;
-    switch ((m_timerflags >> 1) & 3)
-    {
-    case 0: //2uS
-        flag = 1;
-        m_timerdivider = 0;
-        break;
-    case 1: //4uS
-        if (m_timerdivider >= 2)
-        {
-            flag = 1;
-            m_timerdivider = 0;
-        }
-        break;
-    case 2: //8uS
-        if (m_timerdivider >= 4)
-        {
-            flag = 1;
-            m_timerdivider = 0;
-        }
-        break;
-    case 3:
-        if (m_timerdivider >= 8)
-        {
-            flag = 1;
-            m_timerdivider = 0;
-        }
-        break;
-    }
-
-    if (flag == 0)  // Nothing happened
-        return;
-
-    m_timer--;
-    m_timer &= 07777;  // 12 bit only
-
-    if (m_timer == 0)
-    {
-        if (m_timerflags & 0200)
-            m_timerflags |= 010;  // Overflow
-        m_timerflags |= 0200;  // 0
-
-        if ((m_timerflags & 0100) && (m_timerflags & 0200))
-        {
-            m_pPPU->InterruptVIRQ(2, 0304);
-        }
-
-        m_timer = m_timerreload & 07777; // Reload it
-    }
+    value_ = reload_ = flags_ = divider_ = 0;
 }
-uint16_t CMotherboard::GetTimerValue()  // Returns current timer value
-{
-    if ((m_timerflags & 0240) == 0)
-        return m_timer;
 
-    m_timerflags &= ~0240;  // Clear flags
-    uint16_t res = m_timer;
-    m_timer = m_timerreload & 07777; // Reload it
+bool BoardTimer::Tick()
+{
+    if ((flags_ & 1) == 0 || (flags_ & 040) != 0)
+        return false;
+
+    const auto period = 1u << ((flags_ >> 1) & 3);
+    ++divider_;
+    if (period != 1 && divider_ < period) return false;
+    divider_ = 0;
+
+    value_ = (value_ - 1) & 07777;
+    if (value_ != 0) return false;
+    if (flags_ & 0200) flags_ |= 010;  // A previous expiration is still pending.
+    flags_ |= 0200;
+    value_ = reload_ & 07777;
+    return (flags_ & 0100) != 0;
+}
+
+uint16_t BoardTimer::ReadValue()  // Returns current timer value
+{
+    if ((flags_ & 0240) == 0)
+        return value_;
+
+    flags_ &= ~0240;  // Clear flags
+    uint16_t res = value_;
+    value_ = reload_ & 07777; // Reload it
     return res;
 }
-uint16_t CMotherboard::GetTimerReload()  // Returns timer reload value
+uint16_t BoardTimer::ReadStatus() // Returns timer state
 {
-    return m_timerreload;
-}
-uint16_t CMotherboard::GetTimerState() // Returns timer state
-{
-    uint16_t res = m_timerflags;
-    m_timerflags &= ~010;  // Clear overflow
+    uint16_t res = flags_;
+    flags_ &= ~010;  // Clear overflow
     return res;
 }
 
-void CMotherboard::SetTimerReload(uint16_t val)  // Sets timer reload value
+void BoardTimer::SetReload(uint16_t val)  // Sets timer reload value
 {
-    m_timerreload = val & 07777;
-    if ((m_timerflags & 1) == 0)
-        m_timer = m_timerreload;
+    reload_ = val & 07777;
+    if ((flags_ & 1) == 0)
+        value_ = reload_;
 }
 
-void CMotherboard::SetTimerState(uint16_t val) // Sets timer state
+void BoardTimer::SetStatus(uint16_t val) // Sets timer state
 {
     // 753   200 40 10
-    if ((val & 1) && ((m_timerflags & 1) == 0))
-        m_timer = m_timerreload & 07777;
+    if ((val & 1) && ((flags_ & 1) == 0))
+        value_ = reload_ & 07777;
 
-    m_timerflags &= 0250;  // Clear everything but bits 7,5,3
-    m_timerflags |= (val & (~0250));  // Preserve bits 753
+    flags_ &= 0250;  // Clear everything but bits 7,5,3
+    flags_ |= (val & (~0250));  // Preserve bits 753
 
-    switch ((m_timerflags >> 1) & 3)
-    {
-    case 0: //2uS
-        m_multiply = 8;
-        break;
-    case 1: //4uS
-        m_multiply = 4;
-        break;
-    case 2: //8uS
-        m_multiply = 2;
-        break;
-    case 3:
-        m_multiply = 1;
-        break;
-    }
+    soundMultiplier_ = 8u >> ((flags_ >> 1) & 3);
 }
+
+void BoardTimer::SaveRegisters(image::Writer& writer) const
+{
+    writer.word(value_);
+    writer.word(reload_);
+    writer.word(flags_);
+    writer.word(divider_);
+}
+
+void BoardTimer::LoadRegisters(image::Reader& reader)
+{
+    value_ = reader.word();
+    reload_ = reader.word();
+    flags_ = reader.word();
+    divider_ = reader.word();
+}
+
+void CMotherboard::TimerTick()
+{
+    if (timer_.Tick()) m_pPPU->InterruptVIRQ(2, 0304);
+}
+
+uint16_t CMotherboard::GetTimerValue() { return timer_.ReadValue(); }
+uint16_t CMotherboard::GetTimerReload() { return timer_.Reload(); }
+uint16_t CMotherboard::GetTimerState() { return timer_.ReadStatus(); }
+void CMotherboard::SetTimerReload(uint16_t value) { timer_.SetReload(value); }
+void CMotherboard::SetTimerState(uint16_t value) { timer_.SetStatus(value); }

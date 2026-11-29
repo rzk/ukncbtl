@@ -69,7 +69,6 @@ protected:
     }
     void SetUp() override
     {
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>();
         board->Reset();
         storage.assign(FrameSize + 3, Guard);
@@ -84,7 +83,7 @@ protected:
         Parameters(0);
         Tag(2, video::TagKind::Palette, 0x3210, 0x7654);
     }
-    void TearDown() override { board.reset(); CProcessor::Done(); }
+    void TearDown() override { board.reset(); }
     void ExpectGuards()
     {
         EXPECT_EQ(storage.front(), Guard);

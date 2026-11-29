@@ -103,8 +103,6 @@ TEST(HardPortable, ReportsHostFailuresOnceAndKeepsThemAcrossDetach)
     std::vector<uint8_t> image(64 * 512, 0);
     image[0] = 8; image[1] = 2;
     { std::ofstream output(path, std::ios::binary); ASSERT_TRUE(output.write(reinterpret_cast<const char*>(image.data()), image.size())); }
-    CProcessor::Init();
-    struct ProcessorCleanup { ~ProcessorCleanup() { CProcessor::Done(); } } processorCleanup;
     for (int slot = 0; slot < 2; ++slot)
         for (const bool writing : {false, true})
         {
@@ -143,8 +141,6 @@ TEST(HardPortable, WorkerFramesPublishHostReadAndWriteFailuresOnce)
     std::vector<uint8_t> image(64 * 512, 0);
     image[0] = 8; image[1] = 2;
     { std::ofstream output(path, std::ios::binary); ASSERT_TRUE(output.write(reinterpret_cast<const char*>(image.data()), image.size())); }
-    CProcessor::Init();
-    struct ProcessorCleanup { ~ProcessorCleanup() { CProcessor::Done(); } } processorCleanup;
     for (int slot = 0; slot < 2; ++slot)
         for (const bool writing : {false, true})
         {
@@ -329,8 +325,6 @@ TEST_F(HardReadAheadTest, ResetAbandonsAReadAndWriteCommitsInGuestOrder)
 
 TEST_F(HardReadAheadTest, SDLPreparedMountsPrefetchIndependentlyInAWorkerOwnedFrame)
 {
-    CProcessor::Init();
-    struct ProcessorCleanup { ~ProcessorCleanup() { CProcessor::Done(); } } processorCleanup;
     struct Gate
     {
         std::array<std::promise<void>, 2> entered;

@@ -137,7 +137,7 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
         }
     }
     const bool memoryChanged = video::UpdateMemorySnapshot(resources.board, videoMemory);
-    if (frameStarted && !frameWorker->Start()) return false;
+    if (frameStarted && !boardExecution->SubmitFrame()) return false;
 
     const auto videoModes = std::pair{displayMode, paletteMode};
     const bool prepareVideo = memoryChanged || preparedVideoModes != videoModes;
@@ -217,7 +217,7 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
     if (smoke.earlyFrameExit && frameStarted) return false;
     if (smoke.audioOverlap && frameStarted && !smoke.verifiedAudioOverlap)
     {
-        if (!frameWorker->WaitFor(std::chrono::seconds(2)) || !smoke.audioSubmittedBeforePresent)
+        if (!boardExecution->WaitForFrame(std::chrono::seconds(2)) || !smoke.audioSubmittedBeforePresent)
         {
             SDL_Log("Audio submission did not complete before presentation");
             return false;
@@ -279,7 +279,7 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
             smoke.verifiedScreenshotReservation = true;
         }
 #endif
-        const auto outcome = sdl_display::WaitForWorker(*frameWorker, boardWake, [&] {
+        const auto outcome = boardExecution->CollectFrame([&] {
             if (!done)
             {
                 resources.completionWake.Clear();

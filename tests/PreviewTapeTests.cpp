@@ -28,13 +28,12 @@ protected:
             ("ukncbtl-preview-tape-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.wav");
-        CProcessor::Init();
         board = std::make_unique<CMotherboard>(); board->Reset();
         board->GetCPU()->SetDCLOPin(true); board->GetPPU()->SetDCLOPin(true);
     }
     void TearDown() override
     {
-        board.reset(); CProcessor::Done();
+        board.reset();
         std::error_code error;
         std::filesystem::remove(path, error); std::filesystem::remove(directory, error);
     }
@@ -185,6 +184,21 @@ TEST_F(PreviewTapeTest, AsyncOpenFailureAndOccupiedDrivePreserveTapeState)
     EXPECT_EQ(tape.Path(), path);
     ASSERT_TRUE(tape.Close());
     EXPECT_TRUE(std::move(*result).InsertInto(tape));
+}
+
+TEST_F(PreviewTapeTest, ClosingActiveRecordingLeavesReopenedPlaybackStopped)
+{
+    preview_tape::Session tape(*board);
+    ASSERT_TRUE(tape.Create(path));
+    ASSERT_TRUE(tape.Play());
+    ASSERT_TRUE(tape.Close());
+    EXPECT_FALSE(tape.Inserted());
+    EXPECT_FALSE(tape.Playing());
+
+    ASSERT_TRUE(tape.Open(path));
+    EXPECT_FALSE(tape.Recording());
+    EXPECT_FALSE(tape.Playing());
+    EXPECT_TRUE(tape.Play());
 }
 
 TEST_F(PreviewTapeTest, AsyncRecordingCreatesValidHeaderAndRecordsAfterHandoff)

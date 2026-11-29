@@ -87,24 +87,21 @@ bool Session::RunBoardOperation(std::function<bool()> operation, [[maybe_unused]
         }
         return operation();
     };
-    if (!frameWorker->Start(task)) return false;
+    return boardExecution->RunExclusive(task, [&] {
+        if (verifyPump && !pumped.load())
+        {
+            SDL_Event event{};
+            if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, smoke.boardOperationTestEvent,
+                               smoke.boardOperationTestEvent) == 1)
+            {
+                ++smoke.pumpedBoardOperations;
+                pumped.store(true);
+            }
+        }
+    });
 #else
-    if (!frameWorker->Start(std::move(operation))) return false;
+    return boardExecution->RunExclusive(std::move(operation));
 #endif
-    return sdl_display::WaitForWorker(*frameWorker, boardWake, [&] {
-#ifdef UKNCBTL_TEST_HOOKS
-               if (verifyPump && !pumped.load())
-               {
-                   SDL_Event event{};
-                   if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, smoke.boardOperationTestEvent,
-                                      smoke.boardOperationTestEvent) == 1)
-                   {
-                       ++smoke.pumpedBoardOperations;
-                       pumped.store(true);
-                   }
-               }
-#endif
-           }) == FrameWorker::Outcome::completed;
 }
 
 void Session::PauseMachine()

@@ -48,61 +48,37 @@ bool Session::PrepareSmokeTest()
         !screenshotSave.Start({}, screenshot_image::Image{0, 0, {}}))
         return false;
     if (smoke.snapshotFailureExit && !smoke.snapshotPath && !snapshotSave.Start({}, {})) return false;
-    if (smoke.snapshotPath)
-    {
+    namespace command = sdl_file_dialog::command;
+    using sdl_file_dialog::Command;
+    using sdl_file_dialog::Status;
+    const auto select = [&](const char* path, Command command) {
         if (!fileDialog->Begin()) return false;
-        fileDialog->Complete({media_slots::Kind::floppy, -1, sdl_file_dialog::Status::selected, smoke.snapshotPath,
-                              sdl_file_dialog::Purpose::snapshotSave});
-    }
-    if (smoke.snapshotLoadPath)
-    {
-        if (!fileDialog->Begin()) return false;
-        fileDialog->Complete({media_slots::Kind::floppy, -1, sdl_file_dialog::Status::selected, smoke.snapshotLoadPath,
-                              sdl_file_dialog::Purpose::snapshotLoad});
-    }
-    if (smoke.diskPath)
-    {
-        if (!fileDialog->Begin()) return false;
-        fileDialog->Complete({media_slots::Kind::floppy, 80, sdl_file_dialog::Status::selected, smoke.diskPath,
-                              sdl_file_dialog::Purpose::createDisk});
-    }
+        fileDialog->Complete({Status::selected, path, command});
+        return true;
+    };
+    if (smoke.snapshotPath && !select(smoke.snapshotPath, command::SaveSnapshot{})) return false;
+    if (smoke.snapshotLoadPath && !select(smoke.snapshotLoadPath, command::LoadSnapshot{})) return false;
+    if (smoke.diskPath && !select(smoke.diskPath, command::CreateDisk{80})) return false;
     if (smoke.exportPath)
     {
         const std::string_view kind(smoke.exportKind);
         if (kind != "memory" && kind != "display" && kind != "console") return false;
-        const auto purpose = kind == "memory"    ? sdl_file_dialog::Purpose::memoryDump
-                             : kind == "display" ? sdl_file_dialog::Purpose::displayListDump
-                                                 : sdl_file_dialog::Purpose::consoleLog;
-        if (!fileDialog->Begin()) return false;
-        fileDialog->Complete(
-            {media_slots::Kind::floppy, 0, sdl_file_dialog::Status::selected, smoke.exportPath, purpose, -1, 0, 0100});
+        const Command command = kind == "memory" ? Command{command::DumpMemory{preview_debugger::MemorySource::selected, 0, 0100}}
+                              : kind == "display" ? Command{command::DumpDisplayList{}}
+                                                  : Command{command::SaveConsoleLog{}};
+        if (!select(smoke.exportPath, command)) return false;
     }
-    if (smoke.subtitlePath)
-    {
-        if (!fileDialog->Begin()) return false;
-        fileDialog->Complete({media_slots::Kind::floppy, -1, sdl_file_dialog::Status::selected, smoke.subtitlePath,
-                              sdl_file_dialog::Purpose::subtitles});
-    }
-    if (smoke.romPath)
-    {
-        if (!fileDialog->Begin()) return false;
-        fileDialog->Complete(
-            {media_slots::Kind::floppy, smoke.romCartridge ? 0 : -1, sdl_file_dialog::Status::selected, smoke.romPath,
-             smoke.romCartridge ? sdl_file_dialog::Purpose::cartridge : sdl_file_dialog::Purpose::systemRom});
-    }
-    if (smoke.tapePath)
-    {
-        if (!fileDialog->Begin()) return false;
-        fileDialog->Complete(
-            {media_slots::Kind::floppy, -1, sdl_file_dialog::Status::selected, smoke.tapePath,
-             smoke.tapeCreate ? sdl_file_dialog::Purpose::tapeCreate : sdl_file_dialog::Purpose::tapeOpen});
-    }
+    if (smoke.subtitlePath && !select(smoke.subtitlePath, command::LoadSubtitles{})) return false;
+    if (smoke.romPath && !select(smoke.romPath, smoke.romCartridge ? Command{command::LoadCartridge{0}}
+                                                                 : Command{command::LoadSystemRom{}}))
+        return false;
+    if (smoke.tapePath && !select(smoke.tapePath, smoke.tapeCreate ? Command{command::CreateTape{}}
+                                                                 : Command{command::OpenTape{}}))
+        return false;
     if (smoke.diskMountPath)
     {
-        if (!fileDialog->Begin()) return false;
         const auto kind = smoke.floppyMountPath ? media_slots::Kind::floppy : media_slots::Kind::hardDisk;
-        fileDialog->Complete({kind, 0, sdl_file_dialog::Status::selected, smoke.diskMountPath,
-                              sdl_file_dialog::Purpose::disk, -1, 0, 0, true});
+        if (!select(smoke.diskMountPath, command::MountDisk{kind, 0, true})) return false;
     }
     return true;
 }

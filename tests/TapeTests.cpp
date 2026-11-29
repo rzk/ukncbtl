@@ -26,33 +26,26 @@ struct Stream
     }
 };
 }
-TEST(TapeState, EmptyCannotPlayAndStopIsIdempotent)
+TEST(TapeTransport, EmptyCannotPlayAndStopIsIdempotent)
 {
-    tape::State state;
-    EXPECT_FALSE(state.Inserted()); EXPECT_FALSE(state.Recording()); EXPECT_FALSE(state.Playing());
-    EXPECT_FALSE(state.Play()); EXPECT_FALSE(state.Stop());
+    tape::Transport transport;
+    EXPECT_FALSE(transport.Playing());
+    EXPECT_FALSE(transport.Play(false));
+    EXPECT_FALSE(transport.Stop());
 }
-TEST(TapeState, PlaybackAndRecordingTransitions)
+
+TEST(TapeTransport, PlayAndStopTransitions)
 {
-    for (bool recording : {false, true})
-    {
-        tape::State state;
-        state.Insert(recording);
-        EXPECT_TRUE(state.Inserted()); EXPECT_EQ(recording, state.Recording());
-        EXPECT_TRUE(state.Play()); EXPECT_FALSE(state.Play()); EXPECT_TRUE(state.Playing());
-        EXPECT_TRUE(state.Stop()); EXPECT_FALSE(state.Stop()); EXPECT_FALSE(state.Playing());
-        EXPECT_TRUE(state.Play());
-        state.Eject();
-        EXPECT_FALSE(state.Inserted()); EXPECT_FALSE(state.Playing()); EXPECT_FALSE(state.Recording());
-        EXPECT_FALSE(state.Play());
-    }
+    tape::Transport transport;
+    EXPECT_TRUE(transport.Play(true));
+    EXPECT_FALSE(transport.Play(true));
+    EXPECT_TRUE(transport.Playing());
+    EXPECT_TRUE(transport.Stop());
+    EXPECT_FALSE(transport.Stop());
+    EXPECT_FALSE(transport.Playing());
+    EXPECT_TRUE(transport.Play(true));
 }
-TEST(TapeState, ReinsertResetsModeAndPlaying)
-{
-    tape::State state;
-    state.Insert(true); state.Play(); state.Insert(false);
-    EXPECT_FALSE(state.Recording()); EXPECT_FALSE(state.Playing()); EXPECT_TRUE(state.Play());
-}
+
 TEST(TapeBatch, ZeroCountLeavesStreamAndGraphUntouched)
 {
     Stream stream;
