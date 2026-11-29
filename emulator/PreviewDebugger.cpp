@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewDebugger.h"
+#include "util/Profiler.h"
 #include "DebugStep.h"
 #include "FrameControl.h"
 #include "MemoryDump.h"
@@ -111,6 +112,7 @@ template<class Read>
 std::optional<std::uint16_t> FindValue(std::uint16_t start, std::uint16_t value,
     bool byteMode, preview_debugger::SearchDirection direction, Read read)
 {
+    UKNC_PROFILE_SCOPE("Debugger memory search");
     if ((!byteMode && (start & 1)) || (byteMode && value > 0xff)) return std::nullopt;
     const int stride = byteMode ? 1 : 2;
     const int delta = direction == preview_debugger::SearchDirection::forward ? stride : -stride;
@@ -148,6 +150,7 @@ std::optional<std::uint16_t> preview_debugger::MemoryView::Find(
 std::unique_ptr<const preview_debugger::MemoryView> preview_debugger::Session::CaptureMemoryView(
     MemorySource source, Processor selected) const
 {
+    UKNC_PROFILE_SCOPE("Debugger memory capture");
     auto capture = std::make_unique<MemoryView>();
     const auto store = [&](unsigned address, std::uint16_t value) {
         capture->bytes_[address] = static_cast<std::uint8_t>(value);
@@ -292,6 +295,7 @@ std::expected<void, preview_debugger::DumpError> preview_debugger::Session::Save
 std::expected<std::vector<std::uint16_t>, preview_debugger::DumpError> preview_debugger::Session::CaptureMemory(
     MemorySource source, Processor selected, std::uint16_t start, std::uint16_t end) const
 {
+    UKNC_PROFILE_SCOPE("Capture debugger memory dump");
     const auto range = memory_dump::Range(start, end);
     if (!range || static_cast<int>(source) < static_cast<int>(MemorySource::selected) ||
         static_cast<int>(source) > static_cast<int>(MemorySource::rom)) return std::unexpected(DumpError::invalid_range);

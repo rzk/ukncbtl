@@ -57,6 +57,8 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
 
     while (true)
     {
+        UKNC_PROFILE_FRAME();
+        UKNC_PROFILE_SCOPE("SDL main loop");
         resources.completionWake.Clear();
         CollectFileOutputs();
         if (done)
@@ -81,8 +83,6 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
 #ifdef UKNCBTL_TEST_HOOKS
         if (!PrepareSmokeFrame(ui)) return 1;
 #endif
-        UKNC_PROFILE_FRAME();
-        UKNC_PROFILE_SCOPE("SDL main loop");
         const auto started = std::chrono::steady_clock::now();
         if (!PollEvents(ui)) return 1;
         if (done) continue;

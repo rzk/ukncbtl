@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "Session.h"
+#include "util/Profiler.h"
 
 #include "emubase/Board.h"
 #include <stdexcept>
@@ -9,6 +10,7 @@ namespace sdl_frontend
 {
 int Session::Finish()
 {
+    UKNC_PROFILE_SCOPE("SDL shutdown");
     // The last frame has returned the board. Capture everything that still
     // needs the window or ImGui before handing the board to shutdown.
     if (resources.settingsPath)
@@ -71,6 +73,7 @@ int Session::Finish()
         bool settingsFailed = false;
     };
     const auto finishShutdown = [&] {
+        UKNC_PROFILE_SCOPE("Drain shutdown work");
 #ifdef UKNCBTL_TEST_HOOKS
         if (smoke.shutdownPump)
         {

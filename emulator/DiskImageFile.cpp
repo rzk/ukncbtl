@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "DiskImageFile.h"
+#include "util/Profiler.h"
 #include "DiskImageData.h"
 #include "util/StagedFile.h"
 #include <cstdint>
@@ -34,6 +35,7 @@ private:
 
 std::expected<void, disk_image::FileError> disk_image::CreatePortable(const std::filesystem::path& path, int tracks)
 {
+    UKNC_PROFILE_SCOPE("Create disk image");
     if (path.empty() || !Size(tracks)) return std::unexpected(FileError::invalid_argument);
     auto staged = staged_file::File::Create(path);
     if (!staged) return std::unexpected(FileError::open_failed);
@@ -51,6 +53,7 @@ std::expected<void, disk_image::FileError> disk_image::CreatePortable(
     if (path.empty() || !size) return std::unexpected(FileError::invalid_argument);
     std::vector<std::uint8_t> image(size);
     if (!Build(tracks, image)) return std::unexpected(FileError::invalid_argument);
+    UKNC_PROFILE_SCOPE("Write disk image");
     if (!writer.Open(path)) return std::unexpected(FileError::open_failed);
     const auto written = writer.Write(image);
     const auto closed = writer.Close();

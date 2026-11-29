@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "ScreenshotClipboard.h"
+#include "util/Profiler.h"
 #include "util/BmpFile.h"
 #include <SDL3/SDL.h>
 #include <array>
@@ -36,6 +37,7 @@ void SDLCALL CleanupClipboard(void* userdata)
 std::expected<screenshot_clipboard::Prepared, screenshot_clipboard::Error> screenshot_clipboard::Encode(
     const screenshot_image::Image& image)
 {
+    UKNC_PROFILE_SCOPE("Encode clipboard image");
     std::ostringstream stream(std::ios::binary);
     if (!bmp_file::Write(stream, image.pixels, image.width, image.height))
         return std::unexpected(Error::invalid_image);
@@ -59,6 +61,7 @@ std::expected<screenshot_clipboard::Prepared, screenshot_clipboard::Error> scree
 
 std::expected<void, screenshot_clipboard::Error> screenshot_clipboard::SetPrepared(Prepared images)
 {
+    UKNC_PROFILE_SCOPE("Publish clipboard image");
     if (!(SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO)) return std::unexpected(Error::video_not_initialized);
     if (images.bmp.empty() || images.png.empty()) return std::unexpected(Error::invalid_image);
     constexpr std::array mimeTypes{bmpMimeType, pngMimeType};

@@ -7,6 +7,7 @@
 #include "UiFont.h"
 #include "emubase/Board.h"
 #include "emubase/Processor.h"
+#include "util/Profiler.h"
 #include "util/Utf8Path.h"
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
@@ -56,6 +57,7 @@ namespace sdl_frontend
 {
 int Run(const preview_options::Options& options)
 {
+    UKNC_PROFILE_THREAD("SDL main");
     const bool smokeTest = options.smokeTest;
 #ifdef UKNCBTL_TEST_HOOKS
     const bool testFrameAndPrinterFailure =
@@ -241,8 +243,12 @@ int Run(const preview_options::Options& options)
     if (!settingsInFlight && !startMedia()) return 1;
     if (quitDuringStartup) return 0;
 
+    const auto createRenderer = [&] {
+        UKNC_PROFILE_SCOPE("Create SDL renderer");
+        return SDL_CreateRenderer(window.get(), nullptr);
+    };
     const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
-        SDL_CreateRenderer(window.get(), nullptr), SDL_DestroyRenderer);
+        createRenderer(), SDL_DestroyRenderer);
     if (!renderer)
     {
         SDL_Log("Renderer creation failed: %s", SDL_GetError());

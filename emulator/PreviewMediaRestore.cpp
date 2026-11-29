@@ -165,6 +165,7 @@ std::expected<preview_media_restore::StartupMedia, std::string> Load(
     std::span<const Request> requests, preview_roms::Roms& roms, media_slots::Slots& media,
     preview_tape::Session* tape, std::stop_token stop = {})
 {
+    UKNC_PROFILE_SCOPE("Restore startup media");
     preview_media_restore::StartupMedia result;
     std::vector<std::future<std::unique_ptr<Prepared>>> readers(requests.size());
     std::size_t next = requests.size() > 1 ? 0 : requests.size();

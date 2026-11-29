@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewConsole.h"
+#include "util/Profiler.h"
 #include "emubase/Processor.h"
 #include <algorithm>
 #include <format>
@@ -67,6 +68,7 @@ std::string_view preview_console::Console::Navigate(int direction)
 
 bool preview_console::Console::Save(const std::filesystem::path& path) const
 {
+    UKNC_PROFILE_SCOPE("Save debugger console");
     if (path.empty()) return false;
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) return false;

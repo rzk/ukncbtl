@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PngFile.h"
+#include "Profiler.h"
 #include "ImagePixels.h"
 #include <SDL3/SDL.h>
 #include <limits>
@@ -9,6 +10,7 @@
 std::expected<void, png_file::Error> png_file::Save(const std::filesystem::path& path,
     std::span<const std::uint32_t> pixels, int width, int height)
 {
+    UKNC_PROFILE_SCOPE("Encode and write PNG");
     if (path.empty() || width <= 0 || height <= 0 ||
         width > (std::numeric_limits<int>::max)() / 3)
         return std::unexpected(Error::invalid_input);

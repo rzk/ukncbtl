@@ -2,6 +2,7 @@
 #include <benchmark/benchmark.h>
 #include "Workloads.h"
 #include "VideoDecoder.h"
+#include "util/Profiler.h"
 #include "util/ScreenScale.h"
 #include <vector>
 
@@ -15,6 +16,7 @@ static void BM_CpuInstructions(benchmark::State& state)
     constexpr int batch = 1024;
     for (auto _ : state)
     {
+        UKNC_PROFILE_SCOPE("CPU benchmark instruction batch");
         for (int i = 0; i < batch; ++i) cpu->CommandExecution();
         benchmark::DoNotOptimize(cpu->GetReg(1));
         benchmark::ClobberMemory();

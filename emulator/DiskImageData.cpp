@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "DiskImageData.h"
+#include "util/Profiler.h"
 #include <algorithm>
 #include <array>
 
@@ -36,6 +37,7 @@ std::size_t disk_image::Size(int tracks)
 }
 bool disk_image::Build(int tracks, std::span<std::uint8_t> output)
 {
+    UKNC_PROFILE_SCOPE("Build disk image");
     const auto size = Size(tracks);
     if (!size || output.size() < size) return false;
     std::fill_n(output.begin(), size, std::uint8_t{0});

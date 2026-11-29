@@ -35,7 +35,6 @@ bool Session::StartMemorySearch(std::uint16_t address, std::uint16_t value, prev
     const auto context = SearchContext();
     std::unique_ptr<const preview_debugger::MemoryView> captured;
     if (!RunBoardOperation([&] {
-            UKNC_PROFILE_SCOPE("Debugger memory capture");
             captured = resources.debugger.CaptureMemoryView(context.source, debugProcessor);
             return true;
         }))
@@ -43,7 +42,6 @@ bool Session::StartMemorySearch(std::uint16_t address, std::uint16_t value, prev
     try
     {
         memorySearch.Start([captured = std::move(captured), address, value, bytes = context.bytes, direction] {
-            UKNC_PROFILE_SCOPE("Debugger memory search");
             return captured->Find(address, value, bytes, direction);
         });
         pendingSearch = context;
@@ -129,6 +127,7 @@ void Session::DrawDebugger(frame_pacing::Clock::time_point started)
 {
     if (showDebugger)
     {
+        UKNC_PROFILE_SCOPE("Draw debugger");
         ImGui::SetNextWindowSize(ImVec2(520, 540), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Debugger", &showDebugger))
         {
@@ -343,6 +342,7 @@ void Session::DrawBreakpoints(frame_pacing::Clock::time_point started)
 
 void Session::DrawDisassembly(const CProcessor& processor, frame_pacing::Clock::time_point started)
 {
+    UKNC_PROFILE_SCOPE("Draw debugger disassembly");
     ImGui::SeparatorText("Disassembly");
     ImGui::Checkbox("Follow PC", &followPc);
     ImGui::SameLine();
@@ -481,6 +481,7 @@ void Session::DrawMemory()
     }
     if (ImGui::CollapsingHeader("Memory"))
     {
+        UKNC_PROFILE_SCOPE("Draw debugger memory");
         constexpr std::array memorySources{"Selected processor", "CPU", "PPU", "RAM 0", "RAM 1", "RAM 2", "ROM"};
         ImGui::SetNextItemWidth(180);
         if (ImGui::Combo("Source", &resources.settings.memorySource, memorySources.data(),
@@ -676,6 +677,7 @@ void Session::DrawInstructionHistory()
     if (smokeOptions.enabled) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
     if (ImGui::CollapsingHeader("Instruction history"))
     {
+        UKNC_PROFILE_SCOPE("Draw instruction history");
         bool enabled = resources.debugger.HistoryEnabled();
         if (ImGui::Checkbox("Record instructions and interrupts", &enabled))
             resources.debugger.SetHistoryEnabled(enabled);
@@ -723,6 +725,7 @@ void Session::DrawDisplayList()
     if (smokeOptions.enabled) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
     if (ImGui::CollapsingHeader("Display list"))
     {
+        UKNC_PROFILE_SCOPE("Draw debugger display list");
         ImGui::BeginDisabled(fileDialog->Pending());
         if (ImGui::Button("Save display list...") && !sdl_file_dialog::SaveDisplayList(fileDialog, *resources.window))
         {
@@ -754,6 +757,7 @@ void Session::DrawConsole(frame_pacing::Clock::time_point started)
 {
     if (showConsole)
     {
+        UKNC_PROFILE_SCOPE("Draw debugger console");
         ImGui::SetNextWindowSize(ImVec2(610, 320), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Debugger console", &showConsole))
         {

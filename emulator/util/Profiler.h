@@ -5,8 +5,14 @@
 #ifdef UKNCBTL_ENABLE_TRACY
 #include <tracy/Tracy.hpp>
 #define UKNC_PROFILE_SCOPE(name) ZoneScopedN(name)
+#define UKNC_PROFILE_VALUE(value) ZoneValue(value)
+#define UKNC_PROFILE_MESSAGE(message) TracyMessageL(message)
 #define UKNC_PROFILE_FRAME() FrameMark
+#define UKNC_PROFILE_THREAD(name) tracy::SetThreadName(name)
 #else
 #define UKNC_PROFILE_SCOPE(name) ((void)0)
+#define UKNC_PROFILE_VALUE(value) ((void)0)
+#define UKNC_PROFILE_MESSAGE(message) ((void)0)
 #define UKNC_PROFILE_FRAME() ((void)0)
+#define UKNC_PROFILE_THREAD(name) ((void)0)
 #endif

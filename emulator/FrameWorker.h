@@ -16,7 +16,9 @@ class FrameWorker
 public:
     enum class Outcome { completed, stopped, failed };
     // notify runs on the worker after publishing the result.
-    explicit FrameWorker(std::function<bool()> task, std::function<void()> notify = {});
+    // threadName must remain valid until the worker starts.
+    explicit FrameWorker(std::function<bool()> task, std::function<void()> notify = {},
+                         const char* threadName = "Frame worker");
     ~FrameWorker();
     FrameWorker(const FrameWorker&) = delete;
     FrameWorker& operator=(const FrameWorker&) = delete;
@@ -31,7 +33,7 @@ public:
     [[nodiscard]] Outcome WaitOutcome() noexcept;
 private:
     bool Request(std::function<bool()> operation);
-    void Run(std::stop_token stop);
+    void Run(std::stop_token stop, const char* threadName);
     std::function<bool()> task_;
     std::function<bool()> operation_;
     std::function<void()> notify_;

@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "BmpFile.h"
+#include "Profiler.h"
 #include "LittleEndian.h"
 #include <array>
 #include <fstream>
@@ -27,6 +28,7 @@ std::optional<Layout> GetLayout(std::span<const std::uint32_t> pixels, int width
 
 bool bmp_file::Write(std::ostream& output, std::span<const std::uint32_t> pixels, int width, int height)
 {
+    UKNC_PROFILE_SCOPE("Encode and write BMP");
     const auto layout = GetLayout(pixels, width, height);
     if (!layout) return false;
     std::array<std::uint8_t, 54> header{};

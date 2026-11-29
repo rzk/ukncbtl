@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "ScreenshotFile.h"
+#include "util/Profiler.h"
 #include "util/ScreenshotFormat.h"
 
 std::filesystem::path screenshot_file::WithDefaultExtension(std::filesystem::path path,
@@ -18,6 +19,7 @@ std::filesystem::path screenshot_file::WithDefaultExtension(std::filesystem::pat
 std::expected<void, screenshot_file::Error> screenshot_file::Save(
     const std::filesystem::path& path, const screenshot_image::Image& image)
 {
+    UKNC_PROFILE_SCOPE("Save screenshot");
     auto staged = staged_file::File::Create(path);
     if (!staged) return std::unexpected(Error{staged.error()});
     if (screenshot_format::FromPath(path) == screenshot_format::Format::bmp)

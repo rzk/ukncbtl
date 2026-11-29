@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "MemoryDump.h"
+#include "util/Profiler.h"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -32,6 +33,7 @@ bool memory_dump::WriteWords(std::ostream& output, std::span<const std::uint16_t
 std::expected<void, memory_dump::FileError> memory_dump::Save(
     const std::filesystem::path& path, std::span<const std::uint16_t> words)
 {
+    UKNC_PROFILE_SCOPE("Save debugger memory dump");
     if (path.empty()) return std::unexpected(FileError::invalid_path);
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) return std::unexpected(FileError::open_failed);

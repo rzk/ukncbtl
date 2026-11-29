@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "SdlDisplay.h"
+#include "util/Profiler.h"
 #include <SDL3/SDL_events.h>
 #include <algorithm>
 #include <cmath>
@@ -82,6 +83,7 @@ bool sdl_display::CloseRequested(SDL_Window& window)
 void sdl_display::WaitForCompletion(CompletionWake& wake,
     const std::function<bool(std::chrono::milliseconds)>& ready, const std::function<void()>& afterPump)
 {
+    UKNC_PROFILE_SCOPE("SDL responsive wait");
     using namespace std::chrono_literals;
     for (;;)
     {
