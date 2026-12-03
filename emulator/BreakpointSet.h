@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_BREAKPOINTSET_H_INCLUDED
+#define UKNCBTL_EMULATOR_BREAKPOINTSET_H_INCLUDED
 
 #include <algorithm>
 #include <array>
@@ -27,7 +28,12 @@ public:
         result.fill(NoBreakpoint);
         size_t index = 0;
         for (const auto address : Addresses())
-            if (address != temporary_) result[index++] = address;
+        {
+            if (address != temporary_)
+            {
+                result[index++] = address;
+            }
+        }
         std::sort(result.begin(), result.begin() + index);
         return result;
     }
@@ -38,7 +44,9 @@ public:
     {
         const auto permanentCount = count_ - (temporary_ != NoBreakpoint ? 1 : 0);
         if (address == NoBreakpoint || Contains(address) || permanentCount >= Capacity - 1)
+        {
             return false;
+        }
         addresses_[count_++] = address;
         return true;
     }
@@ -46,19 +54,31 @@ public:
     bool Remove(uint16_t address)
     {
         const auto found = std::ranges::find(Addresses(), address);
-        if (found == Addresses().end()) return false;
+        if (found == Addresses().end())
+        {
+            return false;
+        }
         const auto index = static_cast<size_t>(found - Addresses().begin());
         addresses_[index] = addresses_[--count_];
         addresses_[count_] = NoBreakpoint;
-        if (temporary_ == address) temporary_ = NoBreakpoint;
+        if (temporary_ == address)
+        {
+            temporary_ = NoBreakpoint;
+        }
         return true;
     }
 
     void SetTemporary(uint16_t address)
     {
-        if (temporary_ != NoBreakpoint) Remove(temporary_);
+        if (temporary_ != NoBreakpoint)
+        {
+            Remove(temporary_);
+        }
         // A permanent breakpoint at the target must survive cancellation.
-        if (address == NoBreakpoint || Contains(address)) return;
+        if (address == NoBreakpoint || Contains(address))
+        {
+            return;
+        }
         addresses_[count_++] = address;
         temporary_ = address;
     }
@@ -75,3 +95,5 @@ private:
     size_t count_ = 0;
     uint16_t temporary_ = NoBreakpoint;
 };
+
+#endif // UKNCBTL_EMULATOR_BREAKPOINTSET_H_INCLUDED

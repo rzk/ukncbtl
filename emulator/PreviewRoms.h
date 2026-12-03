@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_PREVIEWROMS_H_INCLUDED
+#define UKNCBTL_EMULATOR_PREVIEWROMS_H_INCLUDED
 
 #include <array>
 #include <expected>
@@ -47,3 +48,5 @@ private:
     std::array<std::filesystem::path, 2> cartridgePaths_{};
 };
 }
+
+#endif // UKNCBTL_EMULATOR_PREVIEWROMS_H_INCLUDED

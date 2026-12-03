@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SCREENSHOTCLIPBOARD_H_INCLUDED
+#define UKNCBTL_EMULATOR_SCREENSHOTCLIPBOARD_H_INCLUDED
 
 #include "ScreenshotImage.h"
 #include <expected>
@@ -20,3 +21,5 @@ struct Prepared { std::string bmp; std::string png; };
 // The image data is retained until SDL releases the clipboard or quits.
 [[nodiscard]] std::expected<void, Error> SetImage(const screenshot_image::Image& image);
 }
+
+#endif // UKNCBTL_EMULATOR_SCREENSHOTCLIPBOARD_H_INCLUDED

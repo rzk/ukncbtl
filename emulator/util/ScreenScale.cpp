@@ -5,23 +5,25 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <span>
 
 namespace screen_scale {
 namespace {
 constexpr std::array<Mode, 8> modes{{
-    {640, 288, L"640 x 288 Standard"},
-    {640, 432, L"640 x 432 Upscaled to 1.5"},
-    {640, 576, L"640 x 576 Interlaced"},
-    {640, 576, L"640 x 576 Doubled"},
-    {960, 576, L"960 x 576 Interlaced"},
-    {960, 720, L"960 x 720, 4:3"},
-    {1120, 864, L"1120 x 864 Interlaced"},
-    {1280, 864, L"1280 x 864 Interlaced"},
+    {.width = 640, .height = 288, .description = L"640 x 288 Standard"},
+    {.width = 640, .height = 432, .description = L"640 x 432 Upscaled to 1.5"},
+    {.width = 640, .height = 576, .description = L"640 x 576 Interlaced"},
+    {.width = 640, .height = 576, .description = L"640 x 576 Doubled"},
+    {.width = 960, .height = 576, .description = L"960 x 576 Interlaced"},
+    {.width = 960, .height = 720, .description = L"960 x 720, 4:3"},
+    {.width = 1120, .height = 864, .description = L"1120 x 864 Interlaced"},
+    {.width = 1280, .height = 864, .description = L"1280 x 864 Interlaced"},
 }};
 
 constexpr uint32_t AverageRgb(uint32_t a, uint32_t b)
 {
-    return ((a & 0xfefefeffu) + (b & 0xfefefeffu)) >> 1;
+    return ((a & 0xfefefeffU) + (b & 0xfefefeffU)) >> 1;
 }
 
 struct OutputRows
@@ -31,12 +33,14 @@ struct OutputRows
     uint32_t* bottom;
     std::ptrdiff_t stride;
 
-    uint32_t* operator[](int bottomRow) const { return bottom + bottomRow * stride; }
+    uint32_t* operator[](int bottomRow) const {
+        return bottom + (bottomRow * stride);
+    }
 
     // Keep writes moving forward through the destination in either layout.
     InputBand Traversal(int first, int end, int group) const
     {
-        return stride > 0 ? InputBand{first, end, group} : InputBand{end - group, first - group, -group};
+        return stride > 0 ? InputBand{.begin = first, .end = end, .step = group} : InputBand{.begin = end - group, .end = first - group, .step = -group};
     }
 };
 
@@ -44,70 +48,70 @@ static void PrepareScreenCopy(std::span<const uint32_t> source, OutputRows desti
 {
     if (destination.stride < 0)
     {
-        const int upperRow = video::Height - end;
-        std::copy_n(source.data() + upperRow * video::Width, (end - first) * video::Width, destination[end - 1]);
+        const int UPPER_ROW = video::Height - end;
+        std::copy_n(source.data() + (UPPER_ROW * video::Width), (end - first) * video::Width, destination[end - 1]);
         return;
     }
     for (int line = first; line < end; ++line)
     {
-        const uint32_t* pSrc = source.data() + video::Width * (video::Height - 1 - line);
-        std::copy_n(pSrc, video::Width, destination[line]);
+        const uint32_t* p_src = source.data() + (video::Width * (video::Height - 1 - line));
+        std::copy_n(p_src, video::Width, destination[line]);
     }
 }
 
 // Upscale screen from height 288 to 432
 static void PrepareScreenUpscale(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 2);
-    for (int line = start; line != limit; line += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 2);
+    for (int line = START; line != LIMIT; line += STEP)
     {
-        const auto lower = source.subspan((video::Height - 1 - line) * video::Width, video::Width);
-        const auto upper = source.subspan((video::Height - 2 - line) * video::Width, video::Width);
-        const int row = line / 2 * 3;
-        std::ranges::copy(lower, destination[row]);
-        std::ranges::transform(lower, upper, destination[row + 1], AverageRgb);
-        std::ranges::copy(upper, destination[row + 2]);
+        const auto LOWER = source.subspan((video::Height - 1 - line) * video::Width, video::Width);
+        const auto UPPER = source.subspan((video::Height - 2 - line) * video::Width, video::Width);
+        const int ROW = line / 2 * 3;
+        std::ranges::copy(LOWER, destination[ROW]);
+        std::ranges::transform(LOWER, UPPER, destination[ROW + 1], AverageRgb);
+        std::ranges::copy(UPPER, destination[ROW + 2]);
     }
 }
 
 // Upscale screen to twice height with "interlaced" effect
 static void PrepareScreenUpscale2(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 1);
-    for (int ukncline = start; ukncline != limit; ukncline += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 1);
+    for (int ukncline = START; ukncline != LIMIT; ukncline += STEP)
     {
-        const uint32_t* psrc = source.data() + (video::Height - 1 - ukncline) * video::Width;
+        const uint32_t* psrc = source.data() + ((video::Height - 1 - ukncline) * video::Width);
         std::copy_n(psrc, video::Width, destination[ukncline * 2]);
-        std::fill_n(destination[ukncline * 2 + 1], video::Width, 0);
+        std::fill_n(destination[(ukncline * 2) + 1], video::Width, 0);
     }
 }
 
 // Upscale screen to twice height
 static void PrepareScreenUpscale2d(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 1);
-    for (int ukncline = start; ukncline != limit; ukncline += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 1);
+    for (int ukncline = START; ukncline != LIMIT; ukncline += STEP)
     {
-        const uint32_t* psrc = source.data() + (video::Height - 1 - ukncline) * video::Width;
+        const uint32_t* psrc = source.data() + ((video::Height - 1 - ukncline) * video::Width);
         std::copy_n(psrc, video::Width, destination[ukncline * 2]);
-        std::copy_n(psrc, video::Width, destination[ukncline * 2 + 1]);
+        std::copy_n(psrc, video::Width, destination[(ukncline * 2) + 1]);
     }
 }
 
 // Upscale screen width 640->960, height 288->720
 static void PrepareScreenUpscale4(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 2);
-    for (int ukncline = start; ukncline != limit; ukncline += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 2);
+    for (int ukncline = START; ukncline != LIMIT; ukncline += STEP)
     {
-        const uint32_t* psrc1 = source.data() + (video::Height - 1 - ukncline) * video::Width;
+        const uint32_t* psrc1 = source.data() + ((video::Height - 1 - ukncline) * video::Width);
         const uint32_t* psrc2 = psrc1 - video::Width;
-        const int row = ukncline / 2 * 5;
-        uint32_t* pdest0 = destination[row];
-        uint32_t* pdest1 = destination[row + 1];
-        uint32_t* pdest2 = destination[row + 2];
-        uint32_t* pdest3 = destination[row + 3];
-        uint32_t* pdest4 = destination[row + 4];
+        const int ROW = ukncline / 2 * 5;
+        uint32_t* pdest0 = destination[ROW];
+        uint32_t* pdest1 = destination[ROW + 1];
+        uint32_t* pdest2 = destination[ROW + 2];
+        uint32_t* pdest3 = destination[ROW + 3];
+        uint32_t* pdest4 = destination[ROW + 4];
         for (int i = 0; i < video::Width / 2; i++)
         {
             uint32_t c1a = *(psrc1++);  uint32_t c1b = *(psrc1++);
@@ -129,32 +133,32 @@ static void PrepareScreenUpscale4(std::span<const uint32_t> source, OutputRows d
 // Upscale screen width 640->960, height 288->576 with "interlaced" effect
 static void PrepareScreenUpscale3(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 1);
-    for (int ukncline = start; ukncline != limit; ukncline += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 1);
+    for (int ukncline = START; ukncline != LIMIT; ukncline += STEP)
     {
-        const uint32_t* psrc = source.data() + (video::Height - 1 - ukncline) * video::Width;
+        const uint32_t* psrc = source.data() + ((video::Height - 1 - ukncline) * video::Width);
         uint32_t* pdest = destination[ukncline * 2];
         for (int i = 0; i < video::Width / 2; ++i)
         {
-            const uint32_t c1 = *psrc++;
-            const uint32_t c2 = *psrc++;
-            *pdest++ = c1;
-            *pdest++ = AverageRgb(c1, c2);
-            *pdest++ = c2;
+            const uint32_t C1 = *psrc++;
+            const uint32_t C2 = *psrc++;
+            *pdest++ = C1;
+            *pdest++ = AverageRgb(C1, C2);
+            *pdest++ = C2;
         }
-        std::fill_n(destination[ukncline * 2 + 1], 960, 0);
+        std::fill_n(destination[(ukncline * 2) + 1], 960, 0);
     }
 }
 
 // Upscale screen width 640->1120 (x1.75), height 288->864 (x3) with "interlaced" effect
 static void PrepareScreenUpscale175(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 1);
-    for (int ukncline = start; ukncline != limit; ukncline += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 1);
+    for (int ukncline = START; ukncline != LIMIT; ukncline += STEP)
     {
-        const uint32_t* psrc = source.data() + (video::Height - 1 - ukncline) * video::Width;
+        const uint32_t* psrc = source.data() + ((video::Height - 1 - ukncline) * video::Width);
         uint32_t* pdest1 = destination[ukncline * 3];
-        uint32_t* pdest2 = destination[ukncline * 3 + 1];
+        uint32_t* pdest2 = destination[(ukncline * 3) + 1];
         for (int i = 0; i < video::Width / 4; i++)
         {
             uint32_t c1 = *(psrc++);
@@ -170,28 +174,28 @@ static void PrepareScreenUpscale175(std::span<const uint32_t> source, OutputRows
             *(pdest1++) = *(pdest2++) = AverageRgb(c3, c4);
             *(pdest1++) = *(pdest2++) = c4;
         }
-        std::fill_n(destination[ukncline * 3 + 2], 1120, 0);
+        std::fill_n(destination[(ukncline * 3) + 2], 1120, 0);
     }
 }
 
 // Upscale screen width 640->1280, height 288->864 with "interlaced" effect
 static void PrepareScreenUpscale5(std::span<const uint32_t> source, OutputRows destination, int first, int end)
 {
-    const auto [start, limit, step] = destination.Traversal(first, end, 1);
-    for (int ukncline = start; ukncline != limit; ukncline += step)
+    const auto [START, LIMIT, STEP] = destination.Traversal(first, end, 1);
+    for (int ukncline = START; ukncline != LIMIT; ukncline += STEP)
     {
-        const uint32_t* psrc = source.data() + (video::Height - 1 - ukncline) * video::Width;
+        const uint32_t* psrc = source.data() + ((video::Height - 1 - ukncline) * video::Width);
         uint32_t* pdest = destination[ukncline * 3];
-        uint32_t* pdest2 = destination[ukncline * 3 + 1];
+        uint32_t* pdest2 = destination[(ukncline * 3) + 1];
         for (int i = 0; i < video::Width; ++i)
         {
-            const uint32_t color = *psrc++;
-            *pdest++ = color;
-            *pdest++ = color;
-            *pdest2++ = color;
-            *pdest2++ = color;
+            const uint32_t COLOR = *psrc++;
+            *pdest++ = COLOR;
+            *pdest++ = COLOR;
+            *pdest2++ = COLOR;
+            *pdest2++ = COLOR;
         }
-        std::fill_n(destination[ukncline * 3 + 2], 1280, 0);
+        std::fill_n(destination[(ukncline * 3) + 2], 1280, 0);
     }
 }
 
@@ -209,27 +213,32 @@ bool ApplyBand(int mode, std::span<const uint32_t> source, std::span<uint32_t> d
     int first, int end, RowOrder order)
 {
     UKNC_PROFILE_SCOPE("Screen scale");
-    const std::size_t index = ModeIndex(mode);
-    const auto& selected = modes[index];
+    const std::size_t INDEX = ModeIndex(mode);
+    const auto& selected = modes[INDEX];
     if (first < 0 || end < first || end > video::Height || first % 2 != 0 || end % 2 != 0 ||
         source.size() < static_cast<std::size_t>(video::Width) * video::Height ||
         destination.size() < static_cast<std::size_t>(selected.width) * selected.height)
-        return false;
-    if (first == end) return true;
-
-    const OutputRows rows = order == RowOrder::topDown
-        ? OutputRows{destination.data() + (selected.height - 1) * selected.width, -selected.width}
-        : OutputRows{destination.data(), selected.width};
-    switch (index)
     {
-    case 0: PrepareScreenCopy(source, rows, first, end); break;
-    case 1: PrepareScreenUpscale(source, rows, first, end); break;
-    case 2: PrepareScreenUpscale2(source, rows, first, end); break;
-    case 3: PrepareScreenUpscale2d(source, rows, first, end); break;
-    case 4: PrepareScreenUpscale3(source, rows, first, end); break;
-    case 5: PrepareScreenUpscale4(source, rows, first, end); break;
-    case 6: PrepareScreenUpscale175(source, rows, first, end); break;
-    case 7: PrepareScreenUpscale5(source, rows, first, end); break;
+        return false;
+    }
+    if (first == end)
+    {
+        return true;
+    }
+
+    const OutputRows ROWS = order == RowOrder::topDown
+                                ? OutputRows{.bottom = destination.data() + ((selected.height - 1) * selected.width), .stride = -selected.width}
+                                : OutputRows{.bottom = destination.data(), .stride = selected.width};
+    switch (INDEX)
+    {
+    case 0: PrepareScreenCopy(source, ROWS, first, end); break;
+    case 1: PrepareScreenUpscale(source, ROWS, first, end); break;
+    case 2: PrepareScreenUpscale2(source, ROWS, first, end); break;
+    case 3: PrepareScreenUpscale2d(source, ROWS, first, end); break;
+    case 4: PrepareScreenUpscale3(source, ROWS, first, end); break;
+    case 5: PrepareScreenUpscale4(source, ROWS, first, end); break;
+    case 6: PrepareScreenUpscale175(source, ROWS, first, end); break;
+    case 7: PrepareScreenUpscale5(source, ROWS, first, end); break;
     }
     return true;
 }

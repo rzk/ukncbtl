@@ -5,6 +5,12 @@
 #include <fstream>
 #include <iterator>
 #include <vector>
+#include <cstdint>
+#include <filesystem>
+#include <ios>
+#include <string>
+#include <system_error>
+#include <utility>
 
 namespace
 {
@@ -16,8 +22,8 @@ protected:
 
     void SetUp() override
     {
-        const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-        directory = std::filesystem::temp_directory_path() / ("ukncbtl-ini-" + suffix);
+        const auto SUFFIX = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        directory = std::filesystem::temp_directory_path() / ("ukncbtl-ini-" + SUFFIX);
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.ini");
         imported = directory / "imported.ini";
@@ -48,65 +54,65 @@ TEST_F(IniFileTest, CreatesAndReopensUtf8AtUnicodePath)
     IniFile file;
     ASSERT_TRUE(file.Document().Set(L"UKNCBTL", L"Path", L"\u65e5\u672c/\U0001f600"));
     ASSERT_TRUE(file.Save(path));
-    const auto reopened = IniFile::Open(path);
-    ASSERT_TRUE(reopened);
-    EXPECT_EQ(reopened->Encoding(), ini_encoding::Encoding::utf8);
-    EXPECT_EQ(reopened->Document().Get(L"ukncbtl", L"path"), L"\u65e5\u672c/\U0001f600");
+    const auto REOPENED = IniFile::Open(path);
+    ASSERT_TRUE(REOPENED);
+    EXPECT_EQ(REOPENED->Encoding(), ini_encoding::Encoding::utf8);
+    EXPECT_EQ(REOPENED->Document().Get(L"ukncbtl", L"path"), L"\u65e5\u672c/\U0001f600");
 }
 
 TEST_F(IniFileTest, PreservesExistingEncodingAndUnrelatedLines)
 {
-    for (const auto encoding : {ini_encoding::Encoding::utf8_bom, ini_encoding::Encoding::utf16_le})
+    for (const auto ENCODING : {ini_encoding::Encoding::utf8_bom, ini_encoding::Encoding::utf16_le})
     {
-        const auto bytes = ini_encoding::Encode(L"; keep\r\n[UKNCBTL]\r\nPath=\u65e5\u672c\r\n[Other]\r\nx=1\r\n", encoding);
-        ASSERT_TRUE(bytes);
-        Write(*bytes);
+        const auto BYTES = ini_encoding::Encode(L"; keep\r\n[UKNCBTL]\r\nPath=\u65e5\u672c\r\n[Other]\r\nx=1\r\n", ENCODING);
+        ASSERT_TRUE(BYTES);
+        Write(*BYTES);
         auto file = IniFile::Open(path);
         ASSERT_TRUE(file);
         ASSERT_TRUE(file->Document().Set(L"UKNCBTL", L"Sound", L"1"));
         ASSERT_TRUE(file->Save(path));
-        const auto decoded = ini_encoding::Decode(Read());
-        ASSERT_TRUE(decoded);
-        EXPECT_EQ(decoded->encoding, encoding);
-        EXPECT_EQ(decoded->text, L"; keep\r\n[UKNCBTL]\r\nPath=\u65e5\u672c\r\nSound=1\r\n[Other]\r\nx=1\r\n");
+        const auto DECODED = ini_encoding::Decode(Read());
+        ASSERT_TRUE(DECODED);
+        EXPECT_EQ(DECODED->encoding, ENCODING);
+        EXPECT_EQ(DECODED->text, L"; keep\r\n[UKNCBTL]\r\nPath=\u65e5\u672c\r\nSound=1\r\n[Other]\r\nx=1\r\n");
     }
 }
 
 TEST_F(IniFileTest, ReportsMissingOrUnwritablePath)
 {
-    const auto missing = IniFile::Open(path);
-    ASSERT_FALSE(missing);
-    EXPECT_EQ(missing.error(), IniFileError::open_failed);
+    const auto MISSING = IniFile::Open(path);
+    ASSERT_FALSE(MISSING);
+    EXPECT_EQ(MISSING.error(), IniFileError::open_failed);
     IniFile file;
-    const auto saved = file.Save(path / "missing.ini");
-    ASSERT_FALSE(saved);
-    EXPECT_EQ(saved.error(), IniFileError::open_failed);
+    const auto SAVED = file.Save(path / "missing.ini");
+    ASSERT_FALSE(SAVED);
+    EXPECT_EQ(SAVED.error(), IniFileError::open_failed);
 }
 
 TEST_F(IniFileTest, RejectsMalformedAndUnsupportedFilesWithoutChangingThem)
 {
-    for (const auto& [bytes, error] : std::vector<std::pair<std::vector<std::uint8_t>, IniFileError>>{
+    for (const auto& [BYTES, ERROR] : std::vector<std::pair<std::vector<std::uint8_t>, IniFileError>>{
              {{0xff}, IniFileError::invalid_text}, {{0xfe, 0xff, 0, 0x41}, IniFileError::unsupported_encoding}})
     {
-        Write(bytes);
-        const auto opened = IniFile::Open(path);
-        ASSERT_FALSE(opened);
-        EXPECT_EQ(opened.error(), error);
-        EXPECT_EQ(Read(), bytes);
+        Write(BYTES);
+        const auto OPENED = IniFile::Open(path);
+        ASSERT_FALSE(OPENED);
+        EXPECT_EQ(OPENED.error(), ERROR);
+        EXPECT_EQ(Read(), BYTES);
     }
 }
 
 TEST_F(IniFileTest, InvalidDocumentDoesNotTruncateExistingFile)
 {
-    const std::vector<std::uint8_t> original{'o', 'l', 'd'};
-    Write(original);
+    const std::vector<std::uint8_t> ORIGINAL{'o', 'l', 'd'};
+    Write(ORIGINAL);
     IniFile file;
-    const std::wstring invalid(1, static_cast<wchar_t>(0xd800));
-    ASSERT_TRUE(file.Document().Set(L"section", L"key", invalid));
-    const auto saved = file.Save(path);
-    ASSERT_FALSE(saved);
-    EXPECT_EQ(saved.error(), IniFileError::invalid_text);
-    EXPECT_EQ(Read(), original);
+    const std::wstring INVALID(1, static_cast<wchar_t>(0xd800));
+    ASSERT_TRUE(file.Document().Set(L"section", L"key", INVALID));
+    const auto SAVED = file.Save(path);
+    ASSERT_FALSE(SAVED);
+    EXPECT_EQ(SAVED.error(), IniFileError::invalid_text);
+    EXPECT_EQ(Read(), ORIGINAL);
 }
 
 TEST_F(IniFileTest, RejectsOversizedInput)
@@ -118,9 +124,9 @@ TEST_F(IniFileTest, RejectsOversizedInput)
         file.put('x');
         ASSERT_TRUE(file);
     }
-    const auto opened = IniFile::Open(path);
-    ASSERT_FALSE(opened);
-    EXPECT_EQ(opened.error(), IniFileError::too_large);
+    const auto OPENED = IniFile::Open(path);
+    ASSERT_FALSE(OPENED);
+    EXPECT_EQ(OPENED.error(), IniFileError::too_large);
 }
 
 TEST_F(IniFileTest, ReplacesExistingFileAndCleansUpTemporaryFiles)
@@ -129,24 +135,24 @@ TEST_F(IniFileTest, ReplacesExistingFileAndCleansUpTemporaryFiles)
     IniFile file;
     ASSERT_TRUE(file.Document().Set(L"section", L"key", L"new"));
     ASSERT_TRUE(file.Save(path));
-    const auto reopened = IniFile::Open(path);
-    ASSERT_TRUE(reopened);
-    EXPECT_EQ(reopened->Document().Get(L"section", L"key"), L"new");
+    const auto REOPENED = IniFile::Open(path);
+    ASSERT_TRUE(REOPENED);
+    EXPECT_EQ(REOPENED->Document().Get(L"section", L"key"), L"new");
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator{}), 1);
 }
 
 TEST_F(IniFileTest, FailedReplacementLeavesDestinationAndCleansUpTemporaryFiles)
 {
     ASSERT_TRUE(std::filesystem::create_directory(path));
-    const auto sentinel = path / "untouched";
-    { std::ofstream output(sentinel); ASSERT_TRUE(output); output << "keep"; }
+    const auto SENTINEL = path / "untouched";
+    { std::ofstream output(SENTINEL); ASSERT_TRUE(output); output << "keep"; }
     IniFile file;
     ASSERT_TRUE(file.Document().Set(L"section", L"key", L"new"));
-    const auto result = file.Save(path);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), IniFileError::replace_failed);
-    EXPECT_TRUE(std::filesystem::exists(sentinel));
+    const auto RESULT = file.Save(path);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), IniFileError::replace_failed);
+    EXPECT_TRUE(std::filesystem::exists(SENTINEL));
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator{}), 1);
-    EXPECT_TRUE(std::filesystem::remove(sentinel));
+    EXPECT_TRUE(std::filesystem::remove(SENTINEL));
 }
 }

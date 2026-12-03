@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_BENCHMARKS_WORKLOADS_H_INCLUDED
+#define UKNCBTL_BENCHMARKS_WORKLOADS_H_INCLUDED
 #include "emubase/Emubase.h"
 #include <array>
 
@@ -20,14 +21,21 @@ inline void Prepare(CMotherboard& board)
     for (auto* processor : {board.GetCPU(), board.GetPPU()})
     {
         processor->SetPSW(0340); // Mask periodic interrupts for a stable workload.
-        for (int reg = 0; reg < 7; ++reg) processor->SetReg(reg, 0);
+        for (int reg = 0; reg < 7; ++reg)
+        {
+            processor->SetReg(reg, 0);
+        }
         processor->SetSP(04000);
         processor->SetPC(ProgramAddress);
         processor->ClearInternalTick();
         auto* memory = processor->GetMemoryController();
         for (size_t i = 0; i < Program.size(); ++i)
-            memory->SetWord(static_cast<uint16_t>(ProgramAddress + 2 * i), false, Program[i]);
+        {
+            memory->SetWord(static_cast<uint16_t>(ProgramAddress + (2 * i)), false, Program[i]);
+        }
         memory->SetWord(DataAddress, false, 0);
     }
 }
 }
+
+#endif // UKNCBTL_BENCHMARKS_WORKLOADS_H_INCLUDED

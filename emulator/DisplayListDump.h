@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_DISPLAYLISTDUMP_H_INCLUDED
+#define UKNCBTL_EMULATOR_DISPLAYLISTDUMP_H_INCLUDED
 
 #include "VideoDecoder.h"
 #include <expected>
@@ -18,3 +19,5 @@ enum class FileError { open_failed, write_failed, close_failed };
 [[nodiscard]] std::expected<void, FileError> Save(const std::filesystem::path& path, const CMotherboard& board);
 [[nodiscard]] std::expected<void, FileError> Save(const std::filesystem::path& path, const video::MemorySnapshot& snapshot);
 }
+
+#endif // UKNCBTL_EMULATOR_DISPLAYLISTDUMP_H_INCLUDED

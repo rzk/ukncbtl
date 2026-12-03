@@ -5,24 +5,36 @@
 #include "util/Profiler.h"
 #include <imgui_impl_sdl3.h>
 #include <algorithm>
+#include <cstdint>
+#include <utility>
 
 namespace sdl_frontend
 {
 void Session::QueueKey(sdl_keyboard::Source source, sdl_keyboard::Event event)
 {
-    if (const auto merged = keyMerge.Transition(source, event)) keyDelivery.Push(*merged);
+    if (const auto MERGED = keyMerge.Transition(source, event))
+    {
+        keyDelivery.Push(*MERGED);
+    }
 }
 
 void Session::ReleasePhysicalKeys()
 {
-    for (const auto event : keyboard.ReleaseAll())
-        QueueKey(sdl_keyboard::Source::physical, event);
+    for (const auto EVENT : keyboard.ReleaseAll())
+    {
+        QueueKey(sdl_keyboard::Source::physical, EVENT);
+    }
 }
 
 void Session::ReleaseVirtualKeys()
 {
     for (std::uint8_t scan = 1; scan < 128; ++scan)
-        if (virtualKeys.Down(scan)) QueueKey(sdl_keyboard::Source::virtualKey, {scan, false});
+    {
+        if (virtualKeys.Down(scan))
+        {
+            QueueKey(sdl_keyboard::Source::virtualKey, {.scan = scan, .pressed = false});
+        }
+    }
     virtualKeys.Reset();
     autoBoot.Cancel();
 }
@@ -38,8 +50,10 @@ void Session::ReleaseKeys()
     (void)keyboard.ReleaseAll();
     virtualKeys.Reset();
     keyMerge.Reset();
-    for (const auto event : keyDelivery.Reset())
-        resources.board.KeyboardEvent(event.scan, event.pressed);
+    for (const auto EVENT : keyDelivery.Reset())
+    {
+        resources.board.KeyboardEvent(EVENT.scan, EVENT.pressed);
+    }
 }
 
 bool Session::PollEvents(UiFrame& ui)
@@ -57,7 +71,10 @@ bool Session::PollEvents(UiFrame& ui)
         if (smoke.slowFrame && event.type == smoke.slowEventType)
         {
             ++smoke.receivedSlowEvents;
-            if (event.user.code != smoke.receivedSlowEvents) return false;
+            if (event.user.code != smoke.receivedSlowEvents)
+            {
+                return false;
+            }
         }
 #endif
         ImGui_ImplSDL3_ProcessEvent(&event);
@@ -78,11 +95,17 @@ bool Session::PollEvents(UiFrame& ui)
                 if (!done && !audioDeviceLost && resources.audio.MatchesRemoval(event.adevice.which, false))
                 {
                     audioDeviceLost = true;
-                    if (!resources.audioOpen.Pending()) StartAudioRecovery();
+                    if (!resources.audioOpen.Pending())
+                    {
+                        StartAudioRecovery();
+                    }
 #ifdef UKNCBTL_TEST_HOOKS
                     if (smoke.audioOpenExit && event.adevice.which == smoke.removedAudioDevice)
                     {
-                        if (!resources.audioOpen.Pending() || !audioDeviceLost) return false;
+                        if (!resources.audioOpen.Pending() || !audioDeviceLost)
+                        {
+                            return false;
+                        }
                         smoke.verifiedAudioOpenExit = true;
                         done = true;
                     }
@@ -95,9 +118,13 @@ bool Session::PollEvents(UiFrame& ui)
             event.drop.windowID == SDL_GetWindowID(resources.window))
         {
             if (event.type == SDL_EVENT_DROP_BEGIN)
+            {
                 dropBatch.Begin();
+            }
             else if (event.type == SDL_EVENT_DROP_FILE)
+            {
                 dropBatch.Add(event.drop.data);
+            }
             else if (event.type == SDL_EVENT_DROP_COMPLETE)
             {
                 auto path = dropBatch.Finish();
@@ -123,18 +150,28 @@ bool Session::PollEvents(UiFrame& ui)
             }
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.windowID == SDL_GetWindowID(resources.window))
-            if (const auto shortcut = sdl_shortcuts::Classify(event.key)) ui.shortcuts.push_back(*shortcut);
+        {
+            if (const auto SHORTCUT = sdl_shortcuts::Classify(event.key))
+            {
+                ui.shortcuts.push_back(*SHORTCUT);
+            }
+        }
         if ((event.type == SDL_EVENT_MOUSE_MOTION && event.motion.windowID == SDL_GetWindowID(resources.window)) ||
             ((event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) &&
-             event.button.windowID == SDL_GetWindowID(resources.window)))
+                event.button.windowID == SDL_GetWindowID(resources.window)))
+        {
             ui.mouseEvents.push_back(event);
+        }
         if ((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) &&
             event.key.windowID == SDL_GetWindowID(resources.window))
         {
-            const auto key = keyboard.Transition(event.key.scancode, event.type == SDL_EVENT_KEY_DOWN, event.key.repeat,
+            const auto KEY = keyboard.Transition(event.key.scancode, event.type == SDL_EVENT_KEY_DOWN, event.key.repeat,
                                                  !running || ImGui::GetIO().WantCaptureKeyboard,
                                                  (resources.board.GetKeyboardRegister() & KEYB_LAT) != 0);
-            if (key) QueueKey(sdl_keyboard::Source::physical, *key);
+            if (KEY)
+            {
+                QueueKey(sdl_keyboard::Source::physical, *KEY);
+            }
         }
         if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && event.window.windowID == SDL_GetWindowID(resources.window))
         {
@@ -142,8 +179,10 @@ bool Session::PollEvents(UiFrame& ui)
             ui.focusLost = true;
         }
         if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
-                                             event.window.windowID == SDL_GetWindowID(resources.window)))
+                                                event.window.windowID == SDL_GetWindowID(resources.window)))
+        {
             done = true;
+        }
     }
     return true;
 }

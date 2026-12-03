@@ -12,8 +12,14 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <cstddef>
+#include <cstdint>
+#include <ios>
+#include <system_error>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 namespace
 {
@@ -33,20 +39,23 @@ protected:
         shortFile = directory / "short.bin";
         snapshot = directory / "state.uknc";
         Write(system, embedded_rom::Size + 10, 0x42);
-        Write(cartridge, 24 * 1024 + 10, 0xa5);
+        Write(cartridge, (24 * 1024) + 10, 0xa5);
         Write(shortFile, 20, 0x31);
     }
     void Write(const std::filesystem::path& path, std::size_t count, std::uint8_t value)
     {
-        const std::vector<std::uint8_t> data(count, value);
+        const std::vector<std::uint8_t> DATA(count, value);
         std::ofstream output(path, std::ios::binary);
-        ASSERT_TRUE(output.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size())));
+        ASSERT_TRUE(output.write(reinterpret_cast<const char*>(DATA.data()), static_cast<std::streamsize>(DATA.size())));
     }
     void TearDown() override
     {
         board.reset();
         std::error_code error;
-        for (const auto& path : {system, cartridge, shortFile, snapshot}) std::filesystem::remove(path, error);
+        for (const auto& path : {system, cartridge, shortFile, snapshot})
+        {
+            std::filesystem::remove(path, error);
+        }
         std::filesystem::remove(directory / "alias.bin", error);
         std::filesystem::remove(directory, error);
     }
@@ -65,8 +74,8 @@ TEST_F(PreviewRomsTest, SystemRomLoadsTransactionallyAndCanReturnToEmbedded)
     EXPECT_EQ(board->GetROMByte(0), 0x42);
     EXPECT_EQ(board->GetROMByte(static_cast<std::uint16_t>(embedded_rom::Size - 1)), 0x42);
     EXPECT_EQ(board->GetROMByte(32767), 0);
-    const auto invalid = roms.LoadSystem(shortFile);
-    ASSERT_FALSE(invalid); EXPECT_EQ(invalid.error(), preview_roms::Error::read_failed);
+    const auto INVALID = roms.LoadSystem(shortFile);
+    ASSERT_FALSE(INVALID); EXPECT_EQ(INVALID.error(), preview_roms::Error::read_failed);
     EXPECT_EQ(board->GetROMByte(0), 0x42);
     EXPECT_EQ(*roms.SystemPath(), system);
     EXPECT_TRUE(roms.Conflicts(system.parent_path() / "." / system.filename()));
@@ -87,13 +96,13 @@ TEST_F(PreviewRomsTest, InsertsBothCartridgesAndPreservesOccupiedSlots)
         EXPECT_EQ(board->GetROMCartByte(slot + 1, 0), 0xa5);
         EXPECT_EQ(board->GetROMCartByte(slot + 1, 24 * 1024 - 1), 0xa5);
         EXPECT_TRUE(roms.Conflicts(cartridge));
-        const auto occupied = roms.Insert(slot, shortFile);
-        ASSERT_FALSE(occupied); EXPECT_EQ(occupied.error(), preview_roms::Error::occupied);
+        const auto OCCUPIED = roms.Insert(slot, shortFile);
+        ASSERT_FALSE(OCCUPIED); EXPECT_EQ(OCCUPIED.error(), preview_roms::Error::occupied);
         EXPECT_EQ(*roms.CartridgePath(slot), cartridge);
         ASSERT_TRUE(roms.Eject(slot));
         EXPECT_FALSE(roms.Inserted(slot));
-        const auto shortResult = roms.Insert(slot, shortFile);
-        ASSERT_FALSE(shortResult); EXPECT_EQ(shortResult.error(), preview_roms::Error::read_failed);
+        const auto SHORT_RESULT = roms.Insert(slot, shortFile);
+        ASSERT_FALSE(SHORT_RESULT); EXPECT_EQ(SHORT_RESULT.error(), preview_roms::Error::read_failed);
         EXPECT_FALSE(roms.Inserted(slot));
     }
     EXPECT_FALSE(roms.Insert(-1, cartridge));
@@ -138,9 +147,9 @@ TEST_F(PreviewRomsTest, AsyncCartridgeRechecksSlotAndSupportsCancellationAndRetr
     ASSERT_TRUE(first);
     ASSERT_TRUE(first->image);
     ASSERT_TRUE(roms.Insert(0, cartridge));
-    const auto occupied = roms.InstallCartridge(0, first->path, std::get<preview_roms::CartridgeImage>(*first->image));
-    ASSERT_FALSE(occupied);
-    EXPECT_EQ(occupied.error(), preview_roms::Error::occupied);
+    const auto OCCUPIED = roms.InstallCartridge(0, first->path, std::get<preview_roms::CartridgeImage>(*first->image));
+    ASSERT_FALSE(OCCUPIED);
+    EXPECT_EQ(OCCUPIED.error(), preview_roms::Error::occupied);
     ASSERT_TRUE(roms.Eject(0));
     ASSERT_TRUE(load.Start(shortFile, 0));
     auto failed = load.Finish();
@@ -184,14 +193,17 @@ TEST_F(PreviewRomsTest, SnapshotRestorationChangesSystemSourceButKeepsCartridges
 
 TEST_F(PreviewRomsTest, DetectsHardLinksToLoadedRomSources)
 {
-    const auto alias = directory / "alias.bin";
+    const auto ALIAS = directory / "alias.bin";
     std::error_code error;
-    std::filesystem::create_hard_link(cartridge, alias, error);
-    if (error) GTEST_SKIP() << "Hard links unavailable: " << error.message();
+    std::filesystem::create_hard_link(cartridge, ALIAS, error);
+    if (error)
+    {
+        GTEST_SKIP() << "Hard links unavailable: " << error.message();
+    }
     preview_roms::Roms roms(*board);
     ASSERT_TRUE(roms.Insert(1, cartridge));
-    EXPECT_TRUE(roms.Conflicts(alias));
+    EXPECT_TRUE(roms.Conflicts(ALIAS));
     ASSERT_TRUE(roms.Eject(1));
-    EXPECT_FALSE(roms.Conflicts(alias));
+    EXPECT_FALSE(roms.Conflicts(ALIAS));
 }
 }

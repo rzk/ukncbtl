@@ -5,8 +5,12 @@
 #include <gtest/gtest.h>
 #include <chrono>
 #include <thread>
+#include <cstdint>
+#include <vector>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 TEST(PreviewSprite, CapturesCpuMemoryTopDownWithOpaqueColors)
 {
@@ -17,22 +21,22 @@ TEST(PreviewSprite, CapturesCpuMemoryTopDownWithOpaqueColors)
         cpu->SetPSW(0);
         auto* memory = cpu->GetMemoryController();
         memory->SetWord(01000, false, 0000001);
-        const auto image = preview_sprite::Capture(board, 01000, 1, 0);
-        ASSERT_TRUE(image);
-        ASSERT_EQ(image->size(), sprite::Width * sprite::Height);
-        EXPECT_EQ((*image)[0], 0xffffffffu);
-        EXPECT_EQ((*image)[1], 0xff000000u);
-        EXPECT_EQ((*image)[8], 0xff7f7f7fu);
-        EXPECT_EQ((*image)[(sprite::Height - 1) * sprite::Width], 0xff000000u);
+        const auto IMAGE = preview_sprite::Capture(board, 01000, 1, 0);
+        ASSERT_TRUE(IMAGE);
+        ASSERT_EQ(IMAGE->size(), sprite::Width * sprite::Height);
+        EXPECT_EQ((*IMAGE)[0], 0xffffffffU);
+        EXPECT_EQ((*IMAGE)[1], 0xff000000U);
+        EXPECT_EQ((*IMAGE)[8], 0xff7f7f7fU);
+        EXPECT_EQ((*IMAGE)[(sprite::Height - 1) * sprite::Width], 0xff000000U);
         memory->SetWord(01000, false, 0x0201);
-        const auto color = preview_sprite::Capture(board, 01000, 1, 1);
-        ASSERT_TRUE(color);
-        EXPECT_EQ((*color)[0], 0xff00ff00u);
-        EXPECT_EQ((*color)[1], 0xffff0000u);
-        const auto odd = preview_sprite::Capture(board, 01001, 1, 0);
-        ASSERT_TRUE(odd);
-        EXPECT_EQ((*odd)[0], 0xff000000u);
-        EXPECT_EQ((*odd)[1], 0xffffffffu);
+        const auto COLOR = preview_sprite::Capture(board, 01000, 1, 1);
+        ASSERT_TRUE(COLOR);
+        EXPECT_EQ((*COLOR)[0], 0xff00ff00U);
+        EXPECT_EQ((*COLOR)[1], 0xffff0000U);
+        const auto ODD = preview_sprite::Capture(board, 01001, 1, 0);
+        ASSERT_TRUE(ODD);
+        EXPECT_EQ((*ODD)[0], 0xff000000U);
+        EXPECT_EQ((*ODD)[1], 0xffffffffU);
         EXPECT_FALSE(preview_sprite::Capture(board, 0, 0, 0));
         EXPECT_FALSE(preview_sprite::Capture(board, 0, 1, 5));
     }
@@ -55,44 +59,52 @@ TEST_F(SpriteImageTest, ReusesUnchangedPixelsAndMatchesTheRequestedSelection)
     auto* memory = board.GetCPU()->GetMemoryController();
     memory->SetWord(01000, false, 0x0201);
     preview_sprite::Image image(false);
-    const preview_sprite::Selection mono{01000, 1, 0}, color{01000, 1, 1};
-    ASSERT_TRUE(image.Update(board, mono));
-    const auto original = image.Get(mono);
-    ASSERT_TRUE(original);
-    EXPECT_EQ(original->pixels.front(), 0xffffffffu);
-    EXPECT_FALSE(image.Get(color));
-    const auto revision = original->revision;
-    ASSERT_TRUE(image.Update(board, mono));
-    ASSERT_TRUE(image.Get(mono));
-    EXPECT_EQ(image.Get(mono)->revision, revision);
-    ASSERT_TRUE(image.Update(board, color));
-    ASSERT_TRUE(image.Get(color));
-    EXPECT_NE(image.Get(color)->revision, revision);
-    EXPECT_EQ(image.Get(color)->pixels.front(), 0xff00ff00u);
-    EXPECT_FALSE(image.Get(mono));
+    const preview_sprite::Selection MONO{01000, 1, 0}, COLOR{01000, 1, 1};
+    ASSERT_TRUE(image.Update(board, MONO));
+    const auto ORIGINAL = image.Get(MONO);
+    ASSERT_TRUE(ORIGINAL);
+    EXPECT_EQ(ORIGINAL->pixels.front(), 0xffffffffU);
+    EXPECT_FALSE(image.Get(COLOR));
+    const auto REVISION = ORIGINAL->revision;
+    ASSERT_TRUE(image.Update(board, MONO));
+    const auto REPEATED = image.Get(MONO);
+    ASSERT_TRUE(REPEATED);
+    EXPECT_EQ(REPEATED->revision, REVISION);
+    ASSERT_TRUE(image.Update(board, COLOR));
+    const auto COLORED = image.Get(COLOR);
+    ASSERT_TRUE(COLORED);
+    EXPECT_NE(COLORED->revision, REVISION);
+    EXPECT_EQ(COLORED->pixels.front(), 0xff00ff00U);
+    EXPECT_FALSE(image.Get(MONO));
 
-    const preview_sprite::Selection odd{01001, 1, 0};
-    ASSERT_TRUE(image.Update(board, odd));
-    ASSERT_TRUE(image.Get(odd));
-    const auto oddRevision = image.Get(odd)->revision;
+    const preview_sprite::Selection ODD{.address = 01001, .width = 1, .mode = 0};
+    ASSERT_TRUE(image.Update(board, ODD));
+    const auto ODD_IMAGE = image.Get(ODD);
+    ASSERT_TRUE(ODD_IMAGE);
+    const auto ODD_REVISION = ODD_IMAGE->revision;
     memory->SetByte(01000, false, 0xa5);
-    memory->SetByte(static_cast<std::uint16_t>(odd.address + sprite::PageBytes(odd.width, odd.mode)), false, 0x71);
-    ASSERT_TRUE(image.Update(board, odd));
-    ASSERT_TRUE(image.Get(odd));
-    EXPECT_EQ(image.Get(odd)->revision, oddRevision);
+    memory->SetByte(static_cast<std::uint16_t>(ODD.address + sprite::PageBytes(ODD.width, ODD.mode)), false, 0x71);
+    ASSERT_TRUE(image.Update(board, ODD));
+    const auto ODD_UPDATED = image.Get(ODD);
+    ASSERT_TRUE(ODD_UPDATED);
+    EXPECT_EQ(ODD_UPDATED->revision, ODD_REVISION);
 
-    const preview_sprite::Selection wrapped{0xffff, 3, 2};
+    const preview_sprite::Selection WRAPPED{.address = 0xffff, .width = 3, .mode = 2};
     std::vector<std::uint32_t> reference(sprite::Width * sprite::Height);
-    ASSERT_TRUE(sprite::Decode(reference, wrapped.address, wrapped.width, wrapped.mode, [&](std::uint16_t at) {
+    ASSERT_TRUE(sprite::Decode(reference, WRAPPED.address, WRAPPED.width, WRAPPED.mode, [&](std::uint16_t at) {
         return memory->GetWordView(at, cpu->IsHaltMode(), false).value;
     }));
-    ASSERT_TRUE(image.Update(board, wrapped));
-    const auto actual = image.Get(wrapped);
-    ASSERT_TRUE(actual);
+    ASSERT_TRUE(image.Update(board, WRAPPED));
+    const auto ACTUAL = image.Get(WRAPPED);
+    ASSERT_TRUE(ACTUAL);
     for (int row = 0; row < sprite::Height; ++row)
+    {
         for (int x = 0; x < sprite::Width; ++x)
-            ASSERT_EQ(actual->pixels[row * sprite::Width + x],
-                reference[(sprite::Height - 1 - row) * sprite::Width + x] | 0xff000000u);
+        {
+            ASSERT_EQ(ACTUAL->pixels[row * sprite::Width + x],
+                reference[(sprite::Height - 1 - row) * sprite::Width + x] | 0xff000000U);
+        }
+    }
 }
 
 TEST_F(SpriteImageTest, WorkerUsesTheCapturedPageAndPublishesLaterChanges)
@@ -103,30 +115,30 @@ TEST_F(SpriteImageTest, WorkerUsesTheCapturedPageAndPublishesLaterChanges)
     auto* memory = board.GetCPU()->GetMemoryController();
     memory->SetWord(01000, false, 1);
     preview_sprite::Image image;
-    const preview_sprite::Selection selection{01000, 1, 0};
-    ASSERT_TRUE(image.Update(board, selection));
-    auto first = image.Get(selection);
+    const preview_sprite::Selection SELECTION{.address = 01000, .width = 1, .mode = 0};
+    ASSERT_TRUE(image.Update(board, SELECTION));
+    auto first = image.Get(SELECTION);
     memory->SetWord(01000, false, 2);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (!first && std::chrono::steady_clock::now() < deadline)
+    const auto DEADLINE = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!first && std::chrono::steady_clock::now() < DEADLINE)
     {
-        ASSERT_TRUE(image.Update(board, selection));
-        first = image.Get(selection);
+        ASSERT_TRUE(image.Update(board, SELECTION));
+        first = image.Get(SELECTION);
         std::this_thread::yield();
     }
     ASSERT_TRUE(first);
-    EXPECT_EQ(first->pixels[0], 0xffffffffu);
-    EXPECT_EQ(first->pixels[1], 0xff000000u);
-    const auto firstRevision = first->revision;
+    EXPECT_EQ(first->pixels[0], 0xffffffffU);
+    EXPECT_EQ(first->pixels[1], 0xff000000U);
+    const auto FIRST_REVISION = first->revision;
     auto latest = first;
-    while (latest->revision == firstRevision && std::chrono::steady_clock::now() < deadline)
+    while (latest->revision == FIRST_REVISION && std::chrono::steady_clock::now() < DEADLINE)
     {
-        ASSERT_TRUE(image.Update(board, selection));
-        latest = image.Get(selection);
+        ASSERT_TRUE(image.Update(board, SELECTION));
+        latest = image.Get(SELECTION);
         ASSERT_TRUE(latest);
         std::this_thread::yield();
     }
-    EXPECT_NE(latest->revision, firstRevision);
-    EXPECT_EQ(latest->pixels[0], 0xff000000u);
-    EXPECT_EQ(latest->pixels[1], 0xffffffffu);
+    EXPECT_NE(latest->revision, FIRST_REVISION);
+    EXPECT_EQ(latest->pixels[0], 0xff000000U);
+    EXPECT_EQ(latest->pixels[1], 0xffffffffU);
 }

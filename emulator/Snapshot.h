@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SNAPSHOT_H_INCLUDED
+#define UKNCBTL_EMULATOR_SNAPSHOT_H_INCLUDED
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -29,3 +30,5 @@ bool Save(const std::filesystem::path& path, CMotherboard& board, uint32_t uptim
 bool Load(const std::filesystem::path& path, CMotherboard& board, uint32_t& uptime,
           InstructionHistory& history, const std::function<void()>& stop);
 }
+
+#endif // UKNCBTL_EMULATOR_SNAPSHOT_H_INCLUDED

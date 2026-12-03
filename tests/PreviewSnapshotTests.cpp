@@ -11,8 +11,14 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <cstdint>
+#include <ios>
+#include <optional>
+#include <system_error>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 namespace
 {
@@ -55,23 +61,32 @@ TEST_F(PreviewSnapshotTest, RestoresBoardAndUptimeAfterStopping)
 {
     preview_snapshot::Session session(*board);
     board->GetCPU()->SetReg(0, 012345);
-    for (int i = 0; i < 75; ++i) session.FrameCompleted();
-    ASSERT_EQ(session.Uptime(), 1u);
+    for (int i = 0; i < 75; ++i)
+    {
+        session.FrameCompleted();
+    }
+    ASSERT_EQ(session.Uptime(), 1U);
     ASSERT_TRUE(session.Save(path));
     board->GetCPU()->SetReg(0, 0);
-    for (int i = 0; i < 38; ++i) session.FrameCompleted();
-    ASSERT_EQ(session.Uptime(), 2u);
+    for (int i = 0; i < 38; ++i)
+    {
+        session.FrameCompleted();
+    }
+    ASSERT_EQ(session.Uptime(), 2U);
     int stops = 0;
     ASSERT_TRUE(session.Load(path, [&] { ++stops; EXPECT_EQ(board->GetCPU()->GetReg(0), 0); }));
     EXPECT_EQ(stops, 1);
     EXPECT_EQ(board->GetCPU()->GetReg(0), 012345);
-    EXPECT_EQ(session.Uptime(), 1u);
-    for (int i = 0; i < 49; ++i) session.FrameCompleted();
-    EXPECT_EQ(session.Uptime(), 1u);
+    EXPECT_EQ(session.Uptime(), 1U);
+    for (int i = 0; i < 49; ++i)
+    {
+        session.FrameCompleted();
+    }
+    EXPECT_EQ(session.Uptime(), 1U);
     session.FrameCompleted();
-    EXPECT_EQ(session.Uptime(), 2u);
+    EXPECT_EQ(session.Uptime(), 2U);
     session.ResetTracking();
-    EXPECT_EQ(session.Uptime(), 0u);
+    EXPECT_EQ(session.Uptime(), 0U);
 }
 
 TEST_F(PreviewSnapshotTest, WorkerCanResumeAfterStateLoadBetweenFrames)
@@ -190,19 +205,19 @@ TEST_F(PreviewSnapshotTest, AsyncLoadRejectsInvalidImageAndCanRetry)
     preview_snapshot::AsyncLoad load;
     EXPECT_FALSE(load.Start({}));
     ASSERT_TRUE(load.Start(invalid));
-    auto invalidResult = load.Finish();
-    ASSERT_TRUE(invalidResult);
-    EXPECT_FALSE(invalidResult->cancelled);
-    EXPECT_FALSE(invalidResult->image);
+    auto invalid_result = load.Finish();
+    ASSERT_TRUE(invalid_result);
+    EXPECT_FALSE(invalid_result->cancelled);
+    EXPECT_FALSE(invalid_result->image);
     EXPECT_EQ(board->GetCPU()->GetReg(0), 0777);
     ASSERT_TRUE(session.Save(path));
     ASSERT_TRUE(load.Start(path));
-    auto validResult = load.Finish();
-    ASSERT_TRUE(validResult);
-    ASSERT_FALSE(validResult->cancelled);
-    ASSERT_TRUE(validResult->image);
+    auto valid_result = load.Finish();
+    ASSERT_TRUE(valid_result);
+    ASSERT_FALSE(valid_result->cancelled);
+    ASSERT_TRUE(valid_result->image);
     int stops = 0;
-    ASSERT_TRUE(session.Restore(*validResult->image, [&] { ++stops; }));
+    ASSERT_TRUE(session.Restore(*valid_result->image, [&] { ++stops; }));
     EXPECT_EQ(stops, 1);
 }
 
@@ -220,20 +235,20 @@ TEST_F(PreviewSnapshotTest, CancelledAsyncLoadDiscardsResultAndRetainsReservatio
     EXPECT_TRUE(load.Cancelled());
     EXPECT_EQ(load.Path(), path);
     EXPECT_FALSE(load.Start(path));
-    const auto cancelled = load.Finish();
-    ASSERT_TRUE(cancelled);
-    EXPECT_TRUE(cancelled->cancelled);
-    EXPECT_FALSE(cancelled->image);
+    const auto CANCELLED = load.Finish();
+    ASSERT_TRUE(CANCELLED);
+    EXPECT_TRUE(CANCELLED->cancelled);
+    EXPECT_FALSE(CANCELLED->image);
     EXPECT_FALSE(load.Pending());
     EXPECT_FALSE(load.Cancelled());
     EXPECT_TRUE(load.Path().empty());
     ASSERT_TRUE(load.Start(path));
-    const auto retry = load.Finish();
-    ASSERT_TRUE(retry);
-    EXPECT_FALSE(retry->cancelled);
-    ASSERT_TRUE(retry->image);
+    const auto RETRY = load.Finish();
+    ASSERT_TRUE(RETRY);
+    EXPECT_FALSE(RETRY->cancelled);
+    ASSERT_TRUE(RETRY->image);
     board->GetCPU()->SetReg(0, 0777);
-    ASSERT_TRUE(session.Restore(*retry->image, [] {}));
+    ASSERT_TRUE(session.Restore(*RETRY->image, [] {}));
     EXPECT_EQ(board->GetCPU()->GetReg(0), 012345);
 }
 
@@ -241,7 +256,10 @@ TEST_F(PreviewSnapshotTest, InvalidLoadDoesNotStopOrChangeMachine)
 {
     preview_snapshot::Session session(*board);
     board->GetCPU()->SetReg(0, 0777);
-    for (int i = 0; i < 50; ++i) session.FrameCompleted();
+    for (int i = 0; i < 50; ++i)
+    {
+        session.FrameCompleted();
+    }
     { std::ofstream output(invalid, std::ios::binary); output << "bad"; }
     int stops = 0;
     EXPECT_FALSE(session.Load(invalid, [&] { ++stops; }));
@@ -249,7 +267,7 @@ TEST_F(PreviewSnapshotTest, InvalidLoadDoesNotStopOrChangeMachine)
     EXPECT_FALSE(session.Save(directory / "missing" / "state.uknc"));
     EXPECT_EQ(stops, 0);
     EXPECT_EQ(board->GetCPU()->GetReg(0), 0777);
-    EXPECT_EQ(session.Uptime(), 1u);
+    EXPECT_EQ(session.Uptime(), 1U);
 }
 
 TEST_F(PreviewSnapshotTest, ReplacesSavedStateAndPreservesOccupiedDirectoryOnFailure)
@@ -262,13 +280,13 @@ TEST_F(PreviewSnapshotTest, ReplacesSavedStateAndPreservesOccupiedDirectoryOnFai
     board->GetCPU()->SetReg(0, 0333);
     ASSERT_TRUE(session.Load(path, [] {}));
     EXPECT_EQ(board->GetCPU()->GetReg(0), 0222);
-    const auto occupied = directory / "occupied";
-    ASSERT_TRUE(std::filesystem::create_directory(occupied));
-    { std::ofstream marker(occupied / "keep"); marker << "safe"; }
-    EXPECT_FALSE(session.Save(occupied));
-    EXPECT_TRUE(std::filesystem::exists(occupied / "keep"));
+    const auto OCCUPIED = directory / "occupied";
+    ASSERT_TRUE(std::filesystem::create_directory(OCCUPIED));
+    { std::ofstream marker(OCCUPIED / "keep"); marker << "safe"; }
+    EXPECT_FALSE(session.Save(OCCUPIED));
+    EXPECT_TRUE(std::filesystem::exists(OCCUPIED / "keep"));
     std::error_code error;
-    std::filesystem::remove(occupied / "keep", error);
-    std::filesystem::remove(occupied, error);
+    std::filesystem::remove(OCCUPIED / "keep", error);
+    std::filesystem::remove(OCCUPIED, error);
 }
 }

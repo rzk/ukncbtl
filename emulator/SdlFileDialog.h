@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SDLFILEDIALOG_H_INCLUDED
+#define UKNCBTL_EMULATOR_SDLFILEDIALOG_H_INCLUDED
 
 #include "BackgroundJob.h"
 #include "MediaSlots.h"
@@ -95,3 +96,5 @@ private:
 // 0..2 select text encoding; 3..5 also request saved media paths.
 [[nodiscard]] bool SaveTrace(const std::shared_ptr<State>& state, SDL_Window& window, std::uint16_t mask);
 }
+
+#endif // UKNCBTL_EMULATOR_SDLFILEDIALOG_H_INCLUDED

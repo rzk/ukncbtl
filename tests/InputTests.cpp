@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "Input.h"
 #include <climits>
+#include <array>
+#include <cstdint>
 
 TEST(InputQueue, EmptyAndZeroSentinel)
 {
@@ -12,15 +14,24 @@ TEST(InputQueue, EmptyAndZeroSentinel)
 TEST(InputQueue, FullDropsNewestAndPreservesOrder)
 {
     input::KeyQueue queue;
-    for (uint16_t i = 1; i <= 32; ++i) ASSERT_TRUE(queue.Push(i));
+    for (uint16_t i = 1; i <= 32; ++i)
+    {
+        ASSERT_TRUE(queue.Push(i));
+    }
     EXPECT_FALSE(queue.Push(999));
-    for (uint16_t i = 1; i <= 32; ++i) EXPECT_EQ(i, queue.Pop());
+    for (uint16_t i = 1; i <= 32; ++i)
+    {
+        EXPECT_EQ(i, queue.Pop());
+    }
     EXPECT_EQ(0, queue.Pop());
 }
 TEST(InputQueue, InterleavedRepeatedWraps)
 {
     input::KeyQueue queue;
-    for (uint16_t i = 1; i <= 16; ++i) queue.Push(i);
+    for (uint16_t i = 1; i <= 16; ++i)
+    {
+        queue.Push(i);
+    }
     for (uint16_t i = 1; i < 1000; ++i)
     {
         EXPECT_EQ(i, queue.Pop());
@@ -38,26 +49,28 @@ TEST(InputQueue, PreservesPressReleaseBitsAndIndependentInstances)
 }
 TEST(InputMapping, AlphabetInBothLayouts)
 {
-    constexpr uint8_t latin[] = {0072,0076,0050,0057,0033,0047,0055,0156,0073,0027,0052,0056,0112,
+    constexpr uint8_t LATIN[] = {0072,0076,0050,0057,0033,0047,0055,0156,0073,0027,0052,0056,0112,
         0054,0075,0053,0067,0074,0111,0114,0051,0137,0071,0115,0070,0157};
-    constexpr uint8_t russian[] = {0047,0073,0111,0071,0051,0072,0053,0074,0036,0075,0056,0057,0115,
+    constexpr uint8_t RUSSIAN[] = {0047,0073,0111,0071,0051,0072,0053,0074,0036,0075,0056,0057,0115,
         0114,0037,0157,0027,0052,0070,0033,0055,0112,0050,0110,0054,0067};
     for (int i = 0; i < 26; ++i)
     {
-        EXPECT_EQ(latin[i], input::MapKey('A' + i, true)) << i;
-        EXPECT_EQ(russian[i], input::MapKey('A' + i, false)) << i;
+        EXPECT_EQ(LATIN[i], input::MapKey('A' + i, true)) << i;
+        EXPECT_EQ(RUSSIAN[i], input::MapKey('A' + i, false)) << i;
     }
 }
 TEST(InputMapping, DigitsAndKeypad)
 {
-    constexpr uint8_t digits[] = {0176,0030,0031,0032,0013,0034,0035,0016,0017,0177};
-    constexpr uint8_t keypad[] = {0126,0127,0147,0167,0130,0150,0170,0125,0145,0165};
+    constexpr uint8_t DIGITS[] = {0176,0030,0031,0032,0013,0034,0035,0016,0017,0177};
+    constexpr uint8_t KEYPAD[] = {0126,0127,0147,0167,0130,0150,0170,0125,0145,0165};
     for (bool latin : {false, true})
+    {
         for (int i = 0; i < 10; ++i)
         {
-            EXPECT_EQ(digits[i], input::MapKey('0' + i, latin));
-            EXPECT_EQ(keypad[i], input::MapKey(0x60 + i, latin));
+            EXPECT_EQ(DIGITS[i], input::MapKey('0' + i, latin));
+            EXPECT_EQ(KEYPAD[i], input::MapKey(0x60 + i, latin));
         }
+    }
 }
 TEST(InputMapping, ControlsAndLayoutSpecificPunctuation)
 {
@@ -77,16 +90,18 @@ TEST(InputMapping, ControlsAndLayoutSpecificPunctuation)
 TEST(InputTransition, EveryKeyReleasesOriginalLayoutAndSuppressesRepeat)
 {
     for (bool latin : {false, true})
+    {
         for (int key = 0; key < 256; ++key)
         {
             uint8_t state = 0;
-            const auto scan = input::MapKey(static_cast<uint8_t>(key), latin);
-            EXPECT_EQ(scan ? (0x8000 | scan) : 0,
+            const auto SCAN = input::MapKey(static_cast<uint8_t>(key), latin);
+            EXPECT_EQ(SCAN ? (0x8000 | SCAN) : 0,
                 input::KeyTransition(static_cast<uint8_t>(key), 128, state, latin));
             EXPECT_EQ(0, input::KeyTransition(static_cast<uint8_t>(key), 129, state, !latin));
-            EXPECT_EQ(scan, input::KeyTransition(static_cast<uint8_t>(key), 0, state, !latin));
+            EXPECT_EQ(SCAN, input::KeyTransition(static_cast<uint8_t>(key), 0, state, !latin));
             EXPECT_EQ(0, state);
         }
+    }
 }
 TEST(InputTransition, ToggleBitsDoNotGenerateEvents)
 {
@@ -149,28 +164,32 @@ TEST(InputEnter, OneFrameReleaseWithRemainingKey)
 }
 TEST(InputHitTest, InclusiveTopLeftExclusiveBottomRightAndOffsets)
 {
-    constexpr uint16_t keys[] = {10, 20, 5, 6, 0072};
+    constexpr uint16_t KEYS[] = {10, 20, 5, 6, 0072};
     for (int x = 8; x <= 16; ++x)
+    {
         for (int y = 18; y <= 27; ++y)
+        {
             EXPECT_EQ(x >= 10 && x < 15 && y >= 20 && y < 26 ? 0072 : 0,
-                input::HitTest(keys, x - 100, y + 200, -100, 200));
+                input::HitTest(KEYS, x - 100, y + 200, -100, 200));
+        }
+    }
 }
 TEST(InputHitTest, EmptyIncompleteAndZeroSizeRectangles)
 {
     EXPECT_EQ(0, input::HitTest({}, 0, 0, 0, 0));
-    constexpr uint16_t keys[] = {0,0,0,5,1, 0,0,5,0,2, 0,0,5,5};
-    EXPECT_EQ(0, input::HitTest(keys, 0, 0, 0, 0));
+    constexpr uint16_t KEYS[] = {0,0,0,5,1, 0,0,5,0,2, 0,0,5,5};
+    EXPECT_EQ(0, input::HitTest(KEYS, 0, 0, 0, 0));
 }
 TEST(InputHitTest, OverlapUsesFirstMatchAndAdjacentUsesSecond)
 {
-    constexpr uint16_t keys[] = {0,0,5,5,1, 3,0,5,5,2};
-    EXPECT_EQ(1, input::HitTest(keys, 3, 1, 0, 0));
-    EXPECT_EQ(2, input::HitTest(keys, 5, 1, 0, 0));
+    constexpr uint16_t KEYS[] = {0,0,5,5,1, 3,0,5,5,2};
+    EXPECT_EQ(1, input::HitTest(KEYS, 3, 1, 0, 0));
+    EXPECT_EQ(2, input::HitTest(KEYS, 5, 1, 0, 0));
 }
 TEST(InputHitTest, ExtremeOriginsDoNotWrap)
 {
-    constexpr uint16_t keys[] = {1,0,5,5,1};
-    EXPECT_EQ(0, input::HitTest(keys, INT_MIN, 0, INT_MAX, 0));
+    constexpr uint16_t KEYS[] = {1,0,5,5,1};
+    EXPECT_EQ(0, input::HitTest(KEYS, INT_MIN, 0, INT_MAX, 0));
 }
 TEST(InputMouse, NativeAndScaledMovementTruncateTowardZero)
 {

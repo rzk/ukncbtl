@@ -14,6 +14,17 @@
 #include <cstdio>
 #include <stop_token>
 #include <system_error>
+#include <atomic>
+#include <chrono>
+#include <cwchar>
+#include <exception>
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
 
 void DebugLog(const wchar_t* message)
 {
@@ -32,9 +43,18 @@ struct ImGuiRuntime
     bool renderer = false;
     ~ImGuiRuntime()
     {
-        if (renderer) ImGui_ImplSDLRenderer3_Shutdown();
-        if (platform) ImGui_ImplSDL3_Shutdown();
-        if (ImGui::GetCurrentContext()) ImGui::DestroyContext();
+        if (renderer)
+        {
+            ImGui_ImplSDLRenderer3_Shutdown();
+        }
+        if (platform)
+        {
+            ImGui_ImplSDL3_Shutdown();
+        }
+        if (ImGui::GetCurrentContext() != nullptr)
+        {
+            ImGui::DestroyContext();
+        }
     }
 };
 
@@ -43,10 +63,15 @@ bool WaitForStartupTestEvent(Uint32 type, const std::atomic<bool>& observed)
 {
     SDL_Event event{};
     event.type = type;
-    if (!SDL_PushEvent(&event)) return false;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (!observed.load() && std::chrono::steady_clock::now() < deadline)
+    if (!SDL_PushEvent(&event))
+    {
+        return false;
+    }
+    const auto DEADLINE = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!observed.load() && std::chrono::steady_clock::now() < DEADLINE)
+    {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     return observed.load();
 }
 #endif
@@ -58,16 +83,16 @@ namespace sdl_frontend
 int Run(const preview_options::Options& options)
 {
     UKNC_PROFILE_THREAD("SDL main");
-    const bool smokeTest = options.smokeTest;
+    const bool SMOKE_TEST = options.smokeTest;
 #ifdef UKNCBTL_TEST_HOOKS
-    const bool testFrameAndPrinterFailure =
-        smokeTest && SDL_getenv("UKNCBTL_TEST_FRAME_AND_PRINTER_FAILURE") != nullptr;
-    const bool testStartupPump = smokeTest && SDL_getenv("UKNCBTL_TEST_STARTUP_PUMP") != nullptr;
-    const bool testStartupQuit = testStartupPump && SDL_getenv("UKNCBTL_TEST_STARTUP_QUIT") != nullptr;
-    const bool testStartupSettings = smokeTest && SDL_getenv("UKNCBTL_TEST_STARTUP_SETTINGS") != nullptr;
-    const bool testStartupSettingsQuit =
-        testStartupSettings && SDL_getenv("UKNCBTL_TEST_STARTUP_SETTINGS_QUIT") != nullptr;
-    const bool testAudioStartupOverlap = smokeTest && SDL_getenv("UKNCBTL_TEST_AUDIO_STARTUP_OVERLAP") != nullptr;
+    const bool TEST_FRAME_AND_PRINTER_FAILURE =
+        SMOKE_TEST && SDL_getenv("UKNCBTL_TEST_FRAME_AND_PRINTER_FAILURE") != nullptr;
+    const bool TEST_STARTUP_PUMP = SMOKE_TEST && SDL_getenv("UKNCBTL_TEST_STARTUP_PUMP") != nullptr;
+    const bool TEST_STARTUP_QUIT = TEST_STARTUP_PUMP && SDL_getenv("UKNCBTL_TEST_STARTUP_QUIT") != nullptr;
+    const bool TEST_STARTUP_SETTINGS = SMOKE_TEST && SDL_getenv("UKNCBTL_TEST_STARTUP_SETTINGS") != nullptr;
+    const bool TEST_STARTUP_SETTINGS_QUIT =
+        TEST_STARTUP_SETTINGS && SDL_getenv("UKNCBTL_TEST_STARTUP_SETTINGS_QUIT") != nullptr;
+    const bool TEST_AUDIO_STARTUP_OVERLAP = SMOKE_TEST && SDL_getenv("UKNCBTL_TEST_AUDIO_STARTUP_OVERLAP") != nullptr;
 #else
     constexpr bool testAudioStartupOverlap = false;
 #endif
@@ -77,23 +102,31 @@ int Run(const preview_options::Options& options)
         return 1;
     }
     SdlRuntime sdl;
-    sdl_display::CompletionWake completionWake;
-    const auto notifyUi = completionWake.Notifier();
+    sdl_display::CompletionWake completion_wake;
+    const auto NOTIFY_UI = completion_wake.Notifier();
     preview_settings::Settings settings;
-    std::optional<std::filesystem::path> settingsPath;
-    std::string startupError;
-    if (!smokeTest)
+    std::optional<std::filesystem::path> settings_path;
+    std::string startup_error;
+    if (!SMOKE_TEST)
     {
         if (options.settingsFile)
-            settingsPath = *options.settingsFile;
+        {
+            settings_path = *options.settingsFile;
+        }
         else
         {
             // Keep the existing settings location so upgrades retain preferences and layout.
-            const std::unique_ptr<char, decltype(&SDL_free)> directory(SDL_GetPrefPath("UKNCBTL", "SDL Preview"),
+            const std::unique_ptr<char, decltype(&SDL_free)> DIRECTORY(SDL_GetPrefPath("UKNCBTL", "SDL Preview"),
                                                                        SDL_free);
-            if (directory) settingsPath = PathFromUtf8(directory.get()) / "settings.ini";
+            if (DIRECTORY)
+            {
+                settings_path = PathFromUtf8(DIRECTORY.get()) / "settings.ini";
+            }
         }
-        if (!settingsPath) startupError = "Could not locate application settings. Changes will not be saved.";
+        if (!settings_path)
+        {
+            startup_error = "Could not locate application settings. Changes will not be saved.";
+        }
     }
     else
     {
@@ -103,74 +136,100 @@ int Run(const preview_options::Options& options)
         settings.mediaVisible = true;
     } // Exercise tool windows in the smoke test.
 #ifdef UKNCBTL_TEST_HOOKS
-    if (testStartupSettings)
+    if (TEST_STARTUP_SETTINGS)
     {
-        if (!options.settingsFile) return 1;
-        settingsPath = *options.settingsFile;
+        if (!options.settingsFile)
+        {
+            return 1;
+        }
+        settings_path = *options.settingsFile;
     }
-    const Uint32 settingsEvent =
-        testStartupSettings ? (testStartupSettingsQuit ? SDL_EVENT_QUIT : SDL_RegisterEvents(1)) : 0;
-    const Uint32 startupEvent = testStartupPump ? (testStartupQuit ? SDL_EVENT_QUIT : SDL_RegisterEvents(1)) : 0;
-    if ((testStartupSettings && !settingsEvent) || (testStartupPump && !startupEvent)) return 1;
-    std::atomic<bool> observedSettingsEvent{false}, observedStartupEvent{false};
+    const Uint32 SETTINGS_EVENT =
+        TEST_STARTUP_SETTINGS ? (TEST_STARTUP_SETTINGS_QUIT ? SDL_EVENT_QUIT : SDL_RegisterEvents(1)) : 0;
+    const Uint32 STARTUP_EVENT = TEST_STARTUP_PUMP ? (TEST_STARTUP_QUIT ? SDL_EVENT_QUIT : SDL_RegisterEvents(1)) : 0;
+    if ((TEST_STARTUP_SETTINGS && (SETTINGS_EVENT == 0U)) || (TEST_STARTUP_PUMP && (STARTUP_EVENT == 0U)))
+    {
+        return 1;
+    }
+    std::atomic<bool> observed_settings_event{false}, observed_startup_event{false};
 #endif
-    const auto protectedPath = settingsPath.value_or(std::filesystem::path{});
-    const auto loadSettings = [&]() -> std::expected<preview_settings::Settings, IniFileError> {
+    const auto PROTECTED_PATH = settings_path.value_or(std::filesystem::path{});
+    const auto LOAD_SETTINGS = [&]() -> std::expected<preview_settings::Settings, IniFileError> {
 #ifdef UKNCBTL_TEST_HOOKS
-        if (testStartupSettings && !WaitForStartupTestEvent(settingsEvent, observedSettingsEvent))
+        if (TEST_STARTUP_SETTINGS && !WaitForStartupTestEvent(SETTINGS_EVENT, observed_settings_event))
+        {
             return std::unexpected(IniFileError::read_failed);
+        }
 #endif
-        return preview_settings::Load(protectedPath);
+        return preview_settings::Load(PROTECTED_PATH);
     };
-    background::Job<std::expected<preview_settings::Settings, IniFileError>> settingsWork(notifyUi);
-    if (settingsPath)
+    background::Job<std::expected<preview_settings::Settings, IniFileError>> settings_work(NOTIFY_UI);
+    if (settings_path)
     {
         try
         {
-            settingsWork.Start(loadSettings);
+            settings_work.Start(LOAD_SETTINGS);
         }
         catch (const std::system_error&)
         {
         } // The settings can still be read on the caller.
     }
 
-    const std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
+    const std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> WINDOW(
         SDL_CreateWindow("UKNCBTL", settings.windowWidth, settings.windowHeight,
                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN),
         SDL_DestroyWindow);
-    if (!window)
+    if (!WINDOW)
     {
         SDL_Log("Window creation failed: %s", SDL_GetError());
         return 1;
     }
-    const auto showWindow = [&] {
-        if (smokeTest || !(SDL_GetWindowFlags(window.get()) & SDL_WINDOW_HIDDEN)) return true;
-        if (SDL_ShowWindow(window.get())) return true;
+    const auto SHOW_WINDOW = [&] {
+        if (SMOKE_TEST || !(SDL_GetWindowFlags(WINDOW.get()) & SDL_WINDOW_HIDDEN))
+        {
+            return true;
+        }
+        if (SDL_ShowWindow(WINDOW.get()))
+        {
+            return true;
+        }
         SDL_Log("Window could not be shown: %s", SDL_GetError());
         return false;
     };
-    bool quitDuringStartup = false;
-    std::stop_source stopStartupMedia;
-    const auto observeStartupEvents = [&] {
-        quitDuringStartup = quitDuringStartup || sdl_display::CloseRequested(*window);
-        if (quitDuringStartup) stopStartupMedia.request_stop();
+    bool quit_during_startup = false;
+    std::stop_source stop_startup_media;
+    const auto OBSERVE_STARTUP_EVENTS = [&] {
+        quit_during_startup = quit_during_startup || sdl_display::CloseRequested(*WINDOW);
+        if (quit_during_startup)
+        {
+            stop_startup_media.request_stop();
+        }
 #ifdef UKNCBTL_TEST_HOOKS
-        if (settingsEvent && SDL_HasEvent(settingsEvent)) observedSettingsEvent.store(true);
-        if (startupEvent && SDL_HasEvent(startupEvent)) observedStartupEvent.store(true);
+        if (SETTINGS_EVENT && SDL_HasEvent(SETTINGS_EVENT))
+        {
+            observed_settings_event.store(true);
+        }
+        if (STARTUP_EVENT && SDL_HasEvent(STARTUP_EVENT))
+        {
+            observed_startup_event.store(true);
+        }
 #endif
     };
-    const auto waitForStartup = [&](const auto& work, const char* title) {
+    const auto WAIT_FOR_STARTUP = [&](const auto& work, const char* title) {
         if (!work.Pending() || work.Ready())
         {
-            observeStartupEvents();
+            OBSERVE_STARTUP_EVENTS();
             return true;
         }
-        (void)SDL_SetWindowTitle(window.get(), title);
-        if (!showWindow()) return false;
+        (void)SDL_SetWindowTitle(WINDOW.get(), title);
+        if (!SHOW_WINDOW())
+        {
+            return false;
+        }
         sdl_display::WaitForCompletion(
-            completionWake, [&](auto timeout) { return work.WaitFor(timeout); }, observeStartupEvents);
-        observeStartupEvents();
-        (void)SDL_SetWindowTitle(window.get(), "UKNCBTL");
+            completion_wake, [&](auto timeout) { return work.WaitFor(timeout); }, OBSERVE_STARTUP_EVENTS);
+        OBSERVE_STARTUP_EVENTS();
+        (void)SDL_SetWindowTitle(WINDOW.get(), "UKNCBTL");
         return true;
     };
     CMotherboard board;
@@ -178,25 +237,33 @@ int Run(const preview_options::Options& options)
     preview_roms::Roms roms(board);
     preview_printer::Session printer(board);
     preview_tape::Session tape(board);
-    const auto loadStartupMedia = [&]() -> std::expected<preview_media_restore::StartupMedia, std::string> {
+    const auto LOAD_STARTUP_MEDIA = [&]() -> std::expected<preview_media_restore::StartupMedia, std::string> {
 #ifdef UKNCBTL_TEST_HOOKS
-        if (testStartupPump && !WaitForStartupTestEvent(startupEvent, observedStartupEvent))
-            return std::unexpected("Startup did not pump events.");
-#endif
-        return preview_media_restore::PrepareStartup(settings, options, roms, media, tape, protectedPath,
-                                                     stopStartupMedia.get_token());
-    };
-    background::Job<std::expected<preview_media_restore::StartupMedia, std::string>> startupWork(notifyUi);
-    const auto startMedia = [&] {
-        if (settingsPath)
+        if (TEST_STARTUP_PUMP && !WaitForStartupTestEvent(STARTUP_EVENT, observed_startup_event))
         {
-            if (!waitForStartup(settingsWork, "UKNCBTL - Loading settings...")) return false;
-            if (quitDuringStartup) return true;
-            auto loaded = settingsWork.Pending() ? settingsWork.Take() : loadSettings();
+            return std::unexpected("Startup did not pump events.");
+        }
+#endif
+        return preview_media_restore::PrepareStartup(settings, options, roms, media, tape, PROTECTED_PATH,
+                                                     stop_startup_media.get_token());
+    };
+    background::Job<std::expected<preview_media_restore::StartupMedia, std::string>> startup_work(NOTIFY_UI);
+    const auto START_MEDIA = [&] {
+        if (settings_path)
+        {
+            if (!WAIT_FOR_STARTUP(settings_work, "UKNCBTL - Loading settings..."))
+            {
+                return false;
+            }
+            if (quit_during_startup)
+            {
+                return true;
+            }
+            auto loaded = settings_work.Pending() ? settings_work.Take() : LOAD_SETTINGS();
             if (loaded)
             {
                 if ((loaded->windowWidth != settings.windowWidth || loaded->windowHeight != settings.windowHeight) &&
-                    !SDL_SetWindowSize(window.get(), loaded->windowWidth, loaded->windowHeight))
+                    !SDL_SetWindowSize(WINDOW.get(), loaded->windowWidth, loaded->windowHeight))
                 {
                     SDL_Log("Could not restore window size: %s", SDL_GetError());
                 }
@@ -205,31 +272,39 @@ int Run(const preview_options::Options& options)
             else
             {
 #ifdef UKNCBTL_TEST_HOOKS
-                if (testStartupSettings) return false;
+                if (TEST_STARTUP_SETTINGS)
+                {
+                    return false;
+                }
 #endif
-                settingsPath.reset();
-                startupError = "Could not load application settings. Changes will not be saved.";
+                settings_path.reset();
+                startup_error = "Could not load application settings. Changes will not be saved.";
             }
         }
 #ifdef UKNCBTL_TEST_HOOKS
-        if (testStartupSettings)
+        if (TEST_STARTUP_SETTINGS)
         {
             int width = 0, height = 0;
-            if (testStartupSettingsQuit || !observedSettingsEvent.load() || !SDL_SyncWindow(window.get()) ||
-                !SDL_GetWindowSize(window.get(), &width, &height) || width != 1024 || height != 768 ||
+            if (TEST_STARTUP_SETTINGS_QUIT || !observed_settings_event.load() || !SDL_SyncWindow(WINDOW.get()) ||
+                !SDL_GetWindowSize(WINDOW.get(), &width, &height) || width != 1024 || height != 768 ||
                 settings.uiScale != 125)
+            {
                 return false;
+            }
         }
 #endif
-        if (!showWindow()) return false;
-        if (options.fullscreen.value_or(false) && !SDL_SetWindowFullscreen(window.get(), true))
+        if (!SHOW_WINDOW())
+        {
+            return false;
+        }
+        if (options.fullscreen.value_or(false) && !SDL_SetWindowFullscreen(WINDOW.get(), true))
         {
             SDL_Log("Fullscreen request failed: %s", SDL_GetError());
             return false;
         }
         try
         {
-            startupWork.Start(loadStartupMedia);
+            startup_work.Start(LOAD_STARTUP_MEDIA);
         }
         catch (const std::system_error&)
         {
@@ -239,17 +314,23 @@ int Run(const preview_options::Options& options)
 
     // Start media early when settings are already available. Otherwise overlap
     // the settings read with renderer and ImGui backend initialization.
-    const bool settingsInFlight = settingsWork.Pending() && !settingsWork.Ready();
-    if (!settingsInFlight && !startMedia()) return 1;
-    if (quitDuringStartup) return 0;
+    const bool SETTINGS_IN_FLIGHT = settings_work.Pending() && !settings_work.Ready();
+    if (!SETTINGS_IN_FLIGHT && !START_MEDIA())
+    {
+        return 1;
+    }
+    if (quit_during_startup)
+    {
+        return 0;
+    }
 
-    const auto createRenderer = [&] {
+    const auto CREATE_RENDERER = [&] {
         UKNC_PROFILE_SCOPE("Create SDL renderer");
-        return SDL_CreateRenderer(window.get(), nullptr);
+        return SDL_CreateRenderer(WINDOW.get(), nullptr);
     };
-    const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
-        createRenderer(), SDL_DestroyRenderer);
-    if (!renderer)
+    const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> RENDERER(
+        CREATE_RENDERER(), SDL_DestroyRenderer);
+    if (!RENDERER)
     {
         SDL_Log("Renderer creation failed: %s", SDL_GetError());
         return 1;
@@ -257,106 +338,160 @@ int Run(const preview_options::Options& options)
 
     ImGuiRuntime gui;
     IMGUI_CHECKVERSION();
-    if (!ImGui::CreateContext()) return 1;
+    if (ImGui::CreateContext() == nullptr)
+    {
+        return 1;
+    }
     ImGui::GetIO().IniFilename = nullptr;
-    gui.platform = ImGui_ImplSDL3_InitForSDLRenderer(window.get(), renderer.get());
+    gui.platform = ImGui_ImplSDL3_InitForSDLRenderer(WINDOW.get(), RENDERER.get());
     if (!gui.platform)
     {
         SDL_Log("ImGui SDL initialization failed");
         return 1;
     }
-    gui.renderer = ImGui_ImplSDLRenderer3_Init(renderer.get());
+    gui.renderer = ImGui_ImplSDLRenderer3_Init(RENDERER.get());
     if (!gui.renderer)
     {
         SDL_Log("ImGui renderer initialization failed");
         return 1;
     }
 
-    if (settingsInFlight && !startMedia()) return 1;
-    if (quitDuringStartup) return 0;
+    if (SETTINGS_IN_FLIGHT && !START_MEDIA())
+    {
+        return 1;
+    }
+    if (quit_during_startup)
+    {
+        return 0;
+    }
     if (!ui_font::Install())
     {
         SDL_Log("Could not load the UI font.");
         return 1;
     }
-    if (!ui_appearance::Apply(settings.uiTheme, settings.uiScale)) return 1;
+    if (!ui_appearance::Apply(settings.uiTheme, settings.uiScale))
+    {
+        return 1;
+    }
     if (!settings.uiLayout.empty())
+    {
         ImGui::LoadIniSettingsFromMemory(settings.uiLayout.data(), settings.uiLayout.size());
-    if (!waitForStartup(startupWork, "UKNCBTL - Loading media...")) return 1;
+    }
+    if (!WAIT_FOR_STARTUP(startup_work, "UKNCBTL - Loading media..."))
+    {
+        return 1;
+    }
     std::expected<preview_media_restore::StartupMedia, std::string> startup;
     try
     {
-        startup = startupWork.Pending() ? startupWork.Take() : loadStartupMedia();
+        startup = startup_work.Pending() ? startup_work.Take() : LOAD_STARTUP_MEDIA();
     }
     catch (const std::exception& error)
     {
         SDL_Log("Could not prepare startup media: %s", error.what());
         return 1;
     }
-    if (quitDuringStartup) return 0;
+    if (quit_during_startup)
+    {
+        return 0;
+    }
 #ifdef UKNCBTL_TEST_HOOKS
-    if (testStartupQuit) return 1;
+    if (TEST_STARTUP_QUIT)
+    {
+        return 1;
+    }
 #endif
     if (!startup)
     {
         SDL_Log("%s", startup.error().c_str());
         return 1;
     }
-    const auto& restoreErrors = startup->restoreErrors;
-    if (!restoreErrors.empty())
+    const auto& restore_errors = startup->restoreErrors;
+    if (!restore_errors.empty())
     {
-        if (!startupError.empty()) startupError += "\n";
-        startupError += "Could not restore saved media:";
-        for (const auto& item : restoreErrors)
-            startupError += "\n" + item;
-        startupError += "\nThe saved paths are kept for the next launch.";
+        if (!startup_error.empty())
+        {
+            startup_error += '\n';
+        }
+        startup_error += "Could not restore saved media:";
+        for (const auto& item : restore_errors)
+        {
+            startup_error += "\n" + item;
+        }
+        startup_error += "\nThe saved paths are kept for the next launch.";
     }
     preview_debugger::Session debugger(board);
-    if (smokeTest) debugger.CaptureComparison();
-    for (const auto address : settings.cpuBreakpoints)
-        if (address != BreakpointSet::NoBreakpoint)
-            (void)debugger.Breakpoints(preview_debugger::Processor::cpu).Add(address);
-    for (const auto address : settings.ppuBreakpoints)
-        if (address != BreakpointSet::NoBreakpoint)
-            (void)debugger.Breakpoints(preview_debugger::Processor::ppu).Add(address);
+    if (SMOKE_TEST)
+    {
+        debugger.CaptureComparison();
+    }
+    for (const auto ADDRESS : settings.cpuBreakpoints)
+    {
+        if (ADDRESS != BreakpointSet::NoBreakpoint)
+        {
+            (void)debugger.Breakpoints(preview_debugger::Processor::cpu).Add(ADDRESS);
+        }
+    }
+    for (const auto ADDRESS : settings.ppuBreakpoints)
+    {
+        if (ADDRESS != BreakpointSet::NoBreakpoint)
+        {
+            (void)debugger.Breakpoints(preview_debugger::Processor::ppu).Add(ADDRESS);
+        }
+    }
     board.Reset();
     board.SetSoundAY(settings.soundAY);
     board.SetSoundCovox(settings.soundCovox);
     board.SetMouse(settings.mouse);
     board.SetNetStation(settings.networkStation);
-    if (smokeTest) debugger.SetHistoryEnabled(true);
+    if (SMOKE_TEST)
+    {
+        debugger.SetHistoryEnabled(true);
+    }
     preview_snapshot::Session snapshots(board);
     sdl_audio::Playback audio(board);
-    sdl_audio::AsyncDeviceOpen audioOpen(notifyUi);
-    const bool initialSound = options.sound.value_or(settings.sound);
-    const auto reportStartupAudioFailure = [&](const char* error) {
+    sdl_audio::AsyncDeviceOpen audio_open(NOTIFY_UI);
+    const bool INITIAL_SOUND = options.sound.value_or(settings.sound);
+    const auto REPORT_STARTUP_AUDIO_FAILURE = [&](const char* error) {
         SDL_Log("Audio unavailable: %s", error);
-        if (!smokeTest && initialSound)
+        if (!SMOKE_TEST && INITIAL_SOUND)
         {
-            if (!startupError.empty()) startupError += "\n";
-            startupError += "Audio is unavailable. Use Audio > Output to retry.";
+            if (!startup_error.empty())
+            {
+                startup_error += '\n';
+            }
+            startup_error += "Audio is unavailable. Use Audio > Output to retry.";
         }
     };
-    if (!StartAudioOpen(audioOpen, settings, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK))
-        reportStartupAudioFailure(SDL_GetError());
-    if (smokeTest && !testAudioStartupOverlap)
+    if (!StartAudioOpen(audio_open, settings, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK))
     {
-        if (!audioOpen.Pending() || !waitForStartup(audioOpen, "UKNCBTL - Opening audio output...")) return 1;
-        if (quitDuringStartup) return 0;
-        auto opened = audioOpen.Finish();
-        if (!opened->prepared || !audio.Install(std::move(opened->prepared), settings.speed, settings.volume, false))
+        REPORT_STARTUP_AUDIO_FAILURE(SDL_GetError());
+    }
+    if (SMOKE_TEST && !TEST_AUDIO_STARTUP_OVERLAP)
+    {
+        if (!audio_open.Pending() || !WAIT_FOR_STARTUP(audio_open, "UKNCBTL - Opening audio output..."))
         {
-            reportStartupAudioFailure(opened->error.empty() ? SDL_GetError() : opened->error.c_str());
+            return 1;
+        }
+        if (quit_during_startup)
+        {
+            return 0;
+        }
+        auto opened = audio_open.Finish();
+        if (!opened || !opened->prepared ||
+            !audio.Install(std::move(opened->prepared), settings.speed, settings.volume, false))
+        {
+            REPORT_STARTUP_AUDIO_FAILURE(opened && !opened->error.empty() ? opened->error.c_str() : SDL_GetError());
             return 1;
         }
     }
-    const SessionResources resources{
-        .completionWake = completionWake,
+    const SessionResources RESOURCES{
+        .completionWake = completion_wake,
         .settings = settings,
-        .settingsPath = settingsPath,
-        .protectedPath = protectedPath,
-        .window = window.get(),
-        .renderer = renderer.get(),
+        .settingsPath = settings_path,
+        .protectedPath = PROTECTED_PATH,
+        .window = WINDOW.get(),
+        .renderer = RENDERER.get(),
         .board = board,
         .media = media,
         .roms = roms,
@@ -365,16 +500,16 @@ int Run(const preview_options::Options& options)
         .debugger = debugger,
         .snapshots = snapshots,
         .audio = audio,
-        .audioOpen = audioOpen,
+        .audioOpen = audio_open,
     };
-    const SmokeOptions smokeOptions{
-        .enabled = smokeTest,
+    const SmokeOptions SMOKE_OPTIONS{
+        .enabled = SMOKE_TEST,
 #ifdef UKNCBTL_TEST_HOOKS
-        .frameAndPrinterFailure = testFrameAndPrinterFailure,
-        .audioStartupOverlap = testAudioStartupOverlap,
+        .frameAndPrinterFailure = TEST_FRAME_AND_PRINTER_FAILURE,
+        .audioStartupOverlap = TEST_AUDIO_STARTUP_OVERLAP,
 #endif
     };
-    Session session(resources, smokeOptions, initialSound, std::move(startupError));
+    Session session(RESOURCES, SMOKE_OPTIONS, INITIAL_SOUND, std::move(startup_error));
     return session.Run(options, *startup);
 }
 } // namespace sdl_frontend

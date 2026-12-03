@@ -12,6 +12,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "ImageSerialization.h"
 #include "Processor.h"
+#include <cstdint>
 
 
 void BoardTimer::Reset()
@@ -22,16 +23,27 @@ void BoardTimer::Reset()
 bool BoardTimer::Tick()
 {
     if ((flags_ & 1) == 0 || (flags_ & 040) != 0)
+    {
         return false;
+    }
 
-    const auto period = 1u << ((flags_ >> 1) & 3);
+    const auto PERIOD = 1U << ((flags_ >> 1) & 3);
     ++divider_;
-    if (period != 1 && divider_ < period) return false;
+    if (PERIOD != 1 && divider_ < PERIOD)
+    {
+        return false;
+    }
     divider_ = 0;
 
     value_ = (value_ - 1) & 07777;
-    if (value_ != 0) return false;
-    if (flags_ & 0200) flags_ |= 010;  // A previous expiration is still pending.
+    if (value_ != 0)
+    {
+        return false;
+    }
+    if ((flags_ & 0200) != 0)
+    {
+        flags_ |= 010; // A previous expiration is still pending.
+    }
     flags_ |= 0200;
     value_ = reload_ & 07777;
     return (flags_ & 0100) != 0;
@@ -40,7 +52,9 @@ bool BoardTimer::Tick()
 uint16_t BoardTimer::ReadValue()  // Returns current timer value
 {
     if ((flags_ & 0240) == 0)
+    {
         return value_;
+    }
 
     flags_ &= ~0240;  // Clear flags
     uint16_t res = value_;
@@ -58,19 +72,23 @@ void BoardTimer::SetReload(uint16_t val)  // Sets timer reload value
 {
     reload_ = val & 07777;
     if ((flags_ & 1) == 0)
+    {
         value_ = reload_;
+    }
 }
 
 void BoardTimer::SetStatus(uint16_t val) // Sets timer state
 {
     // 753   200 40 10
-    if ((val & 1) && ((flags_ & 1) == 0))
+    if (((val & 1) != 0) && ((flags_ & 1) == 0))
+    {
         value_ = reload_ & 07777;
+    }
 
     flags_ &= 0250;  // Clear everything but bits 7,5,3
     flags_ |= (val & (~0250));  // Preserve bits 753
 
-    soundMultiplier_ = 8u >> ((flags_ >> 1) & 3);
+    soundMultiplier_ = 8U >> ((flags_ >> 1) & 3);
 }
 
 void BoardTimer::SaveRegisters(image::Writer& writer) const
@@ -91,7 +109,10 @@ void BoardTimer::LoadRegisters(image::Reader& reader)
 
 void CMotherboard::TimerTick()
 {
-    if (timer_.Tick()) m_pPPU->InterruptVIRQ(2, 0304);
+    if (timer_.Tick())
+    {
+        m_pPPU->InterruptVIRQ(2, 0304);
+    }
 }
 
 uint16_t CMotherboard::GetTimerValue() { return timer_.ReadValue(); }

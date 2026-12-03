@@ -24,7 +24,10 @@ bool RunFrame(CMotherboard& board, BreakpointSet& cpu, BreakpointSet& ppu)
 {
     board.SetCPUBreakpoints(cpu.Addresses());
     board.SetPPUBreakpoints(ppu.Addresses());
-    if (board.SystemFrame()) return true;
+    if (board.SystemFrame())
+    {
+        return true;
+    }
     CancelTemporaryBreakpoints(cpu, ppu);
     return false;
 }

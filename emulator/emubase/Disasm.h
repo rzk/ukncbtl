@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_DISASM_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_DISASM_H_INCLUDED
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -66,3 +67,5 @@ struct DisasmJumpHint
 /// \param[in]  low         Low word: low 16 bits of the mantissa
 /// \return Shortest representation (up to nine digits) preserving the 24-bit mantissa
 [[nodiscard]] std::wstring Disasm_FloatToString(uint16_t high, uint16_t low);
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_DISASM_H_INCLUDED

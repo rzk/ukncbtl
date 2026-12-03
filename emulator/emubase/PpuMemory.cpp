@@ -15,6 +15,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "ImageSerialization.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <span>
 
 // PPU memory controller
 // is connected to RAM plane 0 and ROM.
@@ -23,7 +26,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 // 100000-176777 ROM - full access - read/write/execute
 // 000000-077777 RAM - full access - read/write/execute
 
-CSecondMemoryController::CSecondMemoryController() : CMemoryController()
+CSecondMemoryController::CSecondMemoryController()
 {
     m_Port177010 = m_Port177012 = m_Port177014 = 0;
 
@@ -66,18 +69,24 @@ void CSecondMemoryController::UpdateMemoryMap()
 
     // 100000-117777 - Window block 0
     uint8_t filler = ADDRTYPE_NONE;
-    if ((m_Port177054 & 16) != 0)  // Port 177054 bit 4 set => RAM selected
+    if ((m_Port177054 & 16) != 0)
+    { // Port 177054 bit 4 set => RAM selected
         std::ranges::fill(mapping.subspan<0100000, 020000>(), ADDRTYPE_RAM0);
-    else if ((m_Port177054 & 1) != 0)  // ROM selected
+    }
+    else if ((m_Port177054 & 1) != 0)
+    { // ROM selected
         std::ranges::fill(mapping.subspan<0100000, 020000>(), ADDRTYPE_ROM);
-    else if ((m_Port177054 & 14) != 0)  // ROM cartridge selected
+    }
+    else if ((m_Port177054 & 14) != 0) // ROM cartridge selected
     {
-        const int slot = (m_Port177054 & 8) == 0 ? 1 : 2;
-        const bool validBank = (m_Port177054 & 6) != 0;
-        filler = validBank ? (slot == 1 ? ADDRTYPE_ROMCART1 : ADDRTYPE_ROMCART2) : ADDRTYPE_DENY;
+        const int SLOT = (m_Port177054 & 8) == 0 ? 1 : 2;
+        const bool VALID_BANK = (m_Port177054 & 6) != 0;
+        filler = VALID_BANK ? (SLOT == 1 ? ADDRTYPE_ROMCART1 : ADDRTYPE_ROMCART2) : ADDRTYPE_DENY;
         std::ranges::fill(mapping.subspan<0100000, 010000>(), filler);
-        if (!m_pBoard->IsHardImageAttached(slot))
+        if (!m_pBoard->IsHardImageAttached(SLOT))
+        {
             std::ranges::fill(mapping.subspan<0110000, 010000>(), filler);
+        }
     }
 
     // 120000-137777 - Window block 1
@@ -94,8 +103,12 @@ void CSecondMemoryController::UpdateMemoryMap()
 
     // 177000-177777 - I/O addresses
     for (uint16_t addr = 0177777; addr >= 0177000; addr--)
+    {
         if ((m_pMapping[addr] & (128 + 64)) != ADDRTYPE_IO)
+        {
             m_pMapping[addr] = ADDRTYPE_IO;
+        }
+    }
 }
 
 int CSecondMemoryController::TranslateAddress(uint16_t address, bool /*okHaltMode*/, bool okExec, uint16_t* pOffset, bool /*okView*/) const
@@ -127,11 +140,11 @@ int CSecondMemoryController::TranslateAddress(uint16_t address, bool /*okHaltMod
                     *pOffset = address;
                     return ADDRTYPE_IO;  // 110000-117777 - HDD ports
                 }
-                const int bank = (m_Port177054 & 6) >> 1;
+                const int BANK = (m_Port177054 & 6) >> 1;
                 // Bit 3 selects the slot independently of the bank and IDE ports.
-                if (bank != 0 && m_pBoard->IsROMCartridgeLoaded(slot))
+                if (BANK != 0 && m_pBoard->IsROMCartridgeLoaded(slot))
                 {
-                    *pOffset = address - 0100000 + static_cast<uint16_t>((bank - 1) << 13);
+                    *pOffset = address - 0100000 + static_cast<uint16_t>((BANK - 1) << 13);
                     return (slot == 1) ? ADDRTYPE_ROMCART1 : ADDRTYPE_ROMCART2;
                 }
                 return ADDRTYPE_DENY;
@@ -192,18 +205,29 @@ int CSecondMemoryController::TranslateAddress(uint16_t address, bool /*okHaltMod
 void CSecondMemoryController::ApplyKeyboardScan(uint8_t code, bool notify)
 {
     m_Port177702 = code;
-    if (!notify) return;
+    if (!notify)
+    {
+        return;
+    }
     m_Port177700 |= 0200;
-    if (m_Port177700 & 0100)
+    if ((m_Port177700 & 0100) != 0)
+    {
         m_pProcessor->InterruptVIRQ(3, 0300);
+    }
 }
 
 std::optional<uint8_t> CSecondMemoryController::PollPrinterOutput()
 {
-    const bool strobe = (m_Port177102 & 0x80) != 0;
-    const bool acknowledged = (m_Port177101 & 0x80) != 0;
-    if (strobe && acknowledged) m_Port177101 &= ~0x80;
-    if (!strobe && !acknowledged) return m_Port177100;
+    const bool STROBE = (m_Port177102 & 0x80) != 0;
+    const bool ACKNOWLEDGED = (m_Port177101 & 0x80) != 0;
+    if (STROBE && ACKNOWLEDGED)
+    {
+        m_Port177101 &= ~0x80;
+    }
+    if (!STROBE && !ACKNOWLEDGED)
+    {
+        return m_Port177100;
+    }
     return std::nullopt;
 }
 
@@ -211,9 +235,13 @@ std::optional<uint8_t> CSecondMemoryController::PollPrinterOutput()
 void CSecondMemoryController::KeyboardEvent(uint8_t scancode, bool okPressed)
 {
     if (okPressed)
+    {
         m_Port177702 = (scancode & 0177);
+    }
     else
+    {
         m_Port177702 = (scancode & 017) | 0200;
+    }
 
     m_Port177700 |= 0200;  // Set bit 7 - "data ready" flag
 
@@ -231,12 +259,12 @@ bool CSecondMemoryController::TapeInput(bool inputBit)
     if ((m_Port177716 & 4) != 0)
     {
         // Check port 177716 bit 0 old state
-        uint16_t tapeBitOld = (m_Port177716 & 1);
-        uint16_t tapeBitNew = inputBit ? 0 : 1;
-        if (tapeBitNew != tapeBitOld)
+        uint16_t tape_bit_old = (m_Port177716 & 1);
+        uint16_t tape_bit_new = inputBit ? 0 : 1;
+        if (tape_bit_new != tape_bit_old)
         {
             res = true;
-            m_Port177716 = (m_Port177716 & 0177776) | tapeBitNew;
+            m_Port177716 = (m_Port177716 & 0177776) | tape_bit_new;
             //if ((m_Port177716 & 8) == 0)
             {
                 m_pProcessor->InterruptVIRQ(3, 0310);
@@ -254,10 +282,10 @@ bool CSecondMemoryController::TapeOutput()
 void CSecondMemoryController::DCLO_177716()
 {
     m_Port177716 &= 0077717;
-    CProcessor* pCPU = m_pBoard->GetCPU();
-    pCPU->SetHALTPin(false);
-    pCPU->SetDCLOPin(false);
-    pCPU->SetACLOPin(true);
+    CProcessor* p_cpu = m_pBoard->GetCPU();
+    p_cpu->SetHALTPin(false);
+    p_cpu->SetDCLOPin(false);
+    p_cpu->SetACLOPin(true);
 }
 
 void CSecondMemoryController::Init_177716()

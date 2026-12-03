@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SDLSPRITE_H_INCLUDED
+#define UKNCBTL_EMULATOR_SDLSPRITE_H_INCLUDED
 #include <SDL3/SDL.h>
 #include <cstdint>
 #include <memory>
@@ -20,3 +21,5 @@ private:
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture_{nullptr, SDL_DestroyTexture};
 };
 }
+
+#endif // UKNCBTL_EMULATOR_SDLSPRITE_H_INCLUDED

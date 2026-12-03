@@ -9,7 +9,10 @@ TEST(BenchmarkWorkloads, InstructionLoopExecutesAndStores)
     for (auto* cpu : {board.GetCPU(), board.GetPPU()})
     {
         ASSERT_FALSE(cpu->IsStopped());
-        for (int i = 0; i < 4; ++i) cpu->CommandExecution();
+        for (int i = 0; i < 4; ++i)
+        {
+            cpu->CommandExecution();
+        }
         EXPECT_EQ(cpu->GetPC(), workloads::ProgramAddress);
         EXPECT_EQ(cpu->GetReg(0), 1);
         EXPECT_EQ(cpu->GetReg(1), 1);

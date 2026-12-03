@@ -18,6 +18,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <cwchar>
 #include <iterator>
 #include "TestHelpers.h"
+#include <cstdint>
 
 namespace
 {
@@ -53,7 +54,7 @@ void CheckBinaryCases(const BinaryCase* cases, size_t count)
         wchar_t fin[8], fexp[8], msg[100];
         FlagsText(c.flagsIn, fin);
         FlagsText(c.flagsOut, fexp);
-        std::swprintf(msg, std::size(msg), L"opcode %06o src %06o dst %06o flags %ls, expected flags %ls", (unsigned int) c.opcode, (unsigned int) c.src, (unsigned int) c.dst, fin, fexp);
+        std::swprintf(msg, std::size(msg), L"opcode %06o src %06o dst %06o flags %ls, expected flags %ls", static_cast<unsigned int>(c.opcode), static_cast<unsigned int>(c.src), static_cast<unsigned int>(c.dst), fin, fexp);
         ASSERT_EQ(c.dstOut, tb.CPU()->GetReg(1)) << msg;
         ASSERT_EQ(c.src, tb.CPU()->GetReg(0)) << msg;
         ASSERT_EQ(c.flagsOut, tb.GetFlags()) << msg;
@@ -87,7 +88,7 @@ void CheckUnaryCases(const UnaryCase* cases, size_t count)
         wchar_t fin[8], fexp[8], msg[100];
         FlagsText(c.flagsIn, fin);
         FlagsText(c.flagsOut, fexp);
-        std::swprintf(msg, std::size(msg), L"opcode %06o in %06o flags %ls, expected flags %ls", (unsigned int) c.opcode, (unsigned int) c.in, fin, fexp);
+        std::swprintf(msg, std::size(msg), L"opcode %06o in %06o flags %ls, expected flags %ls", static_cast<unsigned int>(c.opcode), static_cast<unsigned int>(c.in), fin, fexp);
         ASSERT_EQ(c.out, tb.CPU()->GetReg(0)) << msg;
         ASSERT_EQ(c.flagsOut, tb.GetFlags()) << msg;
         ASSERT_EQ(PROG + 2, tb.CPU()->GetPC()) << msg;
@@ -113,8 +114,8 @@ TEST(ProcessorTests, Processor_HarnessMemory)
 TEST(ProcessorTests, Processor_HarnessRunsProgram)
 {
     TestBoard tb;
-    const uint16_t program[] = { 0005200 };  // INC R0
-    tb.LoadProgram(PROG, program, 1);
+    const uint16_t PROGRAM[] = { 0005200 };  // INC R0
+    tb.LoadProgram(PROG, PROGRAM, 1);
     tb.Run();
     ASSERT_EQ(1, tb.CPU()->GetReg(0)) << L"R0";
     ASSERT_EQ(PROG + 2, tb.CPU()->GetPC()) << L"PC";
@@ -124,333 +125,333 @@ TEST(ProcessorTests, Processor_HarnessRunsProgram)
 
 TEST(ProcessorTests, Processor_MOV)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0010001, 0x1234, 0xFFFF, 0,           0x1234, 0 },
-        { 0010001, 0x0000, 0x1234, 0,           0x0000, TF_Z },
-        { 0010001, 0x8000, 0x0000, 0,           0x8000, TF_N },
-        { 0010001, 0x1234, 0x0000, TF_C,        0x1234, TF_C },          // C is not affected
-        { 0010001, 0x1234, 0x0000, TF_V,        0x1234, 0 },             // V is cleared
-        { 0010001, 0x0000, 0x0000, TF_N | TF_V, 0x0000, TF_Z },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0010001, .src = 0x1234, .dst = 0xFFFF, .flagsIn = 0, .dstOut = 0x1234, .flagsOut = 0},
+            {.opcode = 0010001, .src = 0x0000, .dst = 0x1234, .flagsIn = 0, .dstOut = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0010001, .src = 0x8000, .dst = 0x0000, .flagsIn = 0, .dstOut = 0x8000, .flagsOut = TF_N},
+            {.opcode = 0010001, .src = 0x1234, .dst = 0x0000, .flagsIn = TF_C, .dstOut = 0x1234, .flagsOut = TF_C}, // C is not affected
+            {.opcode = 0010001, .src = 0x1234, .dst = 0x0000, .flagsIn = TF_V, .dstOut = 0x1234, .flagsOut = 0},    // V is cleared
+            {.opcode = 0010001, .src = 0x0000, .dst = 0x0000, .flagsIn = TF_N | TF_V, .dstOut = 0x0000, .flagsOut = TF_Z},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_ADD)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0060001, 0000001, 0000001, 0, 0000002, 0 },
-        { 0060001, 0000001, 0077777, 0, 0100000, TF_N | TF_V },
-        { 0060001, 0000001, 0177777, 0, 0000000, TF_Z | TF_C },
-        { 0060001, 0100000, 0100000, 0, 0000000, TF_Z | TF_V | TF_C },
-        { 0060001, 0000000, 0000000, 0, 0000000, TF_Z },
-        { 0060001, 0177777, 0177777, 0, 0177776, TF_N | TF_C },
-        { 0060001, 0000002, 0000003, TF_C | TF_V | TF_N | TF_Z, 0000005, 0 },  // all flags are recalculated
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0060001, .src = 0000001, .dst = 0000001, .flagsIn = 0, .dstOut = 0000002, .flagsOut = 0},
+            {.opcode = 0060001, .src = 0000001, .dst = 0077777, .flagsIn = 0, .dstOut = 0100000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0060001, .src = 0000001, .dst = 0177777, .flagsIn = 0, .dstOut = 0000000, .flagsOut = TF_Z | TF_C},
+            {.opcode = 0060001, .src = 0100000, .dst = 0100000, .flagsIn = 0, .dstOut = 0000000, .flagsOut = TF_Z | TF_V | TF_C},
+            {.opcode = 0060001, .src = 0000000, .dst = 0000000, .flagsIn = 0, .dstOut = 0000000, .flagsOut = TF_Z},
+            {.opcode = 0060001, .src = 0177777, .dst = 0177777, .flagsIn = 0, .dstOut = 0177776, .flagsOut = TF_N | TF_C},
+            {.opcode = 0060001, .src = 0000002, .dst = 0000003, .flagsIn = TF_C | TF_V | TF_N | TF_Z, .dstOut = 0000005, .flagsOut = 0}, // all flags are recalculated
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_SUB)
 {
     // dst = dst - src; C is set on borrow
-    static const BinaryCase cases[] =
-    {
-        { 0160001, 0000003, 0000005, 0, 0000002, 0 },
-        { 0160001, 0000005, 0000003, 0, 0177776, TF_N | TF_C },
-        { 0160001, 0000001, 0100000, 0, 0077777, TF_V },
-        { 0160001, 0177777, 0077777, 0, 0100000, TF_N | TF_V | TF_C },
-        { 0160001, 0000007, 0000007, 0, 0000000, TF_Z },
-        { 0160001, 0100000, 0000000, 0, 0100000, TF_N | TF_V | TF_C },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0160001, .src = 0000003, .dst = 0000005, .flagsIn = 0, .dstOut = 0000002, .flagsOut = 0},
+            {.opcode = 0160001, .src = 0000005, .dst = 0000003, .flagsIn = 0, .dstOut = 0177776, .flagsOut = TF_N | TF_C},
+            {.opcode = 0160001, .src = 0000001, .dst = 0100000, .flagsIn = 0, .dstOut = 0077777, .flagsOut = TF_V},
+            {.opcode = 0160001, .src = 0177777, .dst = 0077777, .flagsIn = 0, .dstOut = 0100000, .flagsOut = TF_N | TF_V | TF_C},
+            {.opcode = 0160001, .src = 0000007, .dst = 0000007, .flagsIn = 0, .dstOut = 0000000, .flagsOut = TF_Z},
+            {.opcode = 0160001, .src = 0100000, .dst = 0000000, .flagsIn = 0, .dstOut = 0100000, .flagsOut = TF_N | TF_V | TF_C},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_CMP)
 {
     // flags of src - dst, nothing is stored
-    static const BinaryCase cases[] =
-    {
-        { 0020001, 0000005, 0000003, 0, 0000003, 0 },
-        { 0020001, 0000003, 0000005, 0, 0000005, TF_N | TF_C },
-        { 0020001, 0000007, 0000007, 0, 0000007, TF_Z },
-        { 0020001, 0100000, 0000001, 0, 0000001, TF_V },
-        { 0020001, 0077777, 0177777, 0, 0177777, TF_N | TF_V | TF_C },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0020001, .src = 0000005, .dst = 0000003, .flagsIn = 0, .dstOut = 0000003, .flagsOut = 0},
+            {.opcode = 0020001, .src = 0000003, .dst = 0000005, .flagsIn = 0, .dstOut = 0000005, .flagsOut = TF_N | TF_C},
+            {.opcode = 0020001, .src = 0000007, .dst = 0000007, .flagsIn = 0, .dstOut = 0000007, .flagsOut = TF_Z},
+            {.opcode = 0020001, .src = 0100000, .dst = 0000001, .flagsIn = 0, .dstOut = 0000001, .flagsOut = TF_V},
+            {.opcode = 0020001, .src = 0077777, .dst = 0177777, .flagsIn = 0, .dstOut = 0177777, .flagsOut = TF_N | TF_V | TF_C},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_BIT)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0030001, 0170360, 0007417, 0,    0007417, TF_Z },
-        { 0030001, 0100000, 0100001, 0,    0100001, TF_N },
-        { 0030001, 0000001, 0000003, TF_C, 0000003, TF_C },  // C is not affected
-        { 0030001, 0000001, 0000003, TF_V, 0000003, 0 },     // V is cleared
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0030001, .src = 0170360, .dst = 0007417, .flagsIn = 0, .dstOut = 0007417, .flagsOut = TF_Z},
+            {.opcode = 0030001, .src = 0100000, .dst = 0100001, .flagsIn = 0, .dstOut = 0100001, .flagsOut = TF_N},
+            {.opcode = 0030001, .src = 0000001, .dst = 0000003, .flagsIn = TF_C, .dstOut = 0000003, .flagsOut = TF_C}, // C is not affected
+            {.opcode = 0030001, .src = 0000001, .dst = 0000003, .flagsIn = TF_V, .dstOut = 0000003, .flagsOut = 0},    // V is cleared
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_BIC)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0040001, 0xFF00, 0x1234, 0,    0x0034, 0 },
-        { 0040001, 0xFFFF, 0x1234, 0,    0x0000, TF_Z },
-        { 0040001, 0x0001, 0x8001, TF_C, 0x8000, TF_N | TF_C },
-        { 0040001, 0x0000, 0x1234, TF_V, 0x1234, 0 },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0040001, .src = 0xFF00, .dst = 0x1234, .flagsIn = 0, .dstOut = 0x0034, .flagsOut = 0},
+            {.opcode = 0040001, .src = 0xFFFF, .dst = 0x1234, .flagsIn = 0, .dstOut = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0040001, .src = 0x0001, .dst = 0x8001, .flagsIn = TF_C, .dstOut = 0x8000, .flagsOut = TF_N | TF_C},
+            {.opcode = 0040001, .src = 0x0000, .dst = 0x1234, .flagsIn = TF_V, .dstOut = 0x1234, .flagsOut = 0},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_BIS)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0050001, 0x00FF, 0x1200, 0,    0x12FF, 0 },
-        { 0050001, 0x0000, 0x0000, 0,    0x0000, TF_Z },
-        { 0050001, 0x8000, 0x0001, TF_C, 0x8001, TF_N | TF_C },
-        { 0050001, 0x0001, 0x0000, TF_V, 0x0001, 0 },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0050001, .src = 0x00FF, .dst = 0x1200, .flagsIn = 0, .dstOut = 0x12FF, .flagsOut = 0},
+            {.opcode = 0050001, .src = 0x0000, .dst = 0x0000, .flagsIn = 0, .dstOut = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0050001, .src = 0x8000, .dst = 0x0001, .flagsIn = TF_C, .dstOut = 0x8001, .flagsOut = TF_N | TF_C},
+            {.opcode = 0050001, .src = 0x0001, .dst = 0x0000, .flagsIn = TF_V, .dstOut = 0x0001, .flagsOut = 0},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_XOR)
 {
     // XOR R0,R1: R1 = R1 ^ R0
-    static const BinaryCase cases[] =
-    {
-        { 0074001, 0x00FF, 0x0FF0, 0,    0x0F0F, 0 },
-        { 0074001, 0x1234, 0x1234, 0,    0x0000, TF_Z },
-        { 0074001, 0x8000, 0x0001, TF_C, 0x8001, TF_N | TF_C },
-        { 0074001, 0x0001, 0x0000, TF_V, 0x0001, 0 },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0074001, .src = 0x00FF, .dst = 0x0FF0, .flagsIn = 0, .dstOut = 0x0F0F, .flagsOut = 0},
+            {.opcode = 0074001, .src = 0x1234, .dst = 0x1234, .flagsIn = 0, .dstOut = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0074001, .src = 0x8000, .dst = 0x0001, .flagsIn = TF_C, .dstOut = 0x8001, .flagsOut = TF_N | TF_C},
+            {.opcode = 0074001, .src = 0x0001, .dst = 0x0000, .flagsIn = TF_V, .dstOut = 0x0001, .flagsOut = 0},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 // Single-operand instructions
 
 TEST(ProcessorTests, Processor_CLR)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0005000, 0x1234, 0,      0, TF_Z },
-        { 0005000, 0xFFFF, TF_ALL, 0, TF_Z },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005000, .in = 0x1234, .flagsIn = 0, .out = 0, .flagsOut = TF_Z},
+            {.opcode = 0005000, .in = 0xFFFF, .flagsIn = TF_ALL, .out = 0, .flagsOut = TF_Z},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_COM)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0005100, 0x0000, 0,    0xFFFF, TF_N | TF_C },
-        { 0005100, 0xFFFF, 0,    0x0000, TF_Z | TF_C },
-        { 0005100, 0x00FF, TF_V, 0xFF00, TF_N | TF_C },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005100, .in = 0x0000, .flagsIn = 0, .out = 0xFFFF, .flagsOut = TF_N | TF_C},
+            {.opcode = 0005100, .in = 0xFFFF, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z | TF_C},
+            {.opcode = 0005100, .in = 0x00FF, .flagsIn = TF_V, .out = 0xFF00, .flagsOut = TF_N | TF_C},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_INC)
 {
     // C is not affected
-    static const UnaryCase cases[] =
-    {
-        { 0005200, 0x0000, 0,    0x0001, 0 },
-        { 0005200, 0x0000, TF_C, 0x0001, TF_C },
-        { 0005200, 0x7FFF, 0,    0x8000, TF_N | TF_V },
-        { 0005200, 0xFFFF, 0,    0x0000, TF_Z },
-        { 0005200, 0xFFFF, TF_C, 0x0000, TF_Z | TF_C },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005200, .in = 0x0000, .flagsIn = 0, .out = 0x0001, .flagsOut = 0},
+            {.opcode = 0005200, .in = 0x0000, .flagsIn = TF_C, .out = 0x0001, .flagsOut = TF_C},
+            {.opcode = 0005200, .in = 0x7FFF, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0005200, .in = 0xFFFF, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0005200, .in = 0xFFFF, .flagsIn = TF_C, .out = 0x0000, .flagsOut = TF_Z | TF_C},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_DEC)
 {
     // C is not affected
-    static const UnaryCase cases[] =
-    {
-        { 0005300, 0x0001, 0,    0x0000, TF_Z },
-        { 0005300, 0x0000, 0,    0xFFFF, TF_N },
-        { 0005300, 0x0000, TF_C, 0xFFFF, TF_N | TF_C },
-        { 0005300, 0x8000, 0,    0x7FFF, TF_V },
-        { 0005300, 0x0005, 0,    0x0004, 0 },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005300, .in = 0x0001, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0005300, .in = 0x0000, .flagsIn = 0, .out = 0xFFFF, .flagsOut = TF_N},
+            {.opcode = 0005300, .in = 0x0000, .flagsIn = TF_C, .out = 0xFFFF, .flagsOut = TF_N | TF_C},
+            {.opcode = 0005300, .in = 0x8000, .flagsIn = 0, .out = 0x7FFF, .flagsOut = TF_V},
+            {.opcode = 0005300, .in = 0x0005, .flagsIn = 0, .out = 0x0004, .flagsOut = 0},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_NEG)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0005400, 0x0001, 0, 0xFFFF, TF_N | TF_C },
-        { 0005400, 0x0000, 0, 0x0000, TF_Z },
-        { 0005400, 0x8000, 0, 0x8000, TF_N | TF_V | TF_C },
-        { 0005400, 0x0005, 0, 0xFFFB, TF_N | TF_C },
-        { 0005400, 0xFFFF, 0, 0x0001, TF_C },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005400, .in = 0x0001, .flagsIn = 0, .out = 0xFFFF, .flagsOut = TF_N | TF_C},
+            {.opcode = 0005400, .in = 0x0000, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0005400, .in = 0x8000, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_N | TF_V | TF_C},
+            {.opcode = 0005400, .in = 0x0005, .flagsIn = 0, .out = 0xFFFB, .flagsOut = TF_N | TF_C},
+            {.opcode = 0005400, .in = 0xFFFF, .flagsIn = 0, .out = 0x0001, .flagsOut = TF_C},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_ADC)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0005500, 0x0000, TF_C, 0x0001, 0 },
-        { 0005500, 0x7FFF, TF_C, 0x8000, TF_N | TF_V },
-        { 0005500, 0xFFFF, TF_C, 0x0000, TF_Z | TF_C },
-        { 0005500, 0xFFFF, 0,    0xFFFF, TF_N },
-        { 0005500, 0x0005, 0,    0x0005, 0 },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005500, .in = 0x0000, .flagsIn = TF_C, .out = 0x0001, .flagsOut = 0},
+            {.opcode = 0005500, .in = 0x7FFF, .flagsIn = TF_C, .out = 0x8000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0005500, .in = 0xFFFF, .flagsIn = TF_C, .out = 0x0000, .flagsOut = TF_Z | TF_C},
+            {.opcode = 0005500, .in = 0xFFFF, .flagsIn = 0, .out = 0xFFFF, .flagsOut = TF_N},
+            {.opcode = 0005500, .in = 0x0005, .flagsIn = 0, .out = 0x0005, .flagsOut = 0},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_SBC)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0005600, 0x0001, TF_C, 0x0000, TF_Z },
-        { 0005600, 0x0000, TF_C, 0xFFFF, TF_N | TF_C },
-        { 0005600, 0x8000, TF_C, 0x7FFF, TF_V },
-        { 0005600, 0x0005, 0,    0x0005, 0 },
-        { 0005600, 0x0000, 0,    0x0000, TF_Z },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005600, .in = 0x0001, .flagsIn = TF_C, .out = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0005600, .in = 0x0000, .flagsIn = TF_C, .out = 0xFFFF, .flagsOut = TF_N | TF_C},
+            {.opcode = 0005600, .in = 0x8000, .flagsIn = TF_C, .out = 0x7FFF, .flagsOut = TF_V},
+            {.opcode = 0005600, .in = 0x0005, .flagsIn = 0, .out = 0x0005, .flagsOut = 0},
+            {.opcode = 0005600, .in = 0x0000, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_TST)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0005700, 0x0000, 0,             0x0000, TF_Z },
-        { 0005700, 0x8000, 0,             0x8000, TF_N },
-        { 0005700, 0x1234, TF_V | TF_C,   0x1234, 0 },  // V and C are cleared
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0005700, .in = 0x0000, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0005700, .in = 0x8000, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_N},
+            {.opcode = 0005700, .in = 0x1234, .flagsIn = TF_V | TF_C, .out = 0x1234, .flagsOut = 0}, // V and C are cleared
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_ROR)
 {
     // V = N xor C after the shift
-    static const UnaryCase cases[] =
-    {
-        { 0006000, 0x0001, 0,    0x0000, TF_Z | TF_C | TF_V },
-        { 0006000, 0x0000, TF_C, 0x8000, TF_N | TF_V },
-        { 0006000, 0x0002, 0,    0x0001, 0 },
-        { 0006000, 0x0003, TF_C, 0x8001, TF_N | TF_C },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0006000, .in = 0x0001, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z | TF_C | TF_V},
+            {.opcode = 0006000, .in = 0x0000, .flagsIn = TF_C, .out = 0x8000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0006000, .in = 0x0002, .flagsIn = 0, .out = 0x0001, .flagsOut = 0},
+            {.opcode = 0006000, .in = 0x0003, .flagsIn = TF_C, .out = 0x8001, .flagsOut = TF_N | TF_C},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_ROL)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0006100, 0x8000, 0,    0x0000, TF_Z | TF_C | TF_V },
-        { 0006100, 0x0000, TF_C, 0x0001, 0 },
-        { 0006100, 0x4000, 0,    0x8000, TF_N | TF_V },
-        { 0006100, 0x8000, TF_C, 0x0001, TF_C | TF_V },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0006100, .in = 0x8000, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z | TF_C | TF_V},
+            {.opcode = 0006100, .in = 0x0000, .flagsIn = TF_C, .out = 0x0001, .flagsOut = 0},
+            {.opcode = 0006100, .in = 0x4000, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0006100, .in = 0x8000, .flagsIn = TF_C, .out = 0x0001, .flagsOut = TF_C | TF_V},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_ASR)
 {
     // the sign bit is kept
-    static const UnaryCase cases[] =
-    {
-        { 0006200, 0x0001, 0, 0x0000, TF_Z | TF_C | TF_V },
-        { 0006200, 0x8000, 0, 0xC000, TF_N | TF_V },
-        { 0006200, 0x8001, 0, 0xC000, TF_N | TF_C },
-        { 0006200, 0x0004, 0, 0x0002, 0 },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0006200, .in = 0x0001, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z | TF_C | TF_V},
+            {.opcode = 0006200, .in = 0x8000, .flagsIn = 0, .out = 0xC000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0006200, .in = 0x8001, .flagsIn = 0, .out = 0xC000, .flagsOut = TF_N | TF_C},
+            {.opcode = 0006200, .in = 0x0004, .flagsIn = 0, .out = 0x0002, .flagsOut = 0},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_ASL)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0006300, 0x8000, 0, 0x0000, TF_Z | TF_C | TF_V },
-        { 0006300, 0x4000, 0, 0x8000, TF_N | TF_V },
-        { 0006300, 0x0001, 0, 0x0002, 0 },
-        { 0006300, 0xC000, 0, 0x8000, TF_N | TF_C },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0006300, .in = 0x8000, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z | TF_C | TF_V},
+            {.opcode = 0006300, .in = 0x4000, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_N | TF_V},
+            {.opcode = 0006300, .in = 0x0001, .flagsIn = 0, .out = 0x0002, .flagsOut = 0},
+            {.opcode = 0006300, .in = 0xC000, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_N | TF_C},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_SWAB)
 {
     // N and Z are calculated from the low byte of the result
-    static const UnaryCase cases[] =
-    {
-        { 0000300, 0x1234, 0,            0x3412, 0 },
-        { 0000300, 0x0080, 0,            0x8000, TF_Z },
-        { 0000300, 0x8000, 0,            0x0080, TF_N },
-        { 0000300, 0x1234, TF_V | TF_C,  0x3412, 0 },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0000300, .in = 0x1234, .flagsIn = 0, .out = 0x3412, .flagsOut = 0},
+            {.opcode = 0000300, .in = 0x0080, .flagsIn = 0, .out = 0x8000, .flagsOut = TF_Z},
+            {.opcode = 0000300, .in = 0x8000, .flagsIn = 0, .out = 0x0080, .flagsOut = TF_N},
+            {.opcode = 0000300, .in = 0x1234, .flagsIn = TF_V | TF_C, .out = 0x3412, .flagsOut = 0},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_SXT)
 {
     // R0 = N ? 177777 : 0; Z = !N; V = 0; C is not affected
-    static const UnaryCase cases[] =
-    {
-        { 0006700, 0x1234, TF_N,         0xFFFF, TF_N },
-        { 0006700, 0x1234, 0,            0x0000, TF_Z },
-        { 0006700, 0x1234, TF_C,         0x0000, TF_Z | TF_C },
-        { 0006700, 0x1234, TF_N | TF_V,  0xFFFF, TF_N },
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0006700, .in = 0x1234, .flagsIn = TF_N, .out = 0xFFFF, .flagsOut = TF_N},
+            {.opcode = 0006700, .in = 0x1234, .flagsIn = 0, .out = 0x0000, .flagsOut = TF_Z},
+            {.opcode = 0006700, .in = 0x1234, .flagsIn = TF_C, .out = 0x0000, .flagsOut = TF_Z | TF_C},
+            {.opcode = 0006700, .in = 0x1234, .flagsIn = TF_N | TF_V, .out = 0xFFFF, .flagsOut = TF_N},
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 // Byte instructions on registers: only the low byte is affected
 
 TEST(ProcessorTests, Processor_ByteInstructionsOnRegisters)
 {
-    static const UnaryCase cases[] =
-    {
-        { 0105000, 0x1234, 0, 0x1200, TF_Z },                    // CLRB
-        { 0105100, 0x1200, 0, 0x12FF, TF_N | TF_C },            // COMB
-        { 0105200, 0x12FF, 0, 0x1200, TF_Z },                    // INCB
-        { 0105200, 0x127F, 0, 0x1280, TF_N | TF_V },
-        { 0105300, 0x1280, 0, 0x127F, TF_V },                    // DECB
-        { 0105300, 0x1200, 0, 0x12FF, TF_N },
-        { 0105400, 0x1201, 0, 0x12FF, TF_N | TF_C },            // NEGB
-        { 0105700, 0x1280, 0, 0x1280, TF_N },                    // TSTB
-        { 0105700, 0x1200, 0, 0x1200, TF_Z },
-        { 0106300, 0x1280, 0, 0x1200, TF_Z | TF_C | TF_V },      // ASLB
-        { 0106200, 0x1281, 0, 0x12C0, TF_N | TF_C },            // ASRB
-        { 0106000, 0x1201, 0, 0x1200, TF_Z | TF_C | TF_V },      // RORB
-        { 0106100, 0x1280, 0, 0x1200, TF_Z | TF_C | TF_V },      // ROLB
+    static const UnaryCase CASES[] =
+        {
+            {.opcode = 0105000, .in = 0x1234, .flagsIn = 0, .out = 0x1200, .flagsOut = TF_Z},        // CLRB
+            {.opcode = 0105100, .in = 0x1200, .flagsIn = 0, .out = 0x12FF, .flagsOut = TF_N | TF_C}, // COMB
+            {.opcode = 0105200, .in = 0x12FF, .flagsIn = 0, .out = 0x1200, .flagsOut = TF_Z},        // INCB
+            {.opcode = 0105200, .in = 0x127F, .flagsIn = 0, .out = 0x1280, .flagsOut = TF_N | TF_V},
+            {.opcode = 0105300, .in = 0x1280, .flagsIn = 0, .out = 0x127F, .flagsOut = TF_V}, // DECB
+            {.opcode = 0105300, .in = 0x1200, .flagsIn = 0, .out = 0x12FF, .flagsOut = TF_N},
+            {.opcode = 0105400, .in = 0x1201, .flagsIn = 0, .out = 0x12FF, .flagsOut = TF_N | TF_C}, // NEGB
+            {.opcode = 0105700, .in = 0x1280, .flagsIn = 0, .out = 0x1280, .flagsOut = TF_N},        // TSTB
+            {.opcode = 0105700, .in = 0x1200, .flagsIn = 0, .out = 0x1200, .flagsOut = TF_Z},
+            {.opcode = 0106300, .in = 0x1280, .flagsIn = 0, .out = 0x1200, .flagsOut = TF_Z | TF_C | TF_V}, // ASLB
+            {.opcode = 0106200, .in = 0x1281, .flagsIn = 0, .out = 0x12C0, .flagsOut = TF_N | TF_C},        // ASRB
+            {.opcode = 0106000, .in = 0x1201, .flagsIn = 0, .out = 0x1200, .flagsOut = TF_Z | TF_C | TF_V}, // RORB
+            {.opcode = 0106100, .in = 0x1280, .flagsIn = 0, .out = 0x1200, .flagsOut = TF_Z | TF_C | TF_V}, // ROLB
     };
-    CheckUnaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckUnaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_MOVB_ToRegisterExtendsSign)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0110001, 0x0080, 0x0000, 0, 0xFF80, TF_N },
-        { 0110001, 0x1234, 0xFFFF, 0, 0x0034, 0 },
-        { 0110001, 0x1200, 0xFFFF, 0, 0x0000, TF_Z },
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0110001, .src = 0x0080, .dst = 0x0000, .flagsIn = 0, .dstOut = 0xFF80, .flagsOut = TF_N},
+            {.opcode = 0110001, .src = 0x1234, .dst = 0xFFFF, .flagsIn = 0, .dstOut = 0x0034, .flagsOut = 0},
+            {.opcode = 0110001, .src = 0x1200, .dst = 0xFFFF, .flagsIn = 0, .dstOut = 0x0000, .flagsOut = TF_Z},
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(ProcessorTests, Processor_CMPB_BITB_BICB_BISB)
 {
-    static const BinaryCase cases[] =
-    {
-        { 0120001, 0x1205, 0x9903, 0, 0x9903, 0 },                    // CMPB 5 - 3
-        { 0120001, 0x1203, 0x9905, 0, 0x9905, TF_N | TF_C },
-        { 0120001, 0x1280, 0x9901, 0, 0x9901, TF_V },                 // 0200 - 1 overflows
-        { 0130001, 0x1280, 0x9980, 0, 0x9980, TF_N },                 // BITB
-        { 0130001, 0x1201, 0x9902, 0, 0x9902, TF_Z },
-        { 0140001, 0x120F, 0x99FF, 0, 0x99F0, TF_N },                 // BICB: the high byte stays
-        { 0150001, 0x120F, 0x99F0, 0, 0x99FF, TF_N },                 // BISB
+    static const BinaryCase CASES[] =
+        {
+            {.opcode = 0120001, .src = 0x1205, .dst = 0x9903, .flagsIn = 0, .dstOut = 0x9903, .flagsOut = 0}, // CMPB 5 - 3
+            {.opcode = 0120001, .src = 0x1203, .dst = 0x9905, .flagsIn = 0, .dstOut = 0x9905, .flagsOut = TF_N | TF_C},
+            {.opcode = 0120001, .src = 0x1280, .dst = 0x9901, .flagsIn = 0, .dstOut = 0x9901, .flagsOut = TF_V}, // 0200 - 1 overflows
+            {.opcode = 0130001, .src = 0x1280, .dst = 0x9980, .flagsIn = 0, .dstOut = 0x9980, .flagsOut = TF_N}, // BITB
+            {.opcode = 0130001, .src = 0x1201, .dst = 0x9902, .flagsIn = 0, .dstOut = 0x9902, .flagsOut = TF_Z},
+            {.opcode = 0140001, .src = 0x120F, .dst = 0x99FF, .flagsIn = 0, .dstOut = 0x99F0, .flagsOut = TF_N}, // BICB: the high byte stays
+            {.opcode = 0150001, .src = 0x120F, .dst = 0x99F0, .flagsIn = 0, .dstOut = 0x99FF, .flagsOut = TF_N}, // BISB
     };
-    CheckBinaryCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckBinaryCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }

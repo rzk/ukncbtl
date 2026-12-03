@@ -7,6 +7,11 @@
 
 #include <chrono>
 #include <utility>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string_view>
 
 #ifdef UKNCBTL_TRACE_TEST_HOOKS
 #include "TraceTestHooks.h"
@@ -30,8 +35,11 @@ void preview_debugger::TraceOutput::EndFrame()
 
 bool preview_debugger::TraceOutput::Start(const std::filesystem::path& path, std::uint16_t mask)
 {
-    if (file_ || failed_ || path.empty() || !mask || (mask & ~TraceAll)) return false;
-    auto savedPath = path;
+    if (file_ || failed_ || path.empty() || (mask == 0U) || ((mask & ~TraceAll) != 0))
+    {
+        return false;
+    }
+    auto saved_path = path;
     file_.emplace(path);
     if (!file_->Open()) { file_.reset(); return false; }
     try
@@ -40,13 +48,16 @@ bool preview_debugger::TraceOutput::Start(const std::filesystem::path& path, std
             UKNC_PROFILE_SCOPE("Write trace batch");
             UKNC_PROFILE_VALUE(writing_.size());
 #ifdef UKNCBTL_TRACE_TEST_HOOKS
-            if (failWorkerTraceWrites.load()) return false;
+            if (failWorkerTraceWrites.load())
+            {
+                return false;
+            }
 #endif
             return file_->Append(writing_);
         }, std::function<void()>{}, "Trace output");
     }
     catch (...) { file_.reset(); return false; }
-    path_ = std::move(savedPath);
+    path_ = std::move(saved_path);
     mask_ = mask;
     failed_ = false;
     return true;
@@ -54,7 +65,10 @@ bool preview_debugger::TraceOutput::Start(const std::filesystem::path& path, std
 
 bool preview_debugger::TraceOutput::SetMask(std::uint16_t mask)
 {
-    if (!file_ || !mask || (mask & ~TraceAll)) return false;
+    if (!file_ || (mask == 0U) || ((mask & ~TraceAll) != 0))
+    {
+        return false;
+    }
     mask_ = mask;
     return true;
 }
@@ -72,16 +86,28 @@ void preview_debugger::TraceOutput::Stop()
 
 bool preview_debugger::TraceOutput::Clear()
 {
-    if (!file_ || !mask_) return false;
-    if (!FinishBatch(true)) return false;
-    if (file_->Clear()) return true;
+    if (!file_ || (mask_ == 0U))
+    {
+        return false;
+    }
+    if (!FinishBatch(true) || !file_)
+    {
+        return false;
+    }
+    if (file_->Clear())
+    {
+        return true;
+    }
     ReportError();
     return false;
 }
 
 bool preview_debugger::TraceOutput::Conflicts(const std::filesystem::path& path) const
 {
-    if (!file_ || path.empty()) return false;
+    if (!file_ || path.empty())
+    {
+        return false;
+    }
     return path_identity::SameFile(path_, path);
 }
 
@@ -92,7 +118,10 @@ bool preview_debugger::TraceOutput::PollError()
 
 bool preview_debugger::TraceOutput::TakeError()
 {
-    if (!PollError()) return false;
+    if (!PollError())
+    {
+        return false;
+    }
     Stop();
     failed_ = false;
     return true;
@@ -100,18 +129,29 @@ bool preview_debugger::TraceOutput::TakeError()
 
 void preview_debugger::TraceOutput::Record(std::string_view text)
 {
-    if (!file_ || !mask_) return;
+    if (!file_ || (mask_ == 0U))
+    {
+        return;
+    }
 #ifdef UKNCBTL_TRACE_TEST_HOOKS
     if (traceRecordCountdown.load() > 0 && traceRecordCountdown.fetch_sub(1) == 1)
+    {
         throw std::runtime_error("Injected trace record failure");
+    }
 #endif
     if (inFrame_)
     {
         batch_.append(text);
-        if (batch_.size() >= 256 * 1024) SubmitBatch();
+        if (batch_.size() >= 256 * 1024)
+        {
+            SubmitBatch();
+        }
         return;
     }
-    if (!FinishBatch(true)) return;
+    if (!FinishBatch(true) || !file_)
+    {
+        return;
+    }
     if (!file_->Append(text)) { ReportError(); }
 }
 
@@ -120,19 +160,24 @@ bool preview_debugger::TraceOutput::FinishBatch(bool wait)
     if (pending_)
     {
         if (!wait && !worker_->WaitFor(std::chrono::milliseconds(0)))
+        {
             return !failed_;
+        }
         UKNC_PROFILE_SCOPE("Trace batch handoff");
-        const auto outcome = worker_->WaitOutcome();
+        const auto OUTCOME = worker_->WaitOutcome();
         pending_ = false;
         writing_.clear();
-        if (outcome != FrameWorker::Outcome::completed) { ReportError(); }
+        if (OUTCOME != FrameWorker::Outcome::completed) { ReportError(); }
     }
     return !failed_;
 }
 
 void preview_debugger::TraceOutput::SubmitBatch()
 {
-    if (batch_.empty()) return;
+    if (batch_.empty())
+    {
+        return;
+    }
     UKNC_PROFILE_SCOPE("Submit trace batch");
     if (!file_ || !FinishBatch(true)) { batch_.clear(); return; }
     try

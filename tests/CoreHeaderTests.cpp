@@ -4,6 +4,8 @@
 #include "emubase/Processor.h"
 #include <gtest/gtest.h>
 #include <type_traits>
+#include <cstdint>
+#include <utility>
 
 static_assert(std::is_same_v<TAPEREADCALLBACK, bool (*)(unsigned int)>);
 static_assert(std::is_same_v<INSTRUCTIONCALLBACK, void (*)(const CProcessor*, uint16_t, uint16_t)>);
@@ -11,7 +13,7 @@ static_assert(std::is_same_v<decltype(std::declval<const CProcessor&>().GetName(
 
 TEST(CoreHeaders, BusAddressRangeUsesFixedWidthValues)
 {
-    constexpr BusAddressRange range{01234, 8};
-    EXPECT_EQ(range.start, 01234);
-    EXPECT_EQ(range.length, 8);
+    constexpr BusAddressRange RANGE{.start = 01234, .length = 8};
+    EXPECT_EQ(RANGE.start, 01234);
+    EXPECT_EQ(RANGE.length, 8);
 }

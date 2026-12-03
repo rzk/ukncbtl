@@ -8,6 +8,8 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 #include <memory>
+#include <cstddef>
+#include <cstdint>
 
 namespace
 {
@@ -37,9 +39,18 @@ protected:
     }
     void TearDown() override
     {
-        if (rendererReady) ImGui_ImplSDLRenderer3_Shutdown();
-        if (platformReady) ImGui_ImplSDL3_Shutdown();
-        if (ImGui::GetCurrentContext()) ImGui::DestroyContext();
+        if (rendererReady)
+        {
+            ImGui_ImplSDLRenderer3_Shutdown();
+        }
+        if (platformReady)
+        {
+            ImGui_ImplSDL3_Shutdown();
+        }
+        if (ImGui::GetCurrentContext() != nullptr)
+        {
+            ImGui::DestroyContext();
+        }
         renderer.reset();
         window.reset();
         SDL_Quit();
@@ -67,17 +78,17 @@ TEST_F(ImGuiSdlTest, DrawsUiOverEmulatorFrameAndHandlesKeyboardEvents)
     ASSERT_TRUE(SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 255));
     ASSERT_TRUE(SDL_RenderClear(renderer.get()));
     sdl_screen::Renderer screen(*renderer);
-    const std::uint32_t blue = 0x000000ff;
-    ASSERT_TRUE(screen.UploadTopDown(1, 1, {&blue, 1}));
+    const std::uint32_t BLUE = 0x000000ff;
+    ASSERT_TRUE(screen.UploadTopDown(1, 1, {&BLUE, 1}));
     ASSERT_TRUE(screen.Draw(SDL_FRect{0, 0, 64, 64}));
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer.get());
-    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> output(
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> OUTPUT(
         SDL_RenderReadPixels(renderer.get(), nullptr), SDL_DestroySurface);
-    ASSERT_TRUE(output) << SDL_GetError();
+    ASSERT_TRUE(OUTPUT) << SDL_GetError();
     Uint8 r = 0, g = 0, b = 0, a = 0;
-    ASSERT_TRUE(SDL_ReadSurfacePixel(output.get(), 12, 12, &r, &g, &b, &a));
+    ASSERT_TRUE(SDL_ReadSurfacePixel(OUTPUT.get(), 12, 12, &r, &g, &b, &a));
     EXPECT_EQ(r, 255); EXPECT_EQ(g, 0); EXPECT_EQ(b, 0);
-    ASSERT_TRUE(SDL_ReadSurfacePixel(output.get(), 40, 40, &r, &g, &b, &a));
+    ASSERT_TRUE(SDL_ReadSurfacePixel(OUTPUT.get(), 40, 40, &r, &g, &b, &a));
     EXPECT_EQ(r, 0); EXPECT_EQ(g, 0); EXPECT_EQ(b, 255);
 }
 
@@ -95,18 +106,18 @@ TEST_F(ImGuiSdlTest, BundledFontProvidesCyrillicGlyphs)
 TEST_F(ImGuiSdlTest, AppearanceScalingIsRepeatableAndRejectsInvalidSettings)
 {
     ASSERT_TRUE(ui_appearance::Apply(0, 100));
-    const auto base = ImGui::GetStyle().WindowPadding;
+    const auto BASE = ImGui::GetStyle().WindowPadding;
     ASSERT_TRUE(ui_appearance::Apply(1, 150));
-    EXPECT_FLOAT_EQ(ImGui::GetStyle().FontScaleMain, 1.5f);
-    EXPECT_GT(ImGui::GetStyle().WindowPadding.x, base.x);
+    EXPECT_FLOAT_EQ(ImGui::GetStyle().FontScaleMain, 1.5F);
+    EXPECT_GT(ImGui::GetStyle().WindowPadding.x, BASE.x);
     ASSERT_TRUE(ui_appearance::Apply(1, 150));
-    const auto scaled = ImGui::GetStyle().WindowPadding;
+    const auto SCALED = ImGui::GetStyle().WindowPadding;
     EXPECT_FALSE(ui_appearance::Apply(9, 150));
     EXPECT_FALSE(ui_appearance::Apply(1, 201));
-    EXPECT_EQ(ImGui::GetStyle().WindowPadding.x, scaled.x);
+    EXPECT_EQ(ImGui::GetStyle().WindowPadding.x, SCALED.x);
     ASSERT_TRUE(ui_appearance::Apply(0, 100));
-    EXPECT_EQ(ImGui::GetStyle().WindowPadding.x, base.x);
-    EXPECT_FLOAT_EQ(ImGui::GetStyle().FontScaleMain, 1.0f);
+    EXPECT_EQ(ImGui::GetStyle().WindowPadding.x, BASE.x);
+    EXPECT_FLOAT_EQ(ImGui::GetStyle().FontScaleMain, 1.0F);
 }
 
 TEST_F(ImGuiSdlTest, ToolWindowPlacementCanBeSerialized)
@@ -119,15 +130,15 @@ TEST_F(ImGuiSdlTest, ToolWindowPlacementCanBeSerialized)
     std::size_t size = 0;
     const char* data = ImGui::SaveIniSettingsToMemory(&size);
     ASSERT_NE(data, nullptr);
-    const std::string text(data, size);
-    EXPECT_NE(text.find("[Window][Debugger]"), std::string::npos);
-    EXPECT_NE(text.find("Pos=8,9"), std::string::npos);
+    const std::string TEXT(data, size);
+    EXPECT_NE(TEXT.find("[Window][Debugger]"), std::string::npos);
+    EXPECT_NE(TEXT.find("Pos=8,9"), std::string::npos);
 }
 
 TEST_F(ImGuiSdlTest, ToolWindowPlacementRestoresBeforeFirstFrame)
 {
-    constexpr char saved[] = "[Window][Restored tool]\nPos=8,9\nSize=50,45\nCollapsed=0\n\n";
-    ImGui::LoadIniSettingsFromMemory(saved, sizeof(saved) - 1);
+    constexpr char SAVED[] = "[Window][Restored tool]\nPos=8,9\nSize=50,45\nCollapsed=0\n\n";
+    ImGui::LoadIniSettingsFromMemory(SAVED, sizeof(SAVED) - 1);
     ImGui_ImplSDLRenderer3_NewFrame(); ImGui_ImplSDL3_NewFrame(); ImGui::NewFrame();
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(32, 32), ImGuiCond_FirstUseEver);

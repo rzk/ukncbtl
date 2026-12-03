@@ -24,6 +24,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <iterator>
 #include <vector>
 #include "TestHelpers.h"
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
 
 namespace
 {
@@ -55,18 +58,22 @@ struct Geometry
     int Total() const { return cylinders * heads * sectors; }
 };
 
-const Geometry GEO = { 4, 2, 8 };       // 64 sectors, 32 KB
+const Geometry GEO = {.cylinders = 4, .heads = 2, .sectors = 8}; // 64 sectors, 32 KB
 
 // A non-inverted image: the first sector carries the sectors per track and the heads in its first two bytes
 std::vector<uint8_t> MakeHardImage(const Geometry& g)
 {
-    std::vector<uint8_t> image((size_t) g.Total() * 512);
+    std::vector<uint8_t> image(static_cast<size_t>(g.Total()) * 512);
     for (size_t i = 0; i < image.size(); i++)
-        image[i] = (uint8_t) ((i / 512) * 7 + (i % 512) * 3 + 5);
-    image[0] = (uint8_t) g.sectors;
-    image[1] = (uint8_t) g.heads;
+    {
+        image[i] = static_cast<uint8_t>(((i / 512) * 7) + ((i % 512) * 3) + 5);
+    }
+    image[0] = static_cast<uint8_t>(g.sectors);
+    image[1] = static_cast<uint8_t>(g.heads);
     for (int i = 0x1F0; i <= 0x1FB; i++)
-        image[i] = 0;  // not all ones, so the image is not detected as inverted
+    {
+        image[i] = 0; // not all ones, so the image is not detected as inverted
+    }
     return image;
 }
 
@@ -74,15 +81,17 @@ std::vector<uint8_t> Invert(const std::vector<uint8_t>& image)
 {
     std::vector<uint8_t> result(image.size());
     for (size_t i = 0; i < image.size(); i++)
-        result[i] = (uint8_t) ~image[i];
+    {
+        result[i] = static_cast<uint8_t>(~image[i]);
+    }
     return result;
 }
 
 // The word the data port gives for the word k of the sector lba of the non-inverted image
 uint16_t PortWord(const std::vector<uint8_t>& image, int lba, int k)
 {
-    size_t offset = (size_t) lba * 512 + k * 2;
-    return (uint16_t) ~(uint16_t) (image[offset] | (image[offset + 1] << 8));
+    size_t offset = ((size_t)lba * 512) + (k * 2);
+    return static_cast<uint16_t>(~static_cast<uint16_t>(image[offset] | (image[offset + 1] << 8)));
 }
 
 // Drive that is attached and has finished the reset
@@ -94,7 +103,9 @@ void StartDrive(CHardDrive& hd, const std::filesystem::path& path)
     hd.Periodic();
 }
 
-uint8_t Status(CHardDrive& hd) { return (uint8_t) (hd.ReadPort(PORT_STATUS) & 0xFF); }
+uint8_t Status(CHardDrive& hd) {
+    return static_cast<uint8_t>(hd.ReadPort(PORT_STATUS) & 0xFF);
+}
 
 // Wait until the drive is not busy, return the status
 uint8_t WaitNotBusy(CHardDrive& hd)
@@ -103,7 +114,9 @@ uint8_t WaitNotBusy(CHardDrive& hd)
     {
         uint8_t status = Status(hd);
         if ((status & STATUS_BUSY) == 0)
+        {
             return status;
+        }
         hd.Periodic();
     }
     ADD_FAILURE() << "the drive stays busy";
@@ -112,24 +125,31 @@ uint8_t WaitNotBusy(CHardDrive& hd)
 
 void SetupChs(CHardDrive& hd, int cylinder, int head, int sector, int count)
 {
-    hd.WritePort(PORT_HEAD, (uint16_t) head);
-    hd.WritePort(PORT_CYL_LSB, (uint16_t) (cylinder & 0xFF));
-    hd.WritePort(PORT_CYL_MSB, (uint16_t) (cylinder >> 8));
-    hd.WritePort(PORT_SECTOR, (uint16_t) sector);
-    hd.WritePort(PORT_COUNT, (uint16_t) count);
+    hd.WritePort(PORT_HEAD, static_cast<uint16_t>(head));
+    hd.WritePort(PORT_CYL_LSB, static_cast<uint16_t>(cylinder & 0xFF));
+    hd.WritePort(PORT_CYL_MSB, static_cast<uint16_t>(cylinder >> 8));
+    hd.WritePort(PORT_SECTOR, static_cast<uint16_t>(sector));
+    hd.WritePort(PORT_COUNT, static_cast<uint16_t>(count));
 }
 
 // Transfer 256 words from the data port; the buffer has to be ready
 void ReadWords(CHardDrive& hd, uint16_t* words)
 {
     for (int i = 0; i < 256; i++)
+    {
         words[i] = hd.ReadPort(PORT_DATA);
+    }
 }
 
 bool SectorEquals(const uint16_t* words, const std::vector<uint8_t>& image, int lba)
 {
     for (int k = 0; k < 256; k++)
-        if (words[k] != PortWord(image, lba, k)) return false;
+    {
+        if (words[k] != PortWord(image, lba, k))
+        {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -142,8 +162,10 @@ bool ReadSectors(CHardDrive& hd, int cylinder, int head, int sector, int count, 
     {
         uint8_t status = WaitNotBusy(hd);
         if ((status & STATUS_ERROR) != 0 || (status & STATUS_DRQ) == 0)
+        {
             return false;
-        ReadWords(hd, words + n * 256);
+        }
+        ReadWords(hd, words + (n * 256));
     }
     return true;
 }
@@ -154,12 +176,14 @@ void WriteSector(CHardDrive& hd, int cylinder, int head, int sector, const uint1
     hd.WritePort(PORT_STATUS, CMD_WRITE);
     ASSERT_TRUE((Status(hd) & STATUS_DRQ) != 0) << L"the drive asks for the data";
     for (int i = 0; i < 256; i++)
+    {
         hd.WritePort(PORT_DATA, words[i]);
+    }
 }
 
 int LbaOf(const Geometry& g, int cylinder, int head, int sector /*1-based*/)
 {
-    return (cylinder * g.heads + head) * g.sectors + (sector - 1);
+    return (((cylinder * g.heads) + head) * g.sectors) + (sector - 1);
 }
 
 }
@@ -232,8 +256,10 @@ TEST(HardDriveTests, Hdd_ResetThenReady)
 
     hd.Reset();
     ASSERT_EQ(STATUS_BUSY, Status(hd)) << L"busy after the reset";
-    for (int i = 0; i < 2000 && (Status(hd) & STATUS_BUSY); i++)
+    for (int i = 0; i < 2000 && ((Status(hd) & STATUS_BUSY) != 0); i++)
+    {
         hd.Periodic();
+    }
     ASSERT_EQ(STATUS_READY | STATUS_SEEK_DONE, Status(hd)) << L"ready, seek complete";
     ASSERT_EQ(0xFF00 | (STATUS_READY | STATUS_SEEK_DONE), hd.ReadPort(PORT_STATUS)) << L"the unused bits read as ones";
 }
@@ -284,13 +310,13 @@ TEST(HardDriveTests, Hdd_ReadSectorsByChs)
     StartDrive(hd, file.Path());
 
     static const int chs[][3] = { { 0, 0, 8 }, { 0, 1, 1 }, { 1, 0, 1 }, { 2, 1, 5 }, { 3, 1, 8 } };
-    for (size_t i = 0; i < sizeof(chs) / sizeof(chs[0]); i++)
+    for (const auto& ch : chs)
     {
         uint16_t words[256];
-        ASSERT_TRUE(ReadSectors(hd, chs[i][0], chs[i][1], chs[i][2], 1, words));
+        ASSERT_TRUE(ReadSectors(hd, ch[0], ch[1], ch[2], 1, words));
         wchar_t msg[60];
-        std::swprintf(msg, std::size(msg), L"cylinder %d head %d sector %d", chs[i][0], chs[i][1], chs[i][2]);
-        ASSERT_TRUE(SectorEquals(words, image, LbaOf(GEO, chs[i][0], chs[i][1], chs[i][2]))) << msg;
+        std::swprintf(msg, std::size(msg), L"cylinder %d head %d sector %d", ch[0], ch[1], ch[2]);
+        ASSERT_TRUE(SectorEquals(words, image, LbaOf(GEO, ch[0], ch[1], ch[2]))) << msg;
     }
 }
 
@@ -304,7 +330,7 @@ TEST(HardDriveTests, Hdd_ReadSeveralSectorsAcrossTheTrackAndCylinder)
     StartDrive(hd, file.Path());
 
     std::vector<uint16_t> words(20 * 256);
-    ASSERT_TRUE(ReadSectors(hd, 0, 0, 7, 20, &words[0]));
+    ASSERT_TRUE(ReadSectors(hd, 0, 0, 7, 20, words.data()));
     int first = LbaOf(GEO, 0, 0, 7);
     for (int n = 0; n < 20; n++)
     {
@@ -353,7 +379,9 @@ TEST(HardDriveTests, Hdd_WriteThenRead)
     file.Write(image);
     uint16_t written[256];
     for (int i = 0; i < 256; i++)
-        written[i] = (uint16_t) (0x1357 + i * 11);
+    {
+        written[i] = static_cast<uint16_t>(0x1357 + (i * 11));
+    }
     {
         CHardDrive hd;
         StartDrive(hd, file.Path());
@@ -364,7 +392,9 @@ TEST(HardDriveTests, Hdd_WriteThenRead)
         uint16_t words[256];
         ASSERT_TRUE(ReadSectors(hd, 1, 1, 3, 1, words));
         for (int i = 0; i < 256; i++)
+        {
             ASSERT_EQ(written[i], words[i]) << L"the written word is read back";
+        }
 
         // the neighbours are not touched
         ASSERT_TRUE(ReadSectors(hd, 1, 1, 2, 1, words));
@@ -378,12 +408,15 @@ TEST(HardDriveTests, Hdd_WriteThenRead)
     int lba = LbaOf(GEO, 1, 1, 3);
     for (int i = 0; i < 256; i++)
     {
-        uint16_t stored = (uint16_t) (result[lba * 512 + i * 2] | (result[lba * 512 + i * 2 + 1] << 8));
+        uint16_t stored = static_cast<uint16_t>(result[(lba * 512) + (i * 2)] | (result[(lba * 512) + (i * 2) + 1] << 8));
         ASSERT_EQ((uint16_t) ~written[i], stored) << L"word stored in the file";
     }
     for (size_t i = 0; i < image.size(); i++)
     {
-        if ((int) (i / 512) == lba) continue;
+        if (static_cast<int>(i / 512) == lba)
+        {
+            continue;
+        }
         ASSERT_EQ((int) image[i], (int) result[i]) << L"other sectors are unchanged";
     }
 }
@@ -420,8 +453,13 @@ TEST(HardDriveTests, Hdd_IdentifyDrive)
 
     // The words of the ATA IDENTIFY DEVICE data; the polarity does not matter for the check
     bool inverted = (words[1] != GEO.cylinders);
-    for (int i = 0; i < 256; i++)
-        if (inverted) words[i] = (uint16_t) ~words[i];
+    if (inverted)
+    {
+        for (auto& word : words)
+        {
+            word = static_cast<uint16_t>(~word);
+        }
+    }
     ASSERT_EQ(GEO.cylinders, words[1]) << L"cylinders";
     ASSERT_EQ(GEO.heads, words[3]) << L"heads";
     ASSERT_EQ(GEO.sectors, words[6]) << L"sectors per track";
@@ -435,8 +473,8 @@ TEST(HardDriveTests, Hdd_IdentifyDrive)
     char model[41] = { 0 };
     for (int i = 0; i < 20; i++)
     {
-        model[i * 2] = (char) (words[27 + i] >> 8);
-        model[i * 2 + 1] = (char) (words[27 + i] & 0xFF);
+        model[i * 2] = static_cast<char>(words[27 + i] >> 8);
+        model[(i * 2) + 1] = static_cast<char>(words[27 + i] & 0xFF);
     }
     ASSERT_TRUE(strncmp(model, "UKNCBTL Hard Disk", 17) == 0) << L"model number";
 }
@@ -468,7 +506,9 @@ TEST(HardDriveTests, Hdd_BoardAttachAndDetach)
     file.Write(MakeHardImage(GEO));
     TestBoard tb;
     for (int slot = 1; slot <= 2; slot++)
+    {
         ASSERT_FALSE(tb.Board()->IsHardImageAttached(slot)) << L"empty at the start";
+    }
 
     ASSERT_TRUE(tb.Board()->AttachHardImage(2, file.Path()));
     ASSERT_TRUE(tb.Board()->IsHardImageAttached(2)) << L"attached";
@@ -500,17 +540,17 @@ TEST(HardDriveTests, Hdd_BoardPortsOfThePpu)
     ASSERT_TRUE(tb.Board()->AttachHardImage(1, file.Path()));
     tb.SetPpuWord(0177054, 02);  // the window 100000-117777 = slot 1
 
-    CMemoryController* pCtl = tb.Board()->GetPPUMemoryController();
-    pCtl->SetWord(0110012, false, 0x35);  // sector count
-    pCtl->SetWord(0110010, false, 0x21);  // sector number
-    pCtl->SetWord(0110006, false, 0x34);  // cylinder low
-    pCtl->SetWord(0110004, false, 0x12);  // cylinder high
-    pCtl->SetWord(0110002, false, 0x05);  // head
-    ASSERT_EQ(0x35, pCtl->GetWord(0110012, false, false) & 0xFF) << L"sector count";
-    ASSERT_EQ(0x21, pCtl->GetWord(0110010, false, false) & 0xFF) << L"sector number";
-    ASSERT_EQ(0x34, pCtl->GetWord(0110006, false, false) & 0xFF) << L"cylinder low";
-    ASSERT_EQ(0x12, pCtl->GetWord(0110004, false, false) & 0xFF) << L"cylinder high";
-    ASSERT_EQ(0x05, pCtl->GetWord(0110002, false, false) & 0xFF) << L"head";
+    CMemoryController* p_ctl = tb.Board()->GetPPUMemoryController();
+    p_ctl->SetWord(0110012, false, 0x35);  // sector count
+    p_ctl->SetWord(0110010, false, 0x21);  // sector number
+    p_ctl->SetWord(0110006, false, 0x34);  // cylinder low
+    p_ctl->SetWord(0110004, false, 0x12);  // cylinder high
+    p_ctl->SetWord(0110002, false, 0x05);  // head
+    ASSERT_EQ(0x35, p_ctl->GetWord(0110012, false, false) & 0xFF) << L"sector count";
+    ASSERT_EQ(0x21, p_ctl->GetWord(0110010, false, false) & 0xFF) << L"sector number";
+    ASSERT_EQ(0x34, p_ctl->GetWord(0110006, false, false) & 0xFF) << L"cylinder low";
+    ASSERT_EQ(0x12, p_ctl->GetWord(0110004, false, false) & 0xFF) << L"cylinder high";
+    ASSERT_EQ(0x05, p_ctl->GetWord(0110002, false, false) & 0xFF) << L"head";
 }
 
 TEST(HardDriveTests, Hdd_BoardWindowAddressTypes)
@@ -518,7 +558,7 @@ TEST(HardDriveTests, Hdd_BoardWindowAddressTypes)
     TempFile file(L".img");
     file.Write(MakeHardImage(GEO));
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
     tb.SetPpuWord(0177054, 02);
     ASSERT_EQ(ADDRTYPE_DENY, tb.PpuMem()->TranslateAddress(0110000, false, false, &offset, true)) << L"no drive: access denied";
 
@@ -548,7 +588,9 @@ TEST(HardDriveTests, Hdd_IdentifyDoesNotDependOnTheImagePolarity)
         ReadWords(hd, inverted);
     }
     for (int i = 0; i < 256; i++)
+    {
         ASSERT_EQ(normal[i], inverted[i]) << L"the same IDENTIFY word for both images";
+    }
 }
 
 TEST(HardDriveTests, Hdd_WriteCompleteClearsTheDataRequest)

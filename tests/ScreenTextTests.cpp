@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <vector>
+#include <cstddef>
+#include <cstdint>
 
 class ScreenText : public testing::Test
 {
@@ -19,14 +21,16 @@ TEST_F(ScreenText, BlankAndTiesChooseFirstCharacter)
 }
 TEST_F(ScreenText, EveryCharacterFromEachFontIncludingLast)
 {
-    pixels[10 * 640 + 7] = 0xffffff;
+    pixels[(10 * 640) + 7] = 0xffffff;
     for (auto* font : {&current, &standard})
+    {
         for (size_t index = 0; index < 224; ++index)
         {
             font->fill(0);
-            (*font)[index * 11 + 10] = 0x80;
+            (*font)[(index * 11) + 10] = 0x80;
             EXPECT_EQ(0x20 + index, screen_text::Recognize(current, standard, pixels)) << index;
         }
+    }
 }
 TEST_F(ScreenText, PixelBitOrientationAndStride)
 {
@@ -36,19 +40,19 @@ TEST_F(ScreenText, PixelBitOrientationAndStride)
         std::fill(pixels.begin(), pixels.end(), 0);
         current[11 + 5] = static_cast<uint8_t>(1 << x);
         current[22 + 5] = static_cast<uint8_t>(1 << (7 - x));
-        pixels[5 * 640 + x] = 0xffffff;
+        pixels[(5 * 640) + x] = 0xffffff;
         EXPECT_EQ(0x21, screen_text::Recognize(current, standard, pixels));
     }
 }
 TEST_F(ScreenText, BrightnessThresholdIgnoresAlpha)
 {
     current[11] = 1;
-    for (auto color : {0x00808080u, 0xff808080u, 0xff000000u})
+    for (auto color : {0x00808080U, 0xff808080U, 0xff000000U})
     {
         pixels[0] = color;
         EXPECT_EQ(0x20, screen_text::Recognize(current, standard, pixels));
     }
-    for (auto color : {0x00818080u, 0xff818080u, 0x00ff8200u})
+    for (auto color : {0x00818080U, 0xff818080U, 0x00ff8200U})
     {
         pixels[0] = color;
         EXPECT_EQ(0x21, screen_text::Recognize(current, standard, pixels));
@@ -93,9 +97,15 @@ TEST_F(ScreenText, FullScreenRowsGapsCrLfTerminatorAndGuards)
     std::fill_n(pixels.begin() + 276 * 640, 640, 0xffffff);
     for (size_t row = 0; row < 26; ++row)
     {
-        const size_t y = row == 0 ? 0 : row == 25 ? 277 : 1 + row * 11;
+        const size_t Y = row == 0 ? 0 : row == 25 ? 277
+                                                  : 1 + (row * 11);
         for (size_t col = 0; col < 80; ++col)
-            if ((row + col) % 3 == 0) pixels[y * 640 + col * 8] = 0xffffff;
+        {
+            if ((row + col) % 3 == 0)
+            {
+                pixels[(Y * 640) + (col * 8)] = 0xffffff;
+            }
+        }
     }
     std::vector<uint8_t> output(screen_text::OutputSize + 2, 0xcd);
     ASSERT_TRUE(screen_text::Convert(current, standard, pixels, std::span(output).subspan(1, screen_text::OutputSize)));
@@ -105,7 +115,9 @@ TEST_F(ScreenText, FullScreenRowsGapsCrLfTerminatorAndGuards)
     for (size_t row = 0; row < 26; ++row)
     {
         for (size_t col = 0; col < 80; ++col)
+        {
             EXPECT_EQ((row + col) % 3 == 0 ? 'A' : ' ', output[1 + row * 82 + col]) << row << ':' << col;
+        }
         EXPECT_EQ('\r', output[1 + row * 82 + 80]);
         EXPECT_EQ('\n', output[1 + row * 82 + 81]);
     }

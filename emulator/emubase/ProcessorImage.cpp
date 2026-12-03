@@ -10,6 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Processor.h"
 #include "ImageSerialization.h"
+#include <cstdint>
+#include <span>
 
 //
 // CPU image format (64 bytes):
@@ -28,7 +30,10 @@ void CProcessor::SaveToImage(std::span<uint8_t, 64> image) const
     // Processor data                               // Offset Size
     image::Writer writer(image);
     writer.word(m_psw);
-    for (auto reg : m_R) writer.word(reg);
+    for (auto reg : m_R)
+    {
+        writer.word(reg);
+    }
     writer.word(m_savepc);
     writer.word(m_savepsw);
     writer.word(m_okStopped ? 1 : 0);
@@ -63,14 +68,20 @@ void CProcessor::SaveToImage(std::span<uint8_t, 64> image) const
     writer.byte(m_VIRQreset);                       //   29     1   VIRQ reset request
     //                                              //   30     2   Reserved
     writer.skip(2);
-    for (auto vector : m_virq) writer.word(vector);
+    for (auto vector : m_virq)
+    {
+        writer.word(vector);
+    }
 }
 
 void CProcessor::LoadFromImage(std::span<const uint8_t, 64> image)
 {
     image::Reader reader(image);
     m_psw = reader.word();
-    for (auto& reg : m_R) reg = reader.word();
+    for (auto& reg : m_R)
+    {
+        reg = reader.word();
+    }
     m_savepc = reader.word();
     m_savepsw = reader.word();
     m_okStopped = reader.word() != 0;
@@ -102,5 +113,8 @@ void CProcessor::LoadFromImage(std::span<const uint8_t, 64> image)
     m_VIRQreset = reader.byte();                    //   29     1   VIRQ reset request
     //                                              //   30     2   Reserved
     reader.skip(2);
-    for (auto& vector : m_virq) vector = reader.word();
+    for (auto& vector : m_virq)
+    {
+        vector = reader.word();
+    }
 }

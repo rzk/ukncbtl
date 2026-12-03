@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_FRAMECONTROL_H_INCLUDED
+#define UKNCBTL_EMULATOR_FRAMECONTROL_H_INCLUDED
 
 class BreakpointSet;
 class CMotherboard;
@@ -12,3 +13,5 @@ void CancelTemporaryBreakpoints(BreakpointSet& cpu, BreakpointSet& ppu);
 // The board borrows breakpoint storage, so both sets must outlive its next frame.
 [[nodiscard]] bool RunFrame(CMotherboard& board, BreakpointSet& cpu, BreakpointSet& ppu);
 }
+
+#endif // UKNCBTL_EMULATOR_FRAMECONTROL_H_INCLUDED

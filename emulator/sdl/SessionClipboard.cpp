@@ -3,6 +3,12 @@
 
 #include "ScreenTextCapture.h"
 #include <algorithm>
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
 
 namespace sdl_frontend
 {
@@ -32,10 +38,15 @@ bool Session::StartScreenTextCopy()
         if (smoke.clipboardSupersede)
         {
             return clipboardCopy.StartText([recognize = std::move(recognize), this] {
-                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-                while (!smoke.releaseScreenText.load() && std::chrono::steady_clock::now() < deadline)
+                const auto DEADLINE = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                while (!smoke.releaseScreenText.load() && std::chrono::steady_clock::now() < DEADLINE)
+                {
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                if (!smoke.releaseScreenText.load()) return std::optional<std::string>{};
+                }
+                if (!smoke.releaseScreenText.load())
+                {
+                    return std::optional<std::string>{};
+                }
                 return recognize();
             });
         }
@@ -50,26 +61,36 @@ bool Session::StartScreenTextCopy()
 
 bool Session::CollectClipboard([[maybe_unused]] bool duringFrame)
 {
-    while (const auto copied = clipboardCopy.Poll())
+    while (const auto COPIED = clipboardCopy.Poll())
     {
-        if (copied->outcome == ClipboardCopy::Outcome::failed)
-            ReportActionError(copied->kind == ClipboardCopy::Kind::image ? clipboardError : screenTextError);
-#ifdef UKNCBTL_TEST_HOOKS
-        if (smoke.copyScreenshot && copied->kind == ClipboardCopy::Kind::image)
+        if (COPIED->outcome == ClipboardCopy::Outcome::failed)
         {
-            if (smoke.clipboardDuringFrame ? (!duringFrame || frames != 0) : frames < 3) return false;
+            ReportActionError(COPIED->kind == ClipboardCopy::Kind::image ? clipboardError : screenTextError);
+        }
+#ifdef UKNCBTL_TEST_HOOKS
+        if (smoke.copyScreenshot && COPIED->kind == ClipboardCopy::Kind::image)
+        {
+            if (smoke.clipboardDuringFrame ? (!duringFrame || frames != 0) : frames < 3)
+            {
+                return false;
+            }
             if (smoke.clipboardSupersede)
             {
-                const std::unique_ptr<char, decltype(&SDL_free)> text(SDL_GetClipboardText(), SDL_free);
-                const bool expectedText = smoke.imGuiClipboard
-                                              ? text && std::string_view(text.get()) == SmokeTest::clipboardTestText
+                const std::unique_ptr<char, decltype(&SDL_free)> TEXT(SDL_GetClipboardText(), SDL_free);
+                const bool EXPECTED_TEXT = smoke.imGuiClipboard
+                                              ? TEXT && std::string_view(TEXT.get()) == SmokeTest::clipboardTestText
                                               : ScreenTextOnClipboard();
                 smoke.verifiedTestClipboard =
-                    copied->outcome == ClipboardCopy::Outcome::superseded && expectedText && !ImageOnClipboard();
+                    COPIED->outcome == ClipboardCopy::Outcome::superseded && EXPECTED_TEXT && !ImageOnClipboard();
             }
             else
-                smoke.verifiedTestClipboard = copied->outcome == ClipboardCopy::Outcome::copied && ImageOnClipboard();
-            if (!smoke.verifiedTestClipboard) return false;
+            {
+                smoke.verifiedTestClipboard = COPIED->outcome == ClipboardCopy::Outcome::copied && ImageOnClipboard();
+            }
+            if (!smoke.verifiedTestClipboard)
+            {
+                return false;
+            }
         }
 #endif
     }
@@ -83,9 +104,9 @@ bool Session::ImageOnClipboard()
 }
 bool Session::ScreenTextOnClipboard()
 {
-    const std::unique_ptr<char, decltype(&SDL_free)> text(SDL_GetClipboardText(), SDL_free);
-    const std::string_view contents(text ? text.get() : "");
-    return contents.ends_with("\r\n") && std::ranges::count(contents, '\n') == 26;
+    const std::unique_ptr<char, decltype(&SDL_free)> TEXT(SDL_GetClipboardText(), SDL_free);
+    const std::string_view CONTENTS(TEXT ? TEXT.get() : "");
+    return CONTENTS.ends_with("\r\n") && std::ranges::count(CONTENTS, '\n') == 26;
 }
 
 #endif

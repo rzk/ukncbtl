@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_ASYNCCLIPBOARD_H_INCLUDED
+#define UKNCBTL_EMULATOR_ASYNCCLIPBOARD_H_INCLUDED
 #include "BackgroundJob.h"
 #include "ScreenshotClipboard.h"
 #include <cstdint>
@@ -49,3 +50,5 @@ private:
     std::uint64_t nextOrder_ = 0, lastWritten_ = 0;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_ASYNCCLIPBOARD_H_INCLUDED

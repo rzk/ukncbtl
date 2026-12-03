@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_STEREOPCMBATCH_H_INCLUDED
+#define UKNCBTL_EMULATOR_STEREOPCMBATCH_H_INCLUDED
 
 #include <array>
 #include <bit>
@@ -18,7 +19,10 @@ public:
     // rejected until Reset and return false.
     [[nodiscard]] bool Push(uint16_t left, uint16_t right)
     {
-        if (used_ == bytes_.size()) return false;
+        if (used_ == bytes_.size())
+        {
+            return false;
+        }
         const auto put = [this](uint16_t sample) {
             bytes_[used_++] = std::bit_cast<char>(static_cast<uint8_t>(sample));
             bytes_[used_++] = std::bit_cast<char>(static_cast<uint8_t>(sample >> 8));
@@ -36,3 +40,5 @@ private:
     std::size_t used_ = 0;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_STEREOPCMBATCH_H_INCLUDED

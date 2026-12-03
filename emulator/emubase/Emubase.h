@@ -10,7 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 /// \file Emubase.h  Header for use of all emubase classes
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_EMUBASE_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_EMUBASE_H_INCLUDED
 
 #include <array>
 
@@ -142,7 +143,9 @@ public:
     void Periodic();                ///< Rotate disk; call it each 64 us -- 15625 times per second
     void SetTrace(bool okTrace) { m_okTrace = okTrace; }  // Set trace mode on/off
     void SetTraceCallback(FLOPPYTRACECALLBACK callback, void* context)
-    { m_traceCallback = callback; m_traceContext = callback ? context : nullptr; }
+    { m_traceCallback = callback;
+        m_traceContext = (callback != nullptr) ? context : nullptr;
+    }
 
 private:
     struct TrackReader;
@@ -150,10 +153,17 @@ private:
     bool m_readAheadUnavailable = false;
     [[nodiscard]] bool PrepareAttachment(int drive);
     void InstallImage(int drive, PreparedFloppyImage image);
-    [[nodiscard]] bool Tracing() const { return m_okTrace || m_traceCallback; }
+    [[nodiscard]] bool Tracing() const {
+        return m_okTrace || (m_traceCallback != nullptr);
+    }
     void Trace(std::wstring text) const;
     void ReportFailure(FloppyError error)
-    { if (!m_failure) m_failure = FloppyFailure{error, static_cast<int>(m_drive)}; }
+    {
+        if (!m_failure)
+        {
+            m_failure = FloppyFailure{.error = error, .slot = static_cast<int>(m_drive)};
+        }
+    }
     void PrepareTrack(int step = 0);
     bool FlushChanges();  ///< If current track was changed - save it
 };
@@ -205,7 +215,6 @@ public:
     [[nodiscard]] std::optional<HardDiskError> TakeHostFailure()
     { auto failure = m_hostFailure; m_hostFailure.reset(); return failure; }
 
-public:
     /// \brief Read word from the device port
     uint16_t ReadPort(uint16_t port);
     /// \brief Write word th the device port
@@ -229,3 +238,5 @@ private:
     void ContinueWrite();
     void IdentifyDrive();       ///< Prepare m_buffer for the IDENTIFY DRIVE command
 };
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_EMUBASE_H_INCLUDED

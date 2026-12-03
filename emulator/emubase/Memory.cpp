@@ -15,6 +15,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "MemoryWord.h"
 
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 
 CMemoryController::CMemoryController()
 {
@@ -37,12 +40,14 @@ void CMemoryController::UpdateMemoryMap()
 
     for (size_t device = 0; device < m_pDevices.size(); ++device)
     {
-        const CBusDevice* pDevice = m_pDevices[device];
-        uint8_t deviceIndex = static_cast<uint8_t>(device + 1) | ADDRTYPE_IO;
-        for (const auto& range : pDevice->GetAddressRanges())
+        const CBusDevice* p_device = m_pDevices[device];
+        uint8_t device_index = static_cast<uint8_t>(device + 1) | ADDRTYPE_IO;
+        for (const auto& range : p_device->GetAddressRanges())
         {
             for (uint32_t addr = range.start; addr < static_cast<uint32_t>(range.start) + range.length && addr < m_pMapping.size(); addr++)
-                m_pMapping[addr] = deviceIndex;
+            {
+                m_pMapping[addr] = device_index;
+            }
         }
     }
 }
@@ -51,11 +56,11 @@ void CMemoryController::UpdateMemoryMap()
 // To check if the address is valid: (addrtype != ADDRTYPE_IO) && (addrtype != ADDRTYPE_DENY)
 MemoryWordView CMemoryController::GetWordView(uint16_t address, bool okHaltMode, bool okExec) const
 {
-    uint16_t offset;
-    const int addrtype = TranslateAddress(address, okHaltMode, okExec, &offset, true);
+    uint16_t offset = 0;
+    const int ADDRTYPE = TranslateAddress(address, okHaltMode, okExec, &offset, true);
     uint16_t value = 0;
 
-    switch (addrtype)
+    switch (ADDRTYPE)
     {
     case ADDRTYPE_RAM0:
         value = m_pBoard->GetRAMWord(0, offset); break;
@@ -81,12 +86,12 @@ MemoryWordView CMemoryController::GetWordView(uint16_t address, bool okHaltMode,
         assert(false);  // Unexpected address type
         break;
     }
-    return {value, addrtype};
+    return {.value = value, .addressType = ADDRTYPE};
 }
 
 uint16_t CMemoryController::GetWord(uint16_t address, bool okHaltMode, bool okExec)
 {
-    uint16_t offset;
+    uint16_t offset = 0;
     int addrtype = TranslateAddress(address, okHaltMode, okExec, &offset);
 
     switch (addrtype)
@@ -122,7 +127,7 @@ uint16_t CMemoryController::GetWord(uint16_t address, bool okHaltMode, bool okEx
 
 uint8_t CMemoryController::GetByte(uint16_t address, bool okHaltMode)
 {
-    uint16_t offset;
+    uint16_t offset = 0;
     int addrtype = TranslateAddress(address, okHaltMode, false, &offset);
 
     switch (addrtype)
@@ -135,9 +140,13 @@ uint8_t CMemoryController::GetByte(uint16_t address, bool okHaltMode)
         return m_pBoard->GetRAMByte(2, offset);
     case ADDRTYPE_RAM12:
         if ((offset & 1) == 0)
+        {
             return m_pBoard->GetRAMByte(1, offset / 2);
+        }
         else
+        {
             return m_pBoard->GetRAMByte(2, offset / 2);
+        }
     case ADDRTYPE_ROM:
         return m_pBoard->GetROMByte(offset);
     case ADDRTYPE_IO:
@@ -159,7 +168,7 @@ uint8_t CMemoryController::GetByte(uint16_t address, bool okHaltMode)
 
 void CMemoryController::SetWord(uint16_t address, bool okHaltMode, uint16_t word)
 {
-    uint16_t offset;
+    uint16_t offset = 0;
     int addrtype = TranslateAddress(address, okHaltMode, false, &offset);
 
     switch (addrtype)
@@ -196,7 +205,7 @@ void CMemoryController::SetWord(uint16_t address, bool okHaltMode, uint16_t word
 
 void CMemoryController::SetByte(uint16_t address, bool okHaltMode, uint8_t byte)
 {
-    uint16_t offset;
+    uint16_t offset = 0;
     int addrtype = TranslateAddress(address, okHaltMode, false, &offset);
 
     switch (addrtype)
@@ -212,9 +221,13 @@ void CMemoryController::SetByte(uint16_t address, bool okHaltMode, uint8_t byte)
         return;
     case ADDRTYPE_RAM12:
         if ((offset & 1) == 0)
+        {
             m_pBoard->SetRAMByte(1, offset / 2, byte);
+        }
         else
+        {
             m_pBoard->SetRAMByte(2, offset / 2, byte);
+        }
         return;
     case ADDRTYPE_IO:
         SetPortByte(address, byte);

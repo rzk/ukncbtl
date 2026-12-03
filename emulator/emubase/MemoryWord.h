@@ -8,7 +8,8 @@ See the GNU Lesser General Public License for more details.
     You should have received a copy of the GNU Lesser General Public License along with
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_MEMORYWORD_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_MEMORYWORD_H_INCLUDED
 
 #include <cstdint>
 
@@ -19,3 +20,5 @@ constexpr uint16_t MakeWord(uint8_t low, uint8_t high)
     return static_cast<uint16_t>(low | (static_cast<uint16_t>(high) << 8));
 }
 }
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_MEMORYWORD_H_INCLUDED

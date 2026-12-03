@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 #include <chrono>
 #include <utility>
+#include <cstdint>
+#include <optional>
 
 using namespace std::chrono_literals;
 
@@ -38,47 +40,47 @@ TEST(FramePacing, RemainingDelayClampsNegativeElapsedAndStopsAtDeadline)
 
 TEST(FramePacing, SupportedSpeedsAndAudioRatiosMatchLegacyBehavior)
 {
-    for (const auto [speed, ratio] : {std::pair{0, 5.0f}, std::pair{1, 1.0f}, std::pair{2, 2.0f},
-        std::pair{3, 4.0f}, std::pair{0x7fff, 0.5f}, std::pair{0x7ffe, 0.25f}, std::pair{0x7ffd, 0.1f}})
+    for (const auto [SPEED, RATIO] : {std::pair{0, 5.0F}, std::pair{1, 1.0F}, std::pair{2, 2.0F},
+             std::pair{3, 4.0F}, std::pair{0x7fff, 0.5F}, std::pair{0x7ffe, 0.25F}, std::pair{0x7ffd, 0.1F}})
     {
-        EXPECT_TRUE(frame_pacing::IsSupportedSpeed(static_cast<std::uint16_t>(speed)));
-        EXPECT_FLOAT_EQ(frame_pacing::AudioRatio(static_cast<std::uint16_t>(speed)), ratio);
+        EXPECT_TRUE(frame_pacing::IsSupportedSpeed(static_cast<std::uint16_t>(SPEED)));
+        EXPECT_FLOAT_EQ(frame_pacing::AudioRatio(static_cast<std::uint16_t>(SPEED)), RATIO);
     }
     EXPECT_FALSE(frame_pacing::IsSupportedSpeed(4));
-    EXPECT_FLOAT_EQ(frame_pacing::AudioRatio(4), 1.0f);
+    EXPECT_FLOAT_EQ(frame_pacing::AudioRatio(4), 1.0F);
 }
 
 TEST(FramePacing, SchedulerKeepsUiResponsiveAndRunsFramesAtSelectedRate)
 {
-    const frame_pacing::Clock::time_point start{};
-    frame_pacing::Scheduler scheduler(start);
-    ASSERT_TRUE(scheduler.Due(start));
-    scheduler.FrameStarted(start, 0x7ffd, 50);
-    EXPECT_FALSE(scheduler.Due(start + 199ms));
-    EXPECT_EQ(scheduler.Delay(start, 0x7ffd, true), 20ms);
-    EXPECT_EQ(scheduler.Delay(start + 195ms, 0x7ffd, true), 5ms);
-    EXPECT_TRUE(scheduler.Due(start + 200ms));
-    EXPECT_EQ(scheduler.Delay(start + 200ms, 0x7ffd, true), 0ms);
-    scheduler.Restart(start + 300ms);
-    EXPECT_TRUE(scheduler.Due(start + 300ms));
-    scheduler.FrameStarted(start + 300ms, 3, 50);
-    EXPECT_EQ(scheduler.Delay(start + 300ms, 3, true), 5ms);
-    EXPECT_EQ(scheduler.Delay(start + 300ms, 3, false), 20ms);
-    scheduler.FrameStarted(start + 400ms, 0, 50);
-    EXPECT_EQ(scheduler.Delay(start + 400ms, 0, true), 0ms);
+    const frame_pacing::Clock::time_point START{};
+    frame_pacing::Scheduler scheduler(START);
+    ASSERT_TRUE(scheduler.Due(START));
+    scheduler.FrameStarted(START, 0x7ffd, 50);
+    EXPECT_FALSE(scheduler.Due(START + 199ms));
+    EXPECT_EQ(scheduler.Delay(START, 0x7ffd, true), 20ms);
+    EXPECT_EQ(scheduler.Delay(START + 195ms, 0x7ffd, true), 5ms);
+    EXPECT_TRUE(scheduler.Due(START + 200ms));
+    EXPECT_EQ(scheduler.Delay(START + 200ms, 0x7ffd, true), 0ms);
+    scheduler.Restart(START + 300ms);
+    EXPECT_TRUE(scheduler.Due(START + 300ms));
+    scheduler.FrameStarted(START + 300ms, 3, 50);
+    EXPECT_EQ(scheduler.Delay(START + 300ms, 3, true), 5ms);
+    EXPECT_EQ(scheduler.Delay(START + 300ms, 3, false), 20ms);
+    scheduler.FrameStarted(START + 400ms, 0, 50);
+    EXPECT_EQ(scheduler.Delay(START + 400ms, 0, true), 0ms);
 }
 
 TEST(FramePacing, LateWakeupsDoNotAccumulateAndLongStallsHaveBoundedCatchup)
 {
-    const frame_pacing::Clock::time_point start{};
-    frame_pacing::Scheduler scheduler(start);
-    scheduler.FrameStarted(start, 1, 50);
-    scheduler.FrameStarted(start + 22ms, 1, 50);
-    EXPECT_TRUE(scheduler.Due(start + 40ms));
-    scheduler.FrameStarted(start + 1s, 1, 50);
-    EXPECT_TRUE(scheduler.Due(start + 1s));
-    scheduler.FrameStarted(start + 1s, 1, 50);
-    scheduler.FrameStarted(start + 1s, 1, 50);
-    scheduler.FrameStarted(start + 1s, 1, 50);
-    EXPECT_FALSE(scheduler.Due(start + 1s));
+    const frame_pacing::Clock::time_point START{};
+    frame_pacing::Scheduler scheduler(START);
+    scheduler.FrameStarted(START, 1, 50);
+    scheduler.FrameStarted(START + 22ms, 1, 50);
+    EXPECT_TRUE(scheduler.Due(START + 40ms));
+    scheduler.FrameStarted(START + 1s, 1, 50);
+    EXPECT_TRUE(scheduler.Due(START + 1s));
+    scheduler.FrameStarted(START + 1s, 1, 50);
+    scheduler.FrameStarted(START + 1s, 1, 50);
+    scheduler.FrameStarted(START + 1s, 1, 50);
+    EXPECT_FALSE(scheduler.Due(START + 1s));
 }

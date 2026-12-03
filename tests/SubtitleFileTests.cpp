@@ -8,6 +8,10 @@
 #include <filesystem>
 #include <fstream>
 #include <vector>
+#include <cstddef>
+#include <ios>
+#include <string>
+#include <system_error>
 
 namespace
 {
@@ -17,8 +21,8 @@ protected:
     std::filesystem::path directory, path;
     void SetUp() override
     {
-        const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-        directory = std::filesystem::temp_directory_path() / ("ukncbtl-subtitles-" + suffix);
+        const auto SUFFIX = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        directory = std::filesystem::temp_directory_path() / ("ukncbtl-subtitles-" + SUFFIX);
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.lst");
     }
@@ -32,7 +36,10 @@ protected:
     {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
         ASSERT_TRUE(file);
-        if (!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!bytes.empty())
+        {
+            file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        }
         ASSERT_TRUE(file);
     }
 };
@@ -44,11 +51,14 @@ TEST_F(SubtitleFileTest, LoadsUtf16WithOrWithoutBomAtUnicodePath)
     for (bool bom : {true, false})
     {
         auto content = *bytes;
-        if (!bom) content.erase(content.begin(), content.begin() + 2);
+        if (!bom)
+        {
+            content.erase(content.begin(), content.begin() + 2);
+        }
         Write(content);
         auto result = subtitles::LoadFile(path);
         ASSERT_TRUE(result);
-        ASSERT_EQ(result->size(), 2u);
+        ASSERT_EQ(result->size(), 2U);
         EXPECT_EQ((*result)[0].address, 8);
         EXPECT_EQ((*result)[0].comment, L";\u041f\u0440\u0438\u0432\u0435\u0442");
         EXPECT_EQ((*result)[1].type, DisasmSubtitleType::comment | DisasmSubtitleType::data);
@@ -59,17 +69,17 @@ TEST_F(SubtitleFileTest, LoadsUtf16WithOrWithoutBomAtUnicodePath)
 TEST_F(SubtitleFileTest, PreservesEmptyBomAndFirstNulBehavior)
 {
     Write({0xff, 0xfe});
-    const auto bomOnly = subtitles::LoadFile(path);
-    ASSERT_TRUE(bomOnly);
-    EXPECT_TRUE(bomOnly->empty());
+    const auto BOM_ONLY = subtitles::LoadFile(path);
+    ASSERT_TRUE(BOM_ONLY);
+    EXPECT_TRUE(BOM_ONLY->empty());
     Write({});
-    const auto empty = subtitles::LoadFile(path);
-    ASSERT_FALSE(empty);
-    EXPECT_EQ(empty.error(), subtitles::FileError::parse_failed);
+    const auto EMPTY = subtitles::LoadFile(path);
+    ASSERT_FALSE(EMPTY);
+    EXPECT_EQ(EMPTY.error(), subtitles::FileError::parse_failed);
     Write({0xff, 0xfe, 0, 0, 0, 0xd8});
-    const auto terminated = subtitles::LoadFile(path);
-    ASSERT_TRUE(terminated);
-    EXPECT_TRUE(terminated->empty());
+    const auto TERMINATED = subtitles::LoadFile(path);
+    ASSERT_TRUE(TERMINATED);
+    EXPECT_TRUE(TERMINATED->empty());
 }
 
 TEST_F(SubtitleFileTest, RejectsInvalidEncodingAndMalformedAddress)
@@ -78,39 +88,42 @@ TEST_F(SubtitleFileTest, RejectsInvalidEncodingAndMalformedAddress)
              {0x31}, {0xfe, 0xff, 0, 0x31}, {0xff, 0xfe, 0, 0xd8}})
     {
         Write(bytes);
-        const auto result = subtitles::LoadFile(path);
-        ASSERT_FALSE(result);
-        EXPECT_EQ(result.error(), subtitles::FileError::invalid_encoding);
+        const auto RESULT = subtitles::LoadFile(path);
+        ASSERT_FALSE(RESULT);
+        EXPECT_EQ(RESULT.error(), subtitles::FileError::invalid_encoding);
     }
-    const auto badAddress = ini_encoding::Encode(L"8 ;bad", ini_encoding::Encoding::utf16_le);
-    ASSERT_TRUE(badAddress);
-    Write(*badAddress);
-    const auto result = subtitles::LoadFile(path);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), subtitles::FileError::parse_failed);
+    const auto BAD_ADDRESS = ini_encoding::Encode(L"8 ;bad", ini_encoding::Encoding::utf16_le);
+    ASSERT_TRUE(BAD_ADDRESS);
+    Write(*BAD_ADDRESS);
+    const auto RESULT = subtitles::LoadFile(path);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), subtitles::FileError::parse_failed);
 }
 
 TEST_F(SubtitleFileTest, EnforcesSizeLimitAndReportsMissingFile)
 {
-    const auto missing = subtitles::LoadFile(path);
-    ASSERT_FALSE(missing);
-    EXPECT_EQ(missing.error(), subtitles::FileError::open_failed);
+    const auto MISSING = subtitles::LoadFile(path);
+    ASSERT_FALSE(MISSING);
+    EXPECT_EQ(MISSING.error(), subtitles::FileError::open_failed);
     std::vector<std::uint8_t> bytes(1024 * 1024, 0);
-    for (std::size_t i = 0; i < bytes.size(); i += 2) bytes[i] = ' ';
+    for (std::size_t i = 0; i < bytes.size(); i += 2)
+    {
+        bytes[i] = ' ';
+    }
     Write(bytes);
     EXPECT_TRUE(subtitles::LoadFile(path));
     bytes.push_back(0);
     Write(bytes);
-    const auto oversized = subtitles::LoadFile(path);
-    ASSERT_FALSE(oversized);
-    EXPECT_EQ(oversized.error(), subtitles::FileError::too_large);
+    const auto OVERSIZED = subtitles::LoadFile(path);
+    ASSERT_FALSE(OVERSIZED);
+    EXPECT_EQ(OVERSIZED.error(), subtitles::FileError::too_large);
 }
 
 TEST_F(SubtitleFileTest, AsyncReadOwnsParsedItemsAndReservesPath)
 {
-    const auto bytes = ini_encoding::Encode(L"10 .WORD ;first\r\n", ini_encoding::Encoding::utf16_le);
-    ASSERT_TRUE(bytes);
-    Write(*bytes);
+    const auto BYTES = ini_encoding::Encode(L"10 .WORD ;first\r\n", ini_encoding::Encoding::utf16_le);
+    ASSERT_TRUE(BYTES);
+    Write(*BYTES);
     subtitles::AsyncLoad load;
     ASSERT_TRUE(load.Start(path));
     EXPECT_TRUE(load.Pending());
@@ -121,7 +134,7 @@ TEST_F(SubtitleFileTest, AsyncReadOwnsParsedItemsAndReservesPath)
     EXPECT_FALSE(result->cancelled);
     EXPECT_EQ(result->path, path);
     ASSERT_TRUE(result->items);
-    ASSERT_EQ(result->items->size(), 1u);
+    ASSERT_EQ(result->items->size(), 1U);
     EXPECT_EQ((*result->items)[0].comment, L";first");
     Write({0xff, 0xfe});
     EXPECT_EQ((*result->items)[0].comment, L";first");

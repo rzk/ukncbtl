@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SCREENTEXTCAPTURE_H_INCLUDED
+#define UKNCBTL_EMULATOR_SCREENTEXTCAPTURE_H_INCLUDED
 #include "ScreenText.h"
 #include "VideoDecoder.h"
 #include <array>
@@ -22,3 +23,5 @@ void Capture(CMotherboard& board, CaptureInput& input);
 [[nodiscard]] std::optional<std::string> Recognize(const CaptureInput& input);
 [[nodiscard]] std::optional<std::string> Capture(CMotherboard& board);
 }
+
+#endif // UKNCBTL_EMULATOR_SCREENTEXTCAPTURE_H_INCLUDED

@@ -8,7 +8,8 @@ See the GNU Lesser General Public License for more details.
     You should have received a copy of the GNU Lesser General Public License along with
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_WAVPCMFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_WAVPCMFILE_H_INCLUDED
 
 #include <cstddef>
 #include <cstdint>
@@ -81,3 +82,5 @@ private:
     uint32_t position_ = 0;
     bool writing_ = false;
 };
+
+#endif // UKNCBTL_EMULATOR_UTIL_WAVPCMFILE_H_INCLUDED

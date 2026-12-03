@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_FRAMEPACING_H_INCLUDED
+#define UKNCBTL_EMULATOR_FRAMEPACING_H_INCLUDED
 
 #include <chrono>
 #include <cstdint>
@@ -36,3 +37,5 @@ private:
     Clock::time_point next_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_FRAMEPACING_H_INCLUDED

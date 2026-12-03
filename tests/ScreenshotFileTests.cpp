@@ -12,6 +12,13 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <cstddef>
+#include <cstdint>
+#include <ios>
+#include <optional>
+#include <system_error>
+#include <utility>
+#include <variant>
 
 namespace
 {
@@ -25,21 +32,21 @@ TEST(ScreenshotFile, AddsOnlyMissingExtensionsAccordingToSelectedFormat)
     EXPECT_EQ(screenshot_file::WithDefaultExtension(".bmp", Format::png), std::filesystem::path(".bmp"));
     EXPECT_EQ(screenshot_file::WithDefaultExtension(".PnG", Format::bmp), std::filesystem::path(".PnG"));
     EXPECT_TRUE(screenshot_file::WithDefaultExtension({}, Format::png).empty());
-    const std::filesystem::path unicode(u8"\u65e5\u672c");
-    EXPECT_EQ(screenshot_file::WithDefaultExtension(unicode, Format::png), std::filesystem::path(u8"\u65e5\u672c.png"));
+    const std::filesystem::path UNICODE(u8"\u65e5\u672c");
+    EXPECT_EQ(screenshot_file::WithDefaultExtension(UNICODE, Format::png), std::filesystem::path(u8"\u65e5\u672c.png"));
 }
 
 class ScreenshotFileTest : public testing::Test
 {
 protected:
-    const screenshot_image::Image image{2, 2, {0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff}};
-    std::filesystem::path directory;
-    void SetUp() override
-    {
-        directory = std::filesystem::temp_directory_path() /
-            ("ukncbtl-screenshot-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-        ASSERT_TRUE(std::filesystem::create_directory(directory));
-    }
+  const screenshot_image::Image image{.width = 2, .height = 2, .pixels = {0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff}};
+  std::filesystem::path directory;
+  void SetUp() override
+  {
+      directory = std::filesystem::temp_directory_path() /
+                  ("ukncbtl-screenshot-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+      ASSERT_TRUE(std::filesystem::create_directory(directory));
+  }
     void TearDown() override
     {
         std::error_code error;
@@ -59,113 +66,119 @@ TEST_F(ScreenshotFileTest, SavesBmpAndPngWithExpectedPixels)
 {
     for (const bool bmp : {false, true})
     {
-        const auto path = directory / std::filesystem::path(bmp ? u8"\u65e5\u672c.BMP" : u8"\u65e5\u672c.dat");
-        ASSERT_TRUE(screenshot_file::Save(path, image));
-        const auto bytes = Read(path);
-        ASSERT_GT(bytes.size(), 8u);
-        if (bmp) { EXPECT_EQ(bytes[0], 'B'); EXPECT_EQ(bytes[1], 'M'); }
-        else { EXPECT_EQ(static_cast<unsigned char>(bytes[0]), 0x89); EXPECT_EQ(bytes[1], 'P'); }
-        SDL_IOStream* io = SDL_IOFromConstMem(bytes.data(), bytes.size());
+        const auto PATH = directory / std::filesystem::path(bmp ? u8"\u65e5\u672c.BMP" : u8"\u65e5\u672c.dat");
+        ASSERT_TRUE(screenshot_file::Save(PATH, image));
+        const auto BYTES = Read(PATH);
+        ASSERT_GT(BYTES.size(), 8U);
+        if (bmp) { EXPECT_EQ(BYTES[0], 'B'); EXPECT_EQ(BYTES[1], 'M'); }
+        else { EXPECT_EQ(static_cast<unsigned char>(BYTES[0]), 0x89); EXPECT_EQ(BYTES[1], 'P'); }
+        SDL_IOStream* io = SDL_IOFromConstMem(BYTES.data(), BYTES.size());
         ASSERT_NE(io, nullptr) << SDL_GetError();
-        const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> decoded(
+        const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> DECODED(
             bmp ? SDL_LoadBMP_IO(io, true) : SDL_LoadPNG_IO(io, true), SDL_DestroySurface);
-        ASSERT_TRUE(decoded) << SDL_GetError();
-        EXPECT_EQ(decoded->w, 2);
-        EXPECT_EQ(decoded->h, 2);
+        ASSERT_TRUE(DECODED) << SDL_GetError();
+        EXPECT_EQ(DECODED->w, 2);
+        EXPECT_EQ(DECODED->h, 2);
         Uint8 r = 0, g = 0, b = 0, a = 0;
-        ASSERT_TRUE(SDL_ReadSurfacePixel(decoded.get(), 0, 0, &r, &g, &b, &a));
+        ASSERT_TRUE(SDL_ReadSurfacePixel(DECODED.get(), 0, 0, &r, &g, &b, &a));
         EXPECT_EQ(r, 0); EXPECT_EQ(g, 0); EXPECT_EQ(b, 255); EXPECT_EQ(a, 255);
-        ASSERT_TRUE(SDL_ReadSurfacePixel(decoded.get(), 0, 1, &r, &g, &b, &a));
+        ASSERT_TRUE(SDL_ReadSurfacePixel(DECODED.get(), 0, 1, &r, &g, &b, &a));
         EXPECT_EQ(r, 255); EXPECT_EQ(g, 0); EXPECT_EQ(b, 0); EXPECT_EQ(a, 255);
     }
 }
 
 TEST_F(ScreenshotFileTest, AsyncSaveOwnsImageAndReservesOneJobUntilCollected)
 {
-    const auto path = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
+    const auto PATH = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
     screenshot_file::AsyncSave save;
     auto copy = image;
-    ASSERT_TRUE(save.Start(path, std::move(copy)));
+    ASSERT_TRUE(save.Start(PATH, std::move(copy)));
     EXPECT_TRUE(save.Pending());
-    EXPECT_EQ(save.Path(), path);
-    EXPECT_FALSE(save.Start(path, image));
-    const auto result = save.Finish();
-    ASSERT_TRUE(result.has_value());
-    EXPECT_TRUE(*result);
+    EXPECT_EQ(save.Path(), PATH);
+    EXPECT_FALSE(save.Start(PATH, image));
+    const auto RESULT = save.Finish();
+    ASSERT_TRUE(RESULT.has_value());
+    EXPECT_TRUE(*RESULT);
     EXPECT_FALSE(save.Pending());
     EXPECT_FALSE(save.Finish().has_value());
-    const auto bytes = Read(path);
-    ASSERT_GT(bytes.size(), 2u);
-    EXPECT_EQ(bytes[0], 'B'); EXPECT_EQ(bytes[1], 'M');
+    const auto BYTES = Read(PATH);
+    ASSERT_GT(BYTES.size(), 2U);
+    EXPECT_EQ(BYTES[0], 'B'); EXPECT_EQ(BYTES[1], 'M');
 }
 
 TEST_F(ScreenshotFileTest, AsyncSaveReportsFailureAndCanBeReused)
 {
-    const auto path = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
+    const auto PATH = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
     screenshot_file::AsyncSave save;
-    ASSERT_TRUE(save.Start(path, screenshot_image::Image{2, 2, {0}}));
-    const auto failed = save.Finish();
-    ASSERT_TRUE(failed.has_value()); EXPECT_FALSE(*failed);
-    ASSERT_TRUE(save.Start(path, image));
-    const auto succeeded = save.Finish();
-    ASSERT_TRUE(succeeded.has_value()); EXPECT_TRUE(*succeeded);
+    ASSERT_TRUE(save.Start(PATH, screenshot_image::Image{2, 2, {0}}));
+    const auto FAILED = save.Finish();
+    ASSERT_TRUE(FAILED.has_value()); EXPECT_FALSE(*FAILED);
+    ASSERT_TRUE(save.Start(PATH, image));
+    const auto SUCCEEDED = save.Finish();
+    ASSERT_TRUE(SUCCEEDED.has_value()); EXPECT_TRUE(*SUCCEEDED);
 }
 
 TEST_F(ScreenshotFileTest, AsyncSaveScalesOwnedPixelsAndPreservesDestinationOnFailure)
 {
-    const auto path = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
+    const auto PATH = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
     std::vector<std::uint32_t> pixels(video::Width * video::Height, 0x123456);
     pixels.front() = 0xabcdef;
-    const auto expected = screenshot_image::Prepare(pixels, 3);
-    ASSERT_TRUE(expected);
+    const auto EXPECTED = screenshot_image::Prepare(pixels, 3);
+    ASSERT_TRUE(EXPECTED);
     screenshot_file::AsyncSave save;
-    ASSERT_TRUE(save.StartScaled(path, pixels, 3));
+    ASSERT_TRUE(save.StartScaled(PATH, pixels, 3));
     pixels.assign(pixels.size(), 0);
     ASSERT_EQ(save.Finish(), std::optional<bool>(true));
-    const auto asynchronous = Read(path);
-    ASSERT_TRUE(screenshot_file::Save(path, *expected));
-    EXPECT_EQ(Read(path), asynchronous);
-    ASSERT_TRUE(save.StartScaled(path, {}, 3));
+    const auto ASYNCHRONOUS = Read(PATH);
+    ASSERT_TRUE(screenshot_file::Save(PATH, *EXPECTED));
+    EXPECT_EQ(Read(PATH), ASYNCHRONOUS);
+    ASSERT_TRUE(save.StartScaled(PATH, {}, 3));
     ASSERT_EQ(save.Finish(), std::optional<bool>(false));
-    EXPECT_EQ(Read(path), asynchronous);
+    EXPECT_EQ(Read(PATH), ASYNCHRONOUS);
 }
 
 TEST_F(ScreenshotFileTest, AsyncSaveDestructorWaitsForPendingWrite)
 {
-    const auto path = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
-    { screenshot_file::AsyncSave save; ASSERT_TRUE(save.Start(path, image)); }
-    EXPECT_GT(Read(path).size(), 2u);
+    const auto PATH = directory / std::filesystem::path(u8"\u65e5\u672c.BMP");
+    { screenshot_file::AsyncSave save; ASSERT_TRUE(save.Start(PATH, image)); }
+    EXPECT_GT(Read(PATH).size(), 2U);
 }
 
 TEST_F(ScreenshotFileTest, ReportsEncoderErrorsWithoutOverwritingForInvalidPixels)
 {
     for (const bool bmp : {false, true})
     {
-        const auto path = directory / std::filesystem::path(bmp ? u8"\u65e5\u672c.BMP" : u8"\u65e5\u672c.dat");
-        ASSERT_TRUE(screenshot_file::Save(path, image));
-        const auto original = Read(path);
-        const screenshot_image::Image invalid{2, 2, {0}};
-        const auto result = screenshot_file::Save(path, invalid);
-        ASSERT_FALSE(result);
-        if (bmp) EXPECT_EQ(std::get<bmp_file::Error>(result.error()), bmp_file::Error::invalid_input);
-        else EXPECT_EQ(std::get<png_file::Error>(result.error()), png_file::Error::invalid_input);
-        EXPECT_EQ(Read(path), original);
+        const auto PATH = directory / std::filesystem::path(bmp ? u8"\u65e5\u672c.BMP" : u8"\u65e5\u672c.dat");
+        ASSERT_TRUE(screenshot_file::Save(PATH, image));
+        const auto ORIGINAL = Read(PATH);
+        const screenshot_image::Image INVALID{.width = 2, .height = 2, .pixels = {0}};
+        const auto RESULT = screenshot_file::Save(PATH, INVALID);
+        ASSERT_FALSE(RESULT);
+        if (bmp)
+        {
+            EXPECT_EQ(std::get<bmp_file::Error>(RESULT.error()), bmp_file::Error::invalid_input);
+        }
+        else
+        {
+            EXPECT_EQ(std::get<png_file::Error>(RESULT.error()), png_file::Error::invalid_input);
+        }
+        EXPECT_EQ(Read(PATH), ORIGINAL);
     }
 }
 
 TEST_F(ScreenshotFileTest, FailedReplacementPreservesDestinationDirectory)
 {
-    const auto occupied = directory / "occupied.bmp";
-    ASSERT_TRUE(std::filesystem::create_directory(occupied));
-    { std::ofstream file(occupied / "keep"); file << "safe"; }
-    const auto result = screenshot_file::Save(occupied, image);
-    ASSERT_FALSE(result);
-    ASSERT_TRUE(std::holds_alternative<staged_file::Error>(result.error()));
-    EXPECT_EQ(std::get<staged_file::Error>(result.error()), staged_file::Error::replace_failed);
-    EXPECT_TRUE(std::filesystem::exists(occupied / "keep"));
+    const auto OCCUPIED = directory / "occupied.bmp";
+    ASSERT_TRUE(std::filesystem::create_directory(OCCUPIED));
+    { std::ofstream file(OCCUPIED / "keep"); file << "safe"; }
+    const auto RESULT = screenshot_file::Save(OCCUPIED, image);
+    ASSERT_FALSE(RESULT);
+    ASSERT_TRUE(std::holds_alternative<staged_file::Error>(RESULT.error()));
+    EXPECT_EQ(std::get<staged_file::Error>(RESULT.error()), staged_file::Error::replace_failed);
+    EXPECT_TRUE(std::filesystem::exists(OCCUPIED / "keep"));
     std::error_code error;
-    std::filesystem::remove(occupied / "keep", error);
-    std::filesystem::remove(occupied, error);
+    std::filesystem::remove(OCCUPIED / "keep", error);
+    std::filesystem::remove(OCCUPIED, error);
 }
 
 TEST_F(ScreenshotFileTest, PreparedFrameProducesMatchingFileAndClipboardImages)
@@ -175,24 +188,28 @@ TEST_F(ScreenshotFileTest, PreparedFrameProducesMatchingFileAndClipboardImages)
     struct Quit { ~Quit() { SDL_Quit(); } } quit;
     std::vector<std::uint32_t> source(video::Width * video::Height);
     for (int y = 0; y < video::Height; ++y)
+    {
         for (int x = 0; x < video::Width; ++x)
-            source[y * video::Width + x] = y < video::Height / 2 ? 0x00ff0000 : 0x000000ff;
-    const auto capture = screenshot_image::Prepare(source, 0);
-    ASSERT_TRUE(capture);
-    const auto path = directory / std::filesystem::path(u8"\u65e5\u672c.dat");
-    ASSERT_TRUE(screenshot_file::Save(path, *capture));
-    ASSERT_TRUE(screenshot_clipboard::SetImage(*capture)) << SDL_GetError();
-    const auto fileBytes = Read(path);
-    std::size_t clipboardSize = 0;
-    const std::unique_ptr<void, decltype(&SDL_free)> clipboard(
-        SDL_GetClipboardData("image/bmp", &clipboardSize), SDL_free);
-    ASSERT_TRUE(clipboard);
-    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> png(
-        SDL_LoadPNG_IO(SDL_IOFromConstMem(fileBytes.data(), fileBytes.size()), true), SDL_DestroySurface);
+        {
+            source[(y * video::Width) + x] = y < video::Height / 2 ? 0x00ff0000 : 0x000000ff;
+        }
+    }
+    const auto CAPTURE = screenshot_image::Prepare(source, 0);
+    ASSERT_TRUE(CAPTURE);
+    const auto PATH = directory / std::filesystem::path(u8"\u65e5\u672c.dat");
+    ASSERT_TRUE(screenshot_file::Save(PATH, *CAPTURE));
+    ASSERT_TRUE(screenshot_clipboard::SetImage(*CAPTURE)) << SDL_GetError();
+    const auto FILE_BYTES = Read(PATH);
+    std::size_t clipboard_size = 0;
+    const std::unique_ptr<void, decltype(&SDL_free)> CLIPBOARD(
+        SDL_GetClipboardData("image/bmp", &clipboard_size), SDL_free);
+    ASSERT_TRUE(CLIPBOARD);
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> PNG(
+        SDL_LoadPNG_IO(SDL_IOFromConstMem(FILE_BYTES.data(), FILE_BYTES.size()), true), SDL_DestroySurface);
     const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> bmp(
-        SDL_LoadBMP_IO(SDL_IOFromConstMem(clipboard.get(), clipboardSize), true), SDL_DestroySurface);
-    ASSERT_TRUE(png); ASSERT_TRUE(bmp);
-    for (auto* surface : {png.get(), bmp.get()})
+        SDL_LoadBMP_IO(SDL_IOFromConstMem(CLIPBOARD.get(), clipboard_size), true), SDL_DestroySurface);
+    ASSERT_TRUE(PNG); ASSERT_TRUE(bmp);
+    for (auto* surface : {PNG.get(), bmp.get()})
     {
         EXPECT_EQ(surface->w, video::Width);
         EXPECT_EQ(surface->h, video::Height);

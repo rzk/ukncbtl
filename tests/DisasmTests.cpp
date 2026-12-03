@@ -1,4 +1,4 @@
-﻿/*  This file is part of UKNCBTL.
+/*  This file is part of UKNCBTL.
     UKNCBTL is free software: you can redistribute it and/or modify it under the terms
 of the GNU Lesser General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
@@ -17,6 +17,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <cwchar>
 #include <iterator>
 #include "emubase/Emubase.h"
+#include <cstdint>
 
 namespace
 {
@@ -37,13 +38,13 @@ void CheckCases(const DisasmCase* cases, size_t count)
         const DisasmCase& c = cases[i];
 
         wchar_t msg[80];
-        std::swprintf(msg, std::size(msg), L"opcode %06o at %06o", (unsigned int) c.words[0], (unsigned int) c.addr);
+        std::swprintf(msg, std::size(msg), L"opcode %06o at %06o", static_cast<unsigned int>(c.words[0]), static_cast<unsigned int>(c.addr));
 
-        const auto decoded = DisassembleInstruction(c.words, c.addr);
-        ASSERT_TRUE(decoded.has_value()) << msg;
-        ASSERT_STREQ(c.instr, decoded->mnemonic.c_str()) << msg;
-        ASSERT_STREQ(c.arg, decoded->argument.c_str()) << msg;
-        ASSERT_EQ(c.length, static_cast<unsigned int>(decoded->length)) << msg;
+        const auto DECODED = DisassembleInstruction(c.words, c.addr);
+        ASSERT_TRUE(DECODED.has_value()) << msg;
+        ASSERT_STREQ(c.instr, DECODED->mnemonic.c_str()) << msg;
+        ASSERT_STREQ(c.arg, DECODED->argument.c_str()) << msg;
+        ASSERT_EQ(c.length, static_cast<unsigned int>(DECODED->length)) << msg;
     }
 }
 
@@ -58,10 +59,10 @@ void CheckJumpCases(const JumpCase* cases, size_t count)
     for (size_t i = 0; i < count; i++)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) cases[i].words[0]);
-        const auto delta = Disasm_CheckForJump(cases[i].words, 01000);  // address does not matter here
-        ASSERT_TRUE(delta.has_value()) << msg;
-        ASSERT_EQ(cases[i].delta, *delta) << msg;
+        std::swprintf(msg, std::size(msg), L"opcode %06o", static_cast<unsigned int>(cases[i].words[0]));
+        const auto DELTA = Disasm_CheckForJump(cases[i].words, 01000);  // address does not matter here
+        ASSERT_TRUE(DELTA.has_value()) << msg;
+        ASSERT_EQ(cases[i].delta, *DELTA) << msg;
     }
 }
 
@@ -77,10 +78,10 @@ void CheckAbsoluteJumpCases(const AbsoluteJumpCase* cases, size_t count)
     for (size_t i = 0; i < count; i++)
     {
         wchar_t msg[60];
-        std::swprintf(msg, std::size(msg), L"opcode %06o at %06o", (unsigned int) cases[i].words[0], (unsigned int) cases[i].addr);
-        const auto delta = Disasm_CheckForJump(cases[i].words, cases[i].addr);
-        ASSERT_TRUE(delta.has_value()) << msg;
-        ASSERT_EQ(cases[i].delta, *delta) << msg;
+        std::swprintf(msg, std::size(msg), L"opcode %06o at %06o", static_cast<unsigned int>(cases[i].words[0]), static_cast<unsigned int>(cases[i].addr));
+        const auto DELTA = Disasm_CheckForJump(cases[i].words, cases[i].addr);
+        ASSERT_TRUE(DELTA.has_value()) << msg;
+        ASSERT_EQ(cases[i].delta, *DELTA) << msg;
     }
 }
 
@@ -88,29 +89,29 @@ void CheckAbsoluteJumpCases(const AbsoluteJumpCase* cases, size_t count)
 
 TEST(DisasmTests, Disasm_NoOperandInstructions)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000000 }, L"HALT",  L"", 1 },
-        { 01000, { 0000001 }, L"WAIT",  L"", 1 },
-        { 01000, { 0000002 }, L"RTI",   L"", 1 },
-        { 01000, { 0000003 }, L"BPT",   L"", 1 },
-        { 01000, { 0000004 }, L"IOT",   L"", 1 },
-        { 01000, { 0000005 }, L"RESET", L"", 1 },
-        { 01000, { 0000006 }, L"RTT",   L"", 1 },
-        { 01000, { 0000240 }, L"NOP",   L"", 1 },
-        { 01000, { 0000241 }, L"CLC",   L"", 1 },
-        { 01000, { 0000242 }, L"CLV",   L"", 1 },
-        { 01000, { 0000243 }, L"CLVC",  L"", 1 },
-        { 01000, { 0000244 }, L"CLZ",   L"", 1 },
-        { 01000, { 0000250 }, L"CLN",   L"", 1 },
-        { 01000, { 0000257 }, L"CCC",   L"", 1 },
-        { 01000, { 0000261 }, L"SEC",   L"", 1 },
-        { 01000, { 0000262 }, L"SEV",   L"", 1 },
-        { 01000, { 0000264 }, L"SEZ",   L"", 1 },
-        { 01000, { 0000270 }, L"SEN",   L"", 1 },
-        { 01000, { 0000277 }, L"SCC",   L"", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000000}, .instr = L"HALT", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000001}, .instr = L"WAIT", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000002}, .instr = L"RTI", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000003}, .instr = L"BPT", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000004}, .instr = L"IOT", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000005}, .instr = L"RESET", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000006}, .instr = L"RTT", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000240}, .instr = L"NOP", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000241}, .instr = L"CLC", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000242}, .instr = L"CLV", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000243}, .instr = L"CLVC", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000244}, .instr = L"CLZ", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000250}, .instr = L"CLN", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000257}, .instr = L"CCC", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000261}, .instr = L"SEC", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000262}, .instr = L"SEV", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000264}, .instr = L"SEZ", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000270}, .instr = L"SEN", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000277}, .instr = L"SCC", .arg = L"", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_AllConditionCodeInstructions)
@@ -120,21 +121,36 @@ TEST(DisasmTests, Disasm_AllConditionCodeInstructions)
     {
         for (int flags = 1; flags < 16; flags++)
         {
-            uint16_t memory[2] = { (uint16_t) (0000240 | (set ? 020 : 0) | flags), 0 };
+            uint16_t memory[2] = {static_cast<uint16_t>(0000240 | ((set != 0) ? 020 : 0) | flags), 0};
 
             std::wstring expected;
-            expected = set ? L"SE" : L"CL";
-            if (flags & 010) expected += L"N";
-            if (flags & 004) expected += L"Z";
-            if (flags & 002) expected += L"V";
-            if (flags & 001) expected += L"C";
-            if (flags == 017) expected = set ? L"SCC" : L"CCC";  // all four flags
+            expected = (set != 0) ? L"SE" : L"CL";
+            if ((flags & 010) != 0)
+            {
+                expected += L'N';
+            }
+            if ((flags & 004) != 0)
+            {
+                expected += L'Z';
+            }
+            if ((flags & 002) != 0)
+            {
+                expected += L'V';
+            }
+            if ((flags & 001) != 0)
+            {
+                expected += L'C';
+            }
+            if (flags == 017)
+            {
+                expected = (set != 0) ? L"SCC" : L"CCC"; // all four flags
+            }
 
             wchar_t msg[40];
-            std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) memory[0]);
-            const auto decoded = DisassembleInstruction(memory, 01000);
-            ASSERT_TRUE(decoded.has_value()) << msg;
-            ASSERT_STREQ(expected.c_str(), decoded->mnemonic.c_str()) << msg;
+            std::swprintf(msg, std::size(msg), L"opcode %06o", static_cast<unsigned int>(memory[0]));
+            const auto DECODED = DisassembleInstruction(memory, 01000);
+            ASSERT_TRUE(DECODED.has_value()) << msg;
+            ASSERT_STREQ(expected.c_str(), DECODED->mnemonic.c_str()) << msg;
         }
     }
 }
@@ -142,329 +158,329 @@ TEST(DisasmTests, Disasm_AllConditionCodeInstructions)
 TEST(DisasmTests, Disasm_HaltModeInstructions)
 {
     // Special instructions of the KM1801VM2 HALT mode
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000012 }, L"START", L"", 1 },
-        { 01000, { 0000016 }, L"STEP",  L"", 1 },
-        { 01000, { 0000020 }, L"RSEL",  L"", 1 },
-        { 01000, { 0000021 }, L"MFUS",  L"", 1 },
-        { 01000, { 0000022 }, L"RCPC",  L"", 1 },
-        { 01000, { 0000024 }, L"RCPS",  L"", 1 },
-        { 01000, { 0000031 }, L"MTUS",  L"", 1 },
-        { 01000, { 0000032 }, L"WCPC",  L"", 1 },
-        { 01000, { 0000034 }, L"WCPS",  L"", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000012}, .instr = L"START", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000016}, .instr = L"STEP", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000020}, .instr = L"RSEL", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000021}, .instr = L"MFUS", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000022}, .instr = L"RCPC", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000024}, .instr = L"RCPS", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000031}, .instr = L"MTUS", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000032}, .instr = L"WCPC", .arg = L"", .length = 1},
+            {.addr = 01000, .words = {0000034}, .instr = L"WCPS", .arg = L"", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_RtsAndFis)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000200 }, L"RTS",    L"R0", 1 },
-        { 01000, { 0000205 }, L"RTS",    L"R5", 1 },
-        { 01000, { 0000206 }, L"RTS",    L"SP", 1 },
-        { 01000, { 0000207 }, L"RETURN", L"",   1 },  // RTS PC
-        { 01000, { 0075000 }, L"FADD",   L"R0", 1 },
-        { 01000, { 0075015 }, L"FSUB",   L"R5", 1 },
-        { 01000, { 0075022 }, L"FMUL",   L"R2", 1 },
-        { 01000, { 0075033 }, L"FDIV",   L"R3", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000200}, .instr = L"RTS", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0000205}, .instr = L"RTS", .arg = L"R5", .length = 1},
+            {.addr = 01000, .words = {0000206}, .instr = L"RTS", .arg = L"SP", .length = 1},
+            {.addr = 01000, .words = {0000207}, .instr = L"RETURN", .arg = L"", .length = 1}, // RTS PC
+            {.addr = 01000, .words = {0075000}, .instr = L"FADD", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0075015}, .instr = L"FSUB", .arg = L"R5", .length = 1},
+            {.addr = 01000, .words = {0075022}, .instr = L"FMUL", .arg = L"R2", .length = 1},
+            {.addr = 01000, .words = {0075033}, .instr = L"FDIV", .arg = L"R3", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_AddressingModes)
 {
     // Every mode of the destination operand, using CLR
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0005000 },           L"CLR", L"R0",          1 },
-        { 01000, { 0005011 },           L"CLR", L"(R1)",        1 },
-        { 01000, { 0005022 },           L"CLR", L"(R2)+",       1 },
-        { 01000, { 0005033 },           L"CLR", L"@(R3)+",      1 },
-        { 01000, { 0005044 },           L"CLR", L"-(R4)",       1 },
-        { 01000, { 0005055 },           L"CLR", L"@-(R5)",      1 },
-        { 01000, { 0005061, 0001000 },  L"CLR", L"001000(R1)",  2 },
-        { 01000, { 0005072, 0001000 },  L"CLR", L"@001000(R2)", 2 },
-        { 01000, { 0005026 },           L"CLR", L"(SP)+",       1 },
-        { 01000, { 0005046 },           L"CLR", L"-(SP)",       1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0005000}, .instr = L"CLR", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005011}, .instr = L"CLR", .arg = L"(R1)", .length = 1},
+            {.addr = 01000, .words = {0005022}, .instr = L"CLR", .arg = L"(R2)+", .length = 1},
+            {.addr = 01000, .words = {0005033}, .instr = L"CLR", .arg = L"@(R3)+", .length = 1},
+            {.addr = 01000, .words = {0005044}, .instr = L"CLR", .arg = L"-(R4)", .length = 1},
+            {.addr = 01000, .words = {0005055}, .instr = L"CLR", .arg = L"@-(R5)", .length = 1},
+            {.addr = 01000, .words = {0005061, 0001000}, .instr = L"CLR", .arg = L"001000(R1)", .length = 2},
+            {.addr = 01000, .words = {0005072, 0001000}, .instr = L"CLR", .arg = L"@001000(R2)", .length = 2},
+            {.addr = 01000, .words = {0005026}, .instr = L"CLR", .arg = L"(SP)+", .length = 1},
+            {.addr = 01000, .words = {0005046}, .instr = L"CLR", .arg = L"-(SP)", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_AddressingModesOfPC)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0005007 },          L"CLR", L"PC",       1 },
-        { 01000, { 0005017 },          L"CLR", L"(PC)",     1 },
-        { 01000, { 0005027, 0000123 }, L"CLR", L"#000123",  2 },  // immediate
-        { 01000, { 0005037, 0177564 }, L"CLR", L"@#177564", 2 },  // absolute
-        { 01000, { 0005047 },          L"CLR", L"-(PC)",    1 },
-        { 01000, { 0005057 },          L"CLR", L"@-(PC)",   1 },
-        // relative: PC after fetching the offset word is 001004, plus offset 10
-        { 01000, { 0005067, 0000010 }, L"CLR", L"001014",   2 },
-        { 01000, { 0005077, 0000010 }, L"CLR", L"@001014",  2 },
-        // negative offset
-        { 01000, { 0005067, 0177770 }, L"CLR", L"000774",   2 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0005007}, .instr = L"CLR", .arg = L"PC", .length = 1},
+            {.addr = 01000, .words = {0005017}, .instr = L"CLR", .arg = L"(PC)", .length = 1},
+            {.addr = 01000, .words = {0005027, 0000123}, .instr = L"CLR", .arg = L"#000123", .length = 2},  // immediate
+            {.addr = 01000, .words = {0005037, 0177564}, .instr = L"CLR", .arg = L"@#177564", .length = 2}, // absolute
+            {.addr = 01000, .words = {0005047}, .instr = L"CLR", .arg = L"-(PC)", .length = 1},
+            {.addr = 01000, .words = {0005057}, .instr = L"CLR", .arg = L"@-(PC)", .length = 1},
+            // relative: PC after fetching the offset word is 001004, plus offset 10
+            {.addr = 01000, .words = {0005067, 0000010}, .instr = L"CLR", .arg = L"001014", .length = 2},
+            {.addr = 01000, .words = {0005077, 0000010}, .instr = L"CLR", .arg = L"@001014", .length = 2},
+            // negative offset
+            {.addr = 01000, .words = {0005067, 0177770}, .instr = L"CLR", .arg = L"000774", .length = 2},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_SingleOperandInstructions)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000111 }, L"JMP",  L"(R1)", 1 },
-        { 01000, { 0000302 }, L"SWAB", L"R2",   1 },
-        { 01000, { 0005000 }, L"CLR",  L"R0",   1 },
-        { 01000, { 0005100 }, L"COM",  L"R0",   1 },
-        { 01000, { 0005200 }, L"INC",  L"R0",   1 },
-        { 01000, { 0005300 }, L"DEC",  L"R0",   1 },
-        { 01000, { 0005400 }, L"NEG",  L"R0",   1 },
-        { 01000, { 0005500 }, L"ADC",  L"R0",   1 },
-        { 01000, { 0005600 }, L"SBC",  L"R0",   1 },
-        { 01000, { 0005700 }, L"TST",  L"R0",   1 },
-        { 01000, { 0006000 }, L"ROR",  L"R0",   1 },
-        { 01000, { 0006100 }, L"ROL",  L"R0",   1 },
-        { 01000, { 0006200 }, L"ASR",  L"R0",   1 },
-        { 01000, { 0006300 }, L"ASL",  L"R0",   1 },
-        { 01000, { 0006700 }, L"SXT",  L"R0",   1 },
-        { 01000, { 0106400 }, L"MTPS", L"R0",   1 },
-        { 01000, { 0106700 }, L"MFPS", L"R0",   1 },
-        // byte variants
-        { 01000, { 0105000 }, L"CLRB", L"R0",   1 },
-        { 01000, { 0105100 }, L"COMB", L"R0",   1 },
-        { 01000, { 0105200 }, L"INCB", L"R0",   1 },
-        { 01000, { 0105300 }, L"DECB", L"R0",   1 },
-        { 01000, { 0105400 }, L"NEGB", L"R0",   1 },
-        { 01000, { 0105500 }, L"ADCB", L"R0",   1 },
-        { 01000, { 0105600 }, L"SBCB", L"R0",   1 },
-        { 01000, { 0105700 }, L"TSTB", L"R0",   1 },
-        { 01000, { 0106000 }, L"RORB", L"R0",   1 },
-        { 01000, { 0106100 }, L"ROLB", L"R0",   1 },
-        { 01000, { 0106200 }, L"ASRB", L"R0",   1 },
-        { 01000, { 0106300 }, L"ASLB", L"R0",   1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000111}, .instr = L"JMP", .arg = L"(R1)", .length = 1},
+            {.addr = 01000, .words = {0000302}, .instr = L"SWAB", .arg = L"R2", .length = 1},
+            {.addr = 01000, .words = {0005000}, .instr = L"CLR", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005100}, .instr = L"COM", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005200}, .instr = L"INC", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005300}, .instr = L"DEC", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005400}, .instr = L"NEG", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005500}, .instr = L"ADC", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005600}, .instr = L"SBC", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0005700}, .instr = L"TST", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0006000}, .instr = L"ROR", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0006100}, .instr = L"ROL", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0006200}, .instr = L"ASR", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0006300}, .instr = L"ASL", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0006700}, .instr = L"SXT", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0106400}, .instr = L"MTPS", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0106700}, .instr = L"MFPS", .arg = L"R0", .length = 1},
+            // byte variants
+            {.addr = 01000, .words = {0105000}, .instr = L"CLRB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105100}, .instr = L"COMB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105200}, .instr = L"INCB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105300}, .instr = L"DECB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105400}, .instr = L"NEGB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105500}, .instr = L"ADCB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105600}, .instr = L"SBCB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0105700}, .instr = L"TSTB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0106000}, .instr = L"RORB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0106100}, .instr = L"ROLB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0106200}, .instr = L"ASRB", .arg = L"R0", .length = 1},
+            {.addr = 01000, .words = {0106300}, .instr = L"ASLB", .arg = L"R0", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_TwoOperandInstructions)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0010001 }, L"MOV",  L"R0, R1", 1 },
-        { 01000, { 0020001 }, L"CMP",  L"R0, R1", 1 },
-        { 01000, { 0030001 }, L"BIT",  L"R0, R1", 1 },
-        { 01000, { 0040001 }, L"BIC",  L"R0, R1", 1 },
-        { 01000, { 0050001 }, L"BIS",  L"R0, R1", 1 },
-        { 01000, { 0060001 }, L"ADD",  L"R0, R1", 1 },
-        { 01000, { 0160001 }, L"SUB",  L"R0, R1", 1 },
-        { 01000, { 0110001 }, L"MOVB", L"R0, R1", 1 },
-        { 01000, { 0120001 }, L"CMPB", L"R0, R1", 1 },
-        { 01000, { 0130001 }, L"BITB", L"R0, R1", 1 },
-        { 01000, { 0140001 }, L"BICB", L"R0, R1", 1 },
-        { 01000, { 0150001 }, L"BISB", L"R0, R1", 1 },
-        { 01000, { 0012243 }, L"MOV",  L"(R2)+, -(R3)", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0010001}, .instr = L"MOV", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0020001}, .instr = L"CMP", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0030001}, .instr = L"BIT", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0040001}, .instr = L"BIC", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0050001}, .instr = L"BIS", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0060001}, .instr = L"ADD", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0160001}, .instr = L"SUB", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0110001}, .instr = L"MOVB", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0120001}, .instr = L"CMPB", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0130001}, .instr = L"BITB", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0140001}, .instr = L"BICB", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0150001}, .instr = L"BISB", .arg = L"R0, R1", .length = 1},
+            {.addr = 01000, .words = {0012243}, .instr = L"MOV", .arg = L"(R2)+, -(R3)", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_TwoOperandInstructionsWithExtraWords)
 {
-    static const DisasmCase cases[] =
-    {
-        // source immediate
-        { 01000, { 0012700, 0000123 },          L"MOV", L"#000123, R0",             2 },
-        // destination absolute
-        { 01000, { 0010037, 0177564 },          L"MOV", L"R0, @#177564",            2 },
-        // both operands take a word
-        { 01000, { 0016162, 0000010, 0000020 }, L"MOV", L"000010(R1), 000020(R2)",  3 },
-        { 01000, { 0012761, 0000001, 0000002 }, L"MOV", L"#000001, 000002(R1)",     3 },
-        // both operands relative: PC is 001004 for the source and 001006 for the destination
-        { 01000, { 0016767, 0000010, 0000020 }, L"MOV", L"001014, 001026",          3 },
-        { 01000, { 0066767, 0000010, 0000020 }, L"ADD", L"001014, 001026",          3 },
+    static const DisasmCase CASES[] =
+        {
+            // source immediate
+            {.addr = 01000, .words = {0012700, 0000123}, .instr = L"MOV", .arg = L"#000123, R0", .length = 2},
+            // destination absolute
+            {.addr = 01000, .words = {0010037, 0177564}, .instr = L"MOV", .arg = L"R0, @#177564", .length = 2},
+            // both operands take a word
+            {.addr = 01000, .words = {0016162, 0000010, 0000020}, .instr = L"MOV", .arg = L"000010(R1), 000020(R2)", .length = 3},
+            {.addr = 01000, .words = {0012761, 0000001, 0000002}, .instr = L"MOV", .arg = L"#000001, 000002(R1)", .length = 3},
+            // both operands relative: PC is 001004 for the source and 001006 for the destination
+            {.addr = 01000, .words = {0016767, 0000010, 0000020}, .instr = L"MOV", .arg = L"001014, 001026", .length = 3},
+            {.addr = 01000, .words = {0066767, 0000010, 0000020}, .instr = L"ADD", .arg = L"001014, 001026", .length = 3},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_PushAndPopAreShownAsMov)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0010046 }, L"MOV",  L"R0, -(SP)", 1 },  // PUSH is shown as a regular MOV
-        { 01000, { 0012600 }, L"MOV",  L"(SP)+, R0", 1 },  // POP is shown as a regular MOV
-        { 01000, { 0110046 }, L"MOVB", L"R0, -(SP)", 1 },
-        { 01000, { 0112600 }, L"MOVB", L"(SP)+, R0", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0010046}, .instr = L"MOV", .arg = L"R0, -(SP)", .length = 1}, // PUSH is shown as a regular MOV
+            {.addr = 01000, .words = {0012600}, .instr = L"MOV", .arg = L"(SP)+, R0", .length = 1}, // POP is shown as a regular MOV
+            {.addr = 01000, .words = {0110046}, .instr = L"MOVB", .arg = L"R0, -(SP)", .length = 1},
+            {.addr = 01000, .words = {0112600}, .instr = L"MOVB", .arg = L"(SP)+, R0", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_Branches)
 {
     // Offset +1 word from the address 001000: target = 001000 + 2 + 2 = 001004
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000401 }, L"BR",   L"001004", 1 },
-        { 01000, { 0001001 }, L"BNE",  L"001004", 1 },
-        { 01000, { 0001401 }, L"BEQ",  L"001004", 1 },
-        { 01000, { 0002001 }, L"BGE",  L"001004", 1 },
-        { 01000, { 0002401 }, L"BLT",  L"001004", 1 },
-        { 01000, { 0003001 }, L"BGT",  L"001004", 1 },
-        { 01000, { 0003401 }, L"BLE",  L"001004", 1 },
-        { 01000, { 0100001 }, L"BPL",  L"001004", 1 },
-        { 01000, { 0100401 }, L"BMI",  L"001004", 1 },
-        { 01000, { 0101001 }, L"BHI",  L"001004", 1 },
-        { 01000, { 0101401 }, L"BLOS", L"001004", 1 },
-        { 01000, { 0102001 }, L"BVC",  L"001004", 1 },
-        { 01000, { 0102401 }, L"BVS",  L"001004", 1 },
-        { 01000, { 0103001 }, L"BHIS", L"001004", 1 },  // same opcode as BCC
-        { 01000, { 0103401 }, L"BLO",  L"001004", 1 },  // same opcode as BCS
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000401}, .instr = L"BR", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0001001}, .instr = L"BNE", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0001401}, .instr = L"BEQ", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0002001}, .instr = L"BGE", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0002401}, .instr = L"BLT", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0003001}, .instr = L"BGT", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0003401}, .instr = L"BLE", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0100001}, .instr = L"BPL", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0100401}, .instr = L"BMI", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0101001}, .instr = L"BHI", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0101401}, .instr = L"BLOS", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0102001}, .instr = L"BVC", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0102401}, .instr = L"BVS", .arg = L"001004", .length = 1},
+            {.addr = 01000, .words = {0103001}, .instr = L"BHIS", .arg = L"001004", .length = 1}, // same opcode as BCC
+            {.addr = 01000, .words = {0103401}, .instr = L"BLO", .arg = L"001004", .length = 1},  // same opcode as BCS
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_BranchOffsets)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000400 }, L"BR", L"001002", 1 },  // offset 0: next instruction
-        { 01000, { 0000777 }, L"BR", L"001000", 1 },  // offset -1: itself
-        { 01000, { 0000776 }, L"BR", L"000776", 1 },  // offset -2
-        { 01000, { 0000577 }, L"BR", L"001400", 1 },  // offset +127, the maximum
-        { 01000, { 0000600 }, L"BR", L"000402", 1 },  // offset -128, the minimum
-        { 00100, { 0000403 }, L"BR", L"000110", 1 },  // other base address
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000400}, .instr = L"BR", .arg = L"001002", .length = 1}, // offset 0: next instruction
+            {.addr = 01000, .words = {0000777}, .instr = L"BR", .arg = L"001000", .length = 1}, // offset -1: itself
+            {.addr = 01000, .words = {0000776}, .instr = L"BR", .arg = L"000776", .length = 1}, // offset -2
+            {.addr = 01000, .words = {0000577}, .instr = L"BR", .arg = L"001400", .length = 1}, // offset +127, the maximum
+            {.addr = 01000, .words = {0000600}, .instr = L"BR", .arg = L"000402", .length = 1}, // offset -128, the minimum
+            {.addr = 00100, .words = {0000403}, .instr = L"BR", .arg = L"000110", .length = 1}, // other base address
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_EmtAndTrap)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0104000 }, L"EMT",  L"000", 1 },
-        { 01000, { 0104012 }, L"EMT",  L"012", 1 },
-        { 01000, { 0104377 }, L"EMT",  L"377", 1 },
-        { 01000, { 0104400 }, L"TRAP", L"000", 1 },
-        { 01000, { 0104412 }, L"TRAP", L"012", 1 },
-        { 01000, { 0104777 }, L"TRAP", L"377", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0104000}, .instr = L"EMT", .arg = L"000", .length = 1},
+            {.addr = 01000, .words = {0104012}, .instr = L"EMT", .arg = L"012", .length = 1},
+            {.addr = 01000, .words = {0104377}, .instr = L"EMT", .arg = L"377", .length = 1},
+            {.addr = 01000, .words = {0104400}, .instr = L"TRAP", .arg = L"000", .length = 1},
+            {.addr = 01000, .words = {0104412}, .instr = L"TRAP", .arg = L"012", .length = 1},
+            {.addr = 01000, .words = {0104777}, .instr = L"TRAP", .arg = L"377", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_JsrAndCall)
 {
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0004310 },          L"JSR",  L"R3, (R0)",     1 },
-        { 01000, { 0004537, 0100000 }, L"JSR",  L"R5, @#100000", 2 },
-        { 01000, { 0004711 },          L"CALL", L"(R1)",         1 },  // JSR PC,(R1)
-        { 01000, { 0004737, 0123456 }, L"CALL", L"@#123456",     2 },
-        { 01000, { 0004767, 0000010 }, L"CALL", L"001014",       2 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0004310}, .instr = L"JSR", .arg = L"R3, (R0)", .length = 1},
+            {.addr = 01000, .words = {0004537, 0100000}, .instr = L"JSR", .arg = L"R5, @#100000", .length = 2},
+            {.addr = 01000, .words = {0004711}, .instr = L"CALL", .arg = L"(R1)", .length = 1}, // JSR PC,(R1)
+            {.addr = 01000, .words = {0004737, 0123456}, .instr = L"CALL", .arg = L"@#123456", .length = 2},
+            {.addr = 01000, .words = {0004767, 0000010}, .instr = L"CALL", .arg = L"001014", .length = 2},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_ArithmeticExtensions)
 {
     // The register is in bits 8..6, the operand in bits 5..0; the text is "operand, register"
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0070102 },          L"MUL",  L"R2, R1",      1 },
-        { 01000, { 0071102 },          L"DIV",  L"R2, R1",      1 },
-        { 01000, { 0072102 },          L"ASH",  L"R2, R1",      1 },
-        { 01000, { 0073102 },          L"ASHC", L"R2, R1",      1 },
-        { 01000, { 0070127, 0000005 }, L"MUL",  L"#000005, R1", 2 },
-        // XOR is the other way around: "register, operand"
-        { 01000, { 0074102 },          L"XOR",  L"R1, R2",      1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0070102}, .instr = L"MUL", .arg = L"R2, R1", .length = 1},
+            {.addr = 01000, .words = {0071102}, .instr = L"DIV", .arg = L"R2, R1", .length = 1},
+            {.addr = 01000, .words = {0072102}, .instr = L"ASH", .arg = L"R2, R1", .length = 1},
+            {.addr = 01000, .words = {0073102}, .instr = L"ASHC", .arg = L"R2, R1", .length = 1},
+            {.addr = 01000, .words = {0070127, 0000005}, .instr = L"MUL", .arg = L"#000005, R1", .length = 2},
+            // XOR is the other way around: "register, operand"
+            {.addr = 01000, .words = {0074102}, .instr = L"XOR", .arg = L"R1, R2", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_Sob)
 {
     // SOB jumps back by nn words: target = address + 2 - 2 * nn
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0077103 }, L"SOB", L"R1, 000774", 1 },
-        { 01000, { 0077501 }, L"SOB", L"R5, 001000", 1 },
-        { 01000, { 0077177 }, L"SOB", L"R1, 000604", 1 },  // maximum nn = 077
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0077103}, .instr = L"SOB", .arg = L"R1, 000774", .length = 1},
+            {.addr = 01000, .words = {0077501}, .instr = L"SOB", .arg = L"R5, 001000", .length = 1},
+            {.addr = 01000, .words = {0077177}, .instr = L"SOB", .arg = L"R1, 000604", .length = 1}, // maximum nn = 077
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_SobTargetBelowZeroWrapsTo16Bits)
 {
     // The address is 16-bit: 000000 + 2 - 2 * 3 = -4 = 177774
-    static const DisasmCase cases[] =
-    {
-        { 00000, { 0077103 }, L"SOB", L"R1, 177774", 1 },
-        { 00002, { 0077177 }, L"SOB", L"R1, 177606", 1 },  // 2 + 2 - 126 = -122
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 00000, .words = {0077103}, .instr = L"SOB", .arg = L"R1, 177774", .length = 1},
+            {.addr = 00002, .words = {0077177}, .instr = L"SOB", .arg = L"R1, 177606", .length = 1}, // 2 + 2 - 126 = -122
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_Mark)
 {
     // MARK nn: the 6-bit constant nn, not an operand; the instruction is one word long
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0006400 }, L"MARK", L"0",  1 },
-        { 01000, { 0006405 }, L"MARK", L"5",  1 },
-        { 01000, { 0006412 }, L"MARK", L"12", 1 },
-        { 01000, { 0006477 }, L"MARK", L"77", 1 },
-        // low bits that look like an operand with an extra word: still one word
-        { 01000, { 0006427, 0123456 }, L"MARK", L"27", 1 },
-        { 01000, { 0006467, 0123456 }, L"MARK", L"67", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0006400}, .instr = L"MARK", .arg = L"0", .length = 1},
+            {.addr = 01000, .words = {0006405}, .instr = L"MARK", .arg = L"5", .length = 1},
+            {.addr = 01000, .words = {0006412}, .instr = L"MARK", .arg = L"12", .length = 1},
+            {.addr = 01000, .words = {0006477}, .instr = L"MARK", .arg = L"77", .length = 1},
+            // low bits that look like an operand with an extra word: still one word
+            {.addr = 01000, .words = {0006427, 0123456}, .instr = L"MARK", .arg = L"27", .length = 1},
+            {.addr = 01000, .words = {0006467, 0123456}, .instr = L"MARK", .arg = L"67", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_UnknownInstructions)
 {
     // Characterization: the opcodes below have no mnemonic in the disassembler
-    static const DisasmCase cases[] =
-    {
-        { 01000, { 0000007 }, L"unknown", L"000007", 1 },
-        { 01000, { 0170000 }, L"unknown", L"170000", 1 },
+    static const DisasmCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000007}, .instr = L"unknown", .arg = L"000007", .length = 1},
+            {.addr = 01000, .words = {0170000}, .instr = L"unknown", .arg = L"170000", .length = 1},
     };
-    CheckCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpBranches)
 {
     // Delta is the distance in words from the instruction to the jump target
-    static const JumpCase cases[] =
-    {
-        { { 0000401 },  2 },    // BR +1
-        { { 0000400 },  1 },    // BR 0
-        { { 0000777 },  0 },    // BR -1: itself
-        { { 0000600 }, -127 },  // BR -128
-        { { 0000577 },  128 },  // BR +127
-        { { 0001003 },  4 },    // BNE
-        { { 0003777 },  0 },    // BLE -1
-        { { 0100001 },  2 },    // BPL
-        { { 0103401 },  2 },    // BLO
+    static const JumpCase CASES[] =
+        {
+            {.words = {0000401}, .delta = 2},    // BR +1
+            {.words = {0000400}, .delta = 1},    // BR 0
+            {.words = {0000777}, .delta = 0},    // BR -1: itself
+            {.words = {0000600}, .delta = -127}, // BR -128
+            {.words = {0000577}, .delta = 128},  // BR +127
+            {.words = {0001003}, .delta = 4},    // BNE
+            {.words = {0003777}, .delta = 0},    // BLE -1
+            {.words = {0100001}, .delta = 2},    // BPL
+            {.words = {0103401}, .delta = 2},    // BLO
     };
-    CheckJumpCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckJumpCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpSobJmpCall)
 {
-    static const JumpCase cases[] =
-    {
-        { { 0077103 },          -2 },  // SOB nn=3
-        { { 0077100 },           1 },  // SOB nn=0
-        { { 0000167, 0000010 },  6 },  // JMP 001014: (8 + 4) / 2
-        { { 0004767, 0177770 }, -2 },  // CALL back by 8 bytes
+    static const JumpCase CASES[] =
+        {
+            {.words = {0077103}, .delta = -2},          // SOB nn=3
+            {.words = {0077100}, .delta = 1},           // SOB nn=0
+            {.words = {0000167, 0000010}, .delta = 6},  // JMP 001014: (8 + 4) / 2
+            {.words = {0004767, 0177770}, .delta = -2}, // CALL back by 8 bytes
     };
-    CheckJumpCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckJumpCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpAllBranches)
 {
     // Every conditional branch and BR with the offset +3 words: the target is 4 words ahead
-    static const uint16_t opcodes[] =
+    static const uint16_t OPCODES[] =
     {
         0000403,  // BR
         0001003,  // BNE
@@ -482,93 +498,93 @@ TEST(DisasmTests, Disasm_CheckForJumpAllBranches)
         0103003,  // BHIS / BCC
         0103403,  // BLO / BCS
     };
-    for (size_t i = 0; i < sizeof(opcodes) / sizeof(opcodes[0]); i++)
+    for (const uint16_t OPCODE : OPCODES)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) opcodes[i]);
-        uint16_t memory[2] = { opcodes[i], 0 };
-        const auto delta = Disasm_CheckForJump(memory, 01000);
-        ASSERT_TRUE(delta.has_value()) << msg;
-        ASSERT_EQ(4, *delta) << msg;
+        std::swprintf(msg, std::size(msg), L"opcode %06o", static_cast<unsigned int>(OPCODE));
+        uint16_t memory[2] = { OPCODE, 0 };
+        const auto DELTA = Disasm_CheckForJump(memory, 01000);
+        ASSERT_TRUE(DELTA.has_value()) << msg;
+        ASSERT_EQ(4, *DELTA) << msg;
     }
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpSobAndRelativeEdges)
 {
-    static const JumpCase cases[] =
-    {
-        { { 0077177 },          -62 },     // SOB nn=63, the longest jump back
-        { { 0000167, 0177774 },   0 },     // JMP to itself: X = -4
-        { { 0000167, 0177772 },  -1 },     // X = -6
-        { { 0000167, 0100000 }, -16382 },  // X = -32768
-        { { 0004767, 0000000 },   2 },     // CALL to the next instruction
+    static const JumpCase CASES[] =
+        {
+            {.words = {0077177}, .delta = -62},             // SOB nn=63, the longest jump back
+            {.words = {0000167, 0177774}, .delta = 0},      // JMP to itself: X = -4
+            {.words = {0000167, 0177772}, .delta = -1},     // X = -6
+            {.words = {0000167, 0100000}, .delta = -16382}, // X = -32768
+            {.words = {0004767, 0000000}, .delta = 2},      // CALL to the next instruction
     };
-    CheckJumpCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckJumpCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpJsrOtherRegisters)
 {
     // JSR with a link register other than PC and the relative addressing is a static jump like CALL
-    static const JumpCase cases[] =
-    {
-        { { 0004067, 0000000 },  2 },   // JSR R0, next
-        { { 0004367, 0000000 },  2 },   // JSR R3, next
-        { { 0004567, 0000010 },  6 },   // JSR R5, +8 bytes: (8 + 4) / 2
-        { { 0004567, 0177770 }, -2 },   // JSR R5, back by 8 bytes
+    static const JumpCase CASES[] =
+        {
+            {.words = {0004067, 0000000}, .delta = 2},  // JSR R0, next
+            {.words = {0004367, 0000000}, .delta = 2},  // JSR R3, next
+            {.words = {0004567, 0000010}, .delta = 6},  // JSR R5, +8 bytes: (8 + 4) / 2
+            {.words = {0004567, 0177770}, .delta = -2}, // JSR R5, back by 8 bytes
     };
-    CheckJumpCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckJumpCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpAbsolute)
 {
     // JMP and CALL with an absolute address: the distance is computed from the address of the instruction
-    static const AbsoluteJumpCase cases[] =
-    {
-        { 01000, { 0000137, 01100 },  32 },   // JMP @#1100: (01100 - 01000) / 2
-        { 01000, { 0004737, 01100 },  32 },   // CALL @#1100
-        { 01000, { 0004537, 00500 }, -96 },   // JSR R5,@#500: (0500 - 01000) / 2
-        { 01000, { 0000137, 00776 },  -1 },   // JMP @#776: the previous word
-        { 01000, { 0000137, 01002 },   1 },   // JMP @#1002: the next word
+    static const AbsoluteJumpCase CASES[] =
+        {
+            {.addr = 01000, .words = {0000137, 01100}, .delta = 32},  // JMP @#1100: (01100 - 01000) / 2
+            {.addr = 01000, .words = {0004737, 01100}, .delta = 32},  // CALL @#1100
+            {.addr = 01000, .words = {0004537, 00500}, .delta = -96}, // JSR R5,@#500: (0500 - 01000) / 2
+            {.addr = 01000, .words = {0000137, 00776}, .delta = -1},  // JMP @#776: the previous word
+            {.addr = 01000, .words = {0000137, 01002}, .delta = 1},   // JMP @#1002: the next word
     };
-    CheckAbsoluteJumpCases(cases, sizeof(cases) / sizeof(cases[0]));
+    CheckAbsoluteJumpCases(CASES, sizeof(CASES) / sizeof(CASES[0]));
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpAbsoluteOddTargetHasNoArrow)
 {
     // An odd address is not a valid target of a jump: no arrow
-    static const uint16_t cases[][2] =
+    static const uint16_t CASES[][2] =
     {
         { 0000137, 01001 },  // JMP @#1001
         { 0004737, 01001 },  // CALL @#1001
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (const auto& words : CASES)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) cases[i][0]);
-        ASSERT_FALSE(Disasm_CheckForJump(cases[i], 01000).has_value()) << msg;
+        std::swprintf(msg, std::size(msg), L"opcode %06o", static_cast<unsigned int>(words[0]));
+        ASSERT_FALSE(Disasm_CheckForJump(words, 01000).has_value()) << msg;
     }
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpRelativeOddTargetHasNoArrow)
 {
     // The instruction address is even, so an odd offset gives an odd target: no arrow, as for the absolute form
-    static const uint16_t cases[][2] =
+    static const uint16_t CASES[][2] =
     {
         { 0000167, 0000001 },  // JMP 1(PC)
         { 0004767, 0000003 },  // CALL 3(PC)
         { 0004567, 0177777 },  // JSR R5,-1(PC)
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (const auto& words : CASES)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) cases[i][0]);
-        ASSERT_FALSE(Disasm_CheckForJump(cases[i], 01000).has_value()) << msg;
+        std::swprintf(msg, std::size(msg), L"opcode %06o", static_cast<unsigned int>(words[0]));
+        ASSERT_FALSE(Disasm_CheckForJump(words, 01000).has_value()) << msg;
     }
 }
 
 TEST(DisasmTests, Disasm_CheckForJumpNotAJump)
 {
-    static const uint16_t cases[] =
+    static const uint16_t CASES[] =
     {
         0000000,  // HALT
         0004000,  // JSR R0,R0: a register is not a target
@@ -581,11 +597,11 @@ TEST(DisasmTests, Disasm_CheckForJumpNotAJump)
         0104400,  // TRAP
         0005000,  // CLR
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (const uint16_t I : CASES)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"opcode %06o", (unsigned int) cases[i]);
-        uint16_t memory[2] = { cases[i], 0 };
+        std::swprintf(msg, std::size(msg), L"opcode %06o", static_cast<unsigned int>(I));
+        uint16_t memory[2] = { I, 0 };
         ASSERT_FALSE(Disasm_CheckForJump(memory, 01000).has_value()) << msg;
     }
 }
@@ -593,56 +609,56 @@ TEST(DisasmTests, Disasm_CheckForJumpNotAJump)
 TEST(DisasmTests, Disasm_FloatToStringNumbers)
 {
     struct FloatCase { uint16_t high; uint16_t low; const wchar_t* expected; };
-    static const FloatCase cases[] =
-    {
-        { 0000000, 0000000, L"0" },
-        { 0040200, 0000000, L"1" },
-        { 0040400, 0000000, L"2" },
-        { 0040500, 0000000, L"3" },
-        { 0040600, 0000000, L"4" },
-        { 0040640, 0000000, L"5" },
-        { 0041040, 0000000, L"10" },
-        { 0041310, 0000000, L"25" },
-        { 0040511, 0007733, L"3.1415927" },   // PI
-        { 0040311, 0007733, L"1.5707964" },    // PI/2
-        { 0040206, 0005222, L"1.0471976" },    // PI/3
-        { 0040111, 0007733, L"0.7853982" },  // PI/4
-        { 0040006, 0005222, L"0.5235988" },  // PI/6
-        { 0040265, 0002363, L"1.4142135" },   // sqrt(2)
-        { 0040455, 0174124, L"2.7182817" },   // E
-        { 0040317, 0015675, L"1.618034" },   // the golden ratio
-        { 0041034, 0164012, L"9.80665" },   // G, the standard gravity
+    static const FloatCase CASES[] =
+        {
+            {.high = 0000000, .low = 0000000, .expected = L"0"},
+            {.high = 0040200, .low = 0000000, .expected = L"1"},
+            {.high = 0040400, .low = 0000000, .expected = L"2"},
+            {.high = 0040500, .low = 0000000, .expected = L"3"},
+            {.high = 0040600, .low = 0000000, .expected = L"4"},
+            {.high = 0040640, .low = 0000000, .expected = L"5"},
+            {.high = 0041040, .low = 0000000, .expected = L"10"},
+            {.high = 0041310, .low = 0000000, .expected = L"25"},
+            {.high = 0040511, .low = 0007733, .expected = L"3.1415927"}, // PI
+            {.high = 0040311, .low = 0007733, .expected = L"1.5707964"}, // PI/2
+            {.high = 0040206, .low = 0005222, .expected = L"1.0471976"}, // PI/3
+            {.high = 0040111, .low = 0007733, .expected = L"0.7853982"}, // PI/4
+            {.high = 0040006, .low = 0005222, .expected = L"0.5235988"}, // PI/6
+            {.high = 0040265, .low = 0002363, .expected = L"1.4142135"}, // sqrt(2)
+            {.high = 0040455, .low = 0174124, .expected = L"2.7182817"}, // E
+            {.high = 0040317, .low = 0015675, .expected = L"1.618034"},  // the golden ratio
+            {.high = 0041034, .low = 0164012, .expected = L"9.80665"},   // G, the standard gravity
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (const auto& i : CASES)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"float %06o %06o", (unsigned int) cases[i].high, (unsigned int) cases[i].low);
-        const auto value = Disasm_FloatToString(cases[i].high, cases[i].low);
-        ASSERT_STREQ(cases[i].expected, value.c_str()) << msg;
+        std::swprintf(msg, std::size(msg), L"float %06o %06o", static_cast<unsigned int>(i.high), static_cast<unsigned int>(i.low));
+        const auto VALUE = Disasm_FloatToString(i.high, i.low);
+        ASSERT_STREQ(i.expected, VALUE.c_str()) << msg;
     }
 }
 
 TEST(DisasmTests, Disasm_FloatToStringLimits)
 {
     struct FloatCase { uint16_t high; uint16_t low; const wchar_t* expected; };
-    static const FloatCase cases[] =
-    {
-        { 0041020, 0000000, L"9" },            // the example from the manual
-        { 0141020, 0000000, L"-9" },           // sign bit
-        { 0100000, 0000000, L"0" },            // zero exponent is real zero whatever the sign and mantissa
-        { 0000177, 0177777, L"0" },
-        { 0000200, 0000000, L"2.938736e-39" },  // the smallest number
-        { 0100200, 0000000, L"-2.938736e-39" },
-        { 0000600, 0000000, L"1.1754944e-38" },  // exponent 3, the smallest one the bit trick handles
-        { 0000400, 0000000, L"5.877472e-39" },  // exponent 2, IEEE denormal
-        { 0077777, 0177777, L"1.7014117e+38" },  // the largest number
-        { 0177777, 0177777, L"-1.7014117e+38" },
+    static const FloatCase CASES[] =
+        {
+            {.high = 0041020, .low = 0000000, .expected = L"9"},  // the example from the manual
+            {.high = 0141020, .low = 0000000, .expected = L"-9"}, // sign bit
+            {.high = 0100000, .low = 0000000, .expected = L"0"},  // zero exponent is real zero whatever the sign and mantissa
+            {.high = 0000177, .low = 0177777, .expected = L"0"},
+            {.high = 0000200, .low = 0000000, .expected = L"2.938736e-39"}, // the smallest number
+            {.high = 0100200, .low = 0000000, .expected = L"-2.938736e-39"},
+            {.high = 0000600, .low = 0000000, .expected = L"1.1754944e-38"}, // exponent 3, the smallest one the bit trick handles
+            {.high = 0000400, .low = 0000000, .expected = L"5.877472e-39"},  // exponent 2, IEEE denormal
+            {.high = 0077777, .low = 0177777, .expected = L"1.7014117e+38"}, // the largest number
+            {.high = 0177777, .low = 0177777, .expected = L"-1.7014117e+38"},
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (const auto& i : CASES)
     {
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"float %06o %06o", (unsigned int) cases[i].high, (unsigned int) cases[i].low);
-        const auto value = Disasm_FloatToString(cases[i].high, cases[i].low);
-        ASSERT_STREQ(cases[i].expected, value.c_str()) << msg;
+        std::swprintf(msg, std::size(msg), L"float %06o %06o", static_cast<unsigned int>(i.high), static_cast<unsigned int>(i.low));
+        const auto VALUE = Disasm_FloatToString(i.high, i.low);
+        ASSERT_STREQ(i.expected, VALUE.c_str()) << msg;
     }
 }

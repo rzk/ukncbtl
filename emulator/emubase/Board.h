@@ -1,4 +1,4 @@
-﻿/*  This file is part of UKNCBTL.
+/*  This file is part of UKNCBTL.
     UKNCBTL is free software: you can redistribute it and/or modify it under the terms
 of the GNU Lesser General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
@@ -10,7 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 /// \file Board.h  Motherboard class
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_BOARD_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_BOARD_H_INCLUDED
 
 #include "Defines.h"
 #include "BoardTimer.h"
@@ -53,7 +54,7 @@ inline constexpr auto TRACE_ALL = 0177777;  // Trace all
 
 // Emulator image constants
 inline constexpr auto UKNCIMAGE_HEADER_SIZE = 512;
-inline constexpr auto UKNCIMAGE_SIZE = UKNCIMAGE_HEADER_SIZE + (32 + 64 * 3) * 1024;
+inline constexpr auto UKNCIMAGE_SIZE = UKNCIMAGE_HEADER_SIZE + ((32 + (64 * 3)) * 1024);
 inline constexpr auto UKNCIMAGE_HEADER1 = 0x434E4B55;  // "UKNC"
 inline constexpr auto UKNCIMAGE_HEADER2 = 0x214C5442;  // "BTL!"
 inline constexpr auto UKNCIMAGE_VERSION = 0x00010001;  // 1.1
@@ -223,7 +224,7 @@ public:  // Memory access
     uint8_t     GetROMByte(uint16_t offset) const;
     uint16_t    GetROMCartWord(int cartno, uint16_t offset) const;
     uint8_t     GetROMCartByte(int cartno, uint16_t offset) const;
-public:  // Debug
+    // Debug
     void        DebugTicks();  ///< One Debug PPU tick -- use for debug step or debug breakpoint
     void        SetCPUBreakpoints(std::span<const uint16_t> bps) { m_CPUbps = bps; } ///< Set CPU breakpoint list
     void        SetPPUBreakpoints(std::span<const uint16_t> bps) { m_PPUbps = bps; } ///< Set PPU breakpoint list
@@ -232,23 +233,31 @@ public:  // Debug
     chan_stc    GetChannelStruct(unsigned char cpu, unsigned char chan, unsigned char tx)
     {
         //cpu==1 ,ppu==0; tx==1, rx==0
-        if (cpu)
+        if (cpu != 0U)
         {
-            if (tx)
+            if (tx != 0U)
+            {
                 return m_chancputx[chan];
+            }
             else
+            {
                 return m_chancpurx[chan];
+            }
         }
         else
         {
-            if (tx)
+            if (tx != 0U)
+            {
                 return m_chanpputx[chan];
+            }
             else
+            {
                 return m_chanppurx[chan];
+            }
         }
     }
 
-public:  // System control
+    // System control
     void        Reset();  ///< Reset computer
     void        LoadROM(std::span<const uint8_t, 32768> buffer);  ///< Load 32 KB ROM image from the buffer
     void        LoadROMCartridge(int cartno, std::span<const uint8_t, 24 * 1024> buffer);  ///< Load 24 KB ROM cartridge image
@@ -363,7 +372,7 @@ public:  // System control
     /// \brief Assign callback for CPU/PPU interrupts, nullptr to remove
     void        SetInterruptCallback(INTERRUPTCALLBACK callback);
     void        SetInterruptCallbackWithContext(INTERRUPTCONTEXTCALLBACK callback, void* context);
-public:  // Saving/loading emulator status
+    // Saving/loading emulator status
     void        SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image);
     void        LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image);
 
@@ -378,9 +387,9 @@ private: // Timing
     int         m_pputicks;
     int         m_cputicks;
     unsigned int m_lineticks;
-private:
-    std::span<const uint16_t> m_CPUbps{};  ///< Non-owning breakpoint list
-    std::span<const uint16_t> m_PPUbps{};  ///< Non-owning breakpoint list
+
+    std::span<const uint16_t> m_CPUbps;  ///< Non-owning breakpoint list
+    std::span<const uint16_t> m_PPUbps;  ///< Non-owning breakpoint list
     uint32_t    m_dwTrace = TRACE_NONE;  ///< Trace flags
 
     BoardTimer timer_;
@@ -398,7 +407,6 @@ private:
     std::array<uint8_t, 3> m_nSoundAYReg{};  ///< AY current register
     bool        m_okSoundCovox = false;
 
-private:
     TAPEREADCALLBACK    m_TapeReadCallback = nullptr;
     TAPEWRITECALLBACK   m_TapeWriteCallback = nullptr;
     TAPEREADCONTEXTCALLBACK m_TapeReadContextCallback = nullptr;
@@ -451,3 +459,5 @@ inline void CMotherboard::SetRAMByte(int plan, uint16_t offset, uint8_t byte)
 
 
 //////////////////////////////////////////////////////////////////////
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_BOARD_H_INCLUDED

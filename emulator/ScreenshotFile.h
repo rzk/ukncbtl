@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SCREENSHOTFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_SCREENSHOTFILE_H_INCLUDED
 
 #include "ScreenshotImage.h"
 #include "util/BmpFile.h"
@@ -24,3 +25,5 @@ using Error = std::variant<bmp_file::Error, png_file::Error, staged_file::Error>
 [[nodiscard]] std::expected<void, Error> Save(const std::filesystem::path& path,
     const screenshot_image::Image& image);
 }
+
+#endif // UKNCBTL_EMULATOR_SCREENSHOTFILE_H_INCLUDED

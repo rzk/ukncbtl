@@ -10,7 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 // TestHelpers.h : fixtures shared by the tests
 
-#pragma once
+#ifndef UKNCBTL_TESTS_TESTHELPERS_H_INCLUDED
+#define UKNCBTL_TESTS_TESTHELPERS_H_INCLUDED
 
 #include <memory>
 #include <vector>
@@ -93,3 +94,5 @@ private:
     staged_file::File m_directory;
     std::filesystem::path m_path;
 };
+
+#endif // UKNCBTL_TESTS_TESTHELPERS_H_INCLUDED

@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <memory>
 #include <vector>
+#include <cstdint>
+#include <span>
 
 
 namespace {
@@ -23,9 +25,13 @@ protected:
     std::span<uint32_t> pixels;
 
     static uint16_t TagAddress(int line)
-    { return line == 0 ? 0000270 : static_cast<uint16_t>(0x1000 + line * 8); }
+    {
+        return line == 0 ? 0000270 : static_cast<uint16_t>(0x1000 + (line * 8));
+    }
     static uint16_t BitsAddress(int line)
-    { return static_cast<uint16_t>(0x8000 + line * 80); }
+    {
+        return static_cast<uint16_t>(0x8000 + (line * 80));
+    }
     static uint16_t Flags(video::TagKind kind)
     { return kind == video::TagKind::Short ? 0 : kind == video::TagKind::Parameters ? 2 : 6; }
     uint16_t LinkAddress(int line) const
@@ -41,19 +47,19 @@ protected:
             address += 4;
         }
         board->SetRAMWord(0, address, BitsAddress(line));
-        const int next = line + 1 < video::TotalLines ? line + 1 : line;
-        board->SetRAMWord(0, address + 2, TagAddress(next) | Flags(kinds[next]));
+        const int NEXT = line + 1 < video::TotalLines ? line + 1 : line;
+        board->SetRAMWord(0, address + 2, TagAddress(NEXT) | Flags(kinds[NEXT]));
         if (line > 0)
         {
-            const auto previous = LinkAddress(line - 1);
-            const auto toggle = board->GetRAMWord(0, previous) & 1;
-            board->SetRAMWord(0, previous, TagAddress(line) | Flags(kind) | toggle);
+            const auto PREVIOUS = LinkAddress(line - 1);
+            const auto TOGGLE = board->GetRAMWord(0, PREVIOUS) & 1;
+            board->SetRAMWord(0, PREVIOUS, TagAddress(line) | Flags(kind) | TOGGLE);
         }
     }
     void Toggle(int line)
     {
-        const auto address = LinkAddress(line);
-        board->SetRAMWord(0, address, board->GetRAMWord(0, address) ^ 1);
+        const auto ADDRESS = LinkAddress(line);
+        board->SetRAMWord(0, ADDRESS, board->GetRAMWord(0, ADDRESS) ^ 1);
     }
     void Parameters(int shift, int brightness = 0, uint16_t cursor = 0)
     { Tag(1, video::TagKind::Parameters, cursor, static_cast<uint16_t>((shift << 4) | (7 - brightness))); }
@@ -61,10 +67,10 @@ protected:
     {
         for (int offset = 0; offset < 80; ++offset)
         {
-            const auto address = static_cast<uint16_t>(BitsAddress(line) + offset);
-            board->SetRAMByte(0, address, p0);
-            board->SetRAMByte(1, address, p1);
-            board->SetRAMByte(2, address, p2);
+            const auto ADDRESS = static_cast<uint16_t>(BitsAddress(line) + offset);
+            board->SetRAMByte(0, ADDRESS, p0);
+            board->SetRAMByte(1, ADDRESS, p1);
+            board->SetRAMByte(2, ADDRESS, p2);
         }
     }
     void SetUp() override
@@ -73,7 +79,10 @@ protected:
         board->Reset();
         storage.assign(FrameSize + 3, Guard);
         pixels = std::span{storage}.subspan(1, FrameSize + 1);
-        for (size_t i = 0; i < colors.size(); ++i) colors[i] = 0x10000000 + static_cast<uint32_t>(i);
+        for (size_t i = 0; i < colors.size(); ++i)
+        {
+            colors[i] = 0x10000000 + static_cast<uint32_t>(i);
+        }
         kinds.fill(video::TagKind::Short);
         for (int line = 0; line < video::TotalLines; ++line)
         {
@@ -95,24 +104,24 @@ protected:
 TEST_F(VideoDecoderTests, CursorDecodesShortParameterAndPaletteTags)
 {
     video::DisplayListCursor cursor;
-    const auto first = cursor.Next(*board);
-    EXPECT_EQ(first.address, 0000270);
-    EXPECT_EQ(first.kind, video::TagKind::Short);
-    EXPECT_EQ(first.tag1, 0);
-    EXPECT_EQ(first.tag2, 0);
-    EXPECT_EQ(first.pixels, BitsAddress(0));
-    EXPECT_EQ(first.NextAddress(), TagAddress(1));
-    EXPECT_EQ(first.NextKind(), video::TagKind::Parameters);
-    const auto parameters = cursor.Next(*board);
-    EXPECT_EQ(parameters.kind, video::TagKind::Parameters);
-    EXPECT_EQ(parameters.tag2, 7);
-    EXPECT_EQ(parameters.Scale(), 1);
-    EXPECT_EQ(parameters.NextKind(), video::TagKind::Palette);
-    const auto palette = cursor.Next(*board);
-    EXPECT_EQ(palette.tag1, 0x3210);
-    EXPECT_EQ(palette.tag2, 0x7654);
-    EXPECT_EQ(palette.kind, video::TagKind::Palette);
-    EXPECT_EQ(palette.NextKind(), video::TagKind::Short);
+    const auto FIRST = cursor.Next(*board);
+    EXPECT_EQ(FIRST.address, 0000270);
+    EXPECT_EQ(FIRST.kind, video::TagKind::Short);
+    EXPECT_EQ(FIRST.tag1, 0);
+    EXPECT_EQ(FIRST.tag2, 0);
+    EXPECT_EQ(FIRST.pixels, BitsAddress(0));
+    EXPECT_EQ(FIRST.NextAddress(), TagAddress(1));
+    EXPECT_EQ(FIRST.NextKind(), video::TagKind::Parameters);
+    const auto PARAMETERS = cursor.Next(*board);
+    EXPECT_EQ(PARAMETERS.kind, video::TagKind::Parameters);
+    EXPECT_EQ(PARAMETERS.tag2, 7);
+    EXPECT_EQ(PARAMETERS.Scale(), 1);
+    EXPECT_EQ(PARAMETERS.NextKind(), video::TagKind::Palette);
+    const auto PALETTE = cursor.Next(*board);
+    EXPECT_EQ(PALETTE.tag1, 0x3210);
+    EXPECT_EQ(PALETTE.tag2, 0x7654);
+    EXPECT_EQ(PALETTE.kind, video::TagKind::Palette);
+    EXPECT_EQ(PALETTE.NextKind(), video::TagKind::Short);
     EXPECT_EQ(cursor.Next(*board).kind, video::TagKind::Short);
 }
 
@@ -120,10 +129,10 @@ TEST_F(VideoDecoderTests, LinkFlagsDoNotLeakIntoAddresses)
 {
     for (uint16_t flags = 0; flags < 8; ++flags)
     {
-        const video::DisplayTag tag{0, video::TagKind::Short, 0, 0, 0, static_cast<uint16_t>(0xfff8 | flags)};
-        EXPECT_EQ(tag.NextAddress(), (flags & 2) ? 0xfff8 : (0xfff8 | (flags & 4)));
-        EXPECT_EQ(tag.ToggleCursor(), (flags & 1) != 0);
-        EXPECT_EQ(tag.NextKind(), !(flags & 2) ? video::TagKind::Short :
+        const video::DisplayTag TAG{.address = 0, .kind = video::TagKind::Short, .tag1 = 0, .tag2 = 0, .pixels = 0, .link = static_cast<uint16_t>(0xfff8 | flags)};
+        EXPECT_EQ(TAG.NextAddress(), (flags & 2) ? 0xfff8 : (0xfff8 | (flags & 4)));
+        EXPECT_EQ(TAG.ToggleCursor(), (flags & 1) != 0);
+        EXPECT_EQ(TAG.NextKind(), !(flags & 2) ? video::TagKind::Short :
                   (flags & 4) ? video::TagKind::Palette : video::TagKind::Parameters);
     }
 }
@@ -139,11 +148,11 @@ TEST_F(VideoDecoderTests, CursorFollowsEndOfRamBackToZero)
     board->SetRAMWord(0, 2, 0000270);
     video::DisplayListCursor cursor;
     cursor.Next(*board);
-    const auto end = cursor.Next(*board);
-    EXPECT_EQ(end.address, 0xfff8);
-    EXPECT_EQ(end.tag1, 0x1234);
-    EXPECT_EQ(end.tag2, 0x5678);
-    EXPECT_EQ(end.pixels, 0xabcd);
+    const auto END = cursor.Next(*board);
+    EXPECT_EQ(END.address, 0xfff8);
+    EXPECT_EQ(END.tag1, 0x1234);
+    EXPECT_EQ(END.tag2, 0x5678);
+    EXPECT_EQ(END.pixels, 0xabcd);
     EXPECT_EQ(cursor.Next(*board).pixels, 0xbeef);
 }
 
@@ -152,10 +161,14 @@ TEST_P(ScaledVideoTests, RgbExpandsAllPlanesAcrossEntireFrame)
 {
     Parameters(GetParam());
     ASSERT_TRUE(video::RenderRgb(*board, pixels, colors));
-    const int scale = 1 << GetParam();
+    const int SCALE = 1 << GetParam();
     for (int row = 0; row < video::Height; ++row)
+    {
         for (int x = 0; x < video::Width; ++x)
-            ASSERT_EQ(pixels[row * video::Width + x], colors[(x / scale) % 8]) << row << "," << x;
+        {
+            ASSERT_EQ(pixels[row * video::Width + x], colors[(x / SCALE) % 8]) << row << "," << x;
+        }
+    }
     ExpectGuards();
 }
 
@@ -165,31 +178,39 @@ TEST_P(ScaledVideoTests, TextDoesNotExpandPixelsAndPreservesRowTails)
     Tag(2, video::TagKind::Palette, 0xffff, 0xffff);
     Toggle(video::HiddenLines);
     ASSERT_TRUE(video::RenderText(*board, pixels, std::span{colors}.first<8>()));
-    const int written = video::Width >> GetParam();
+    const int WRITTEN = video::Width >> GetParam();
     for (int row = 0; row < video::Height; ++row)
+    {
         for (int x = 0; x < video::Width; ++x)
-            ASSERT_EQ(pixels[row * video::Width + x], x < written ? colors[x % 8] : Guard) << row << "," << x;
+        {
+            ASSERT_EQ(pixels[row * video::Width + x], x < WRITTEN ? colors[x % 8] : Guard) << row << "," << x;
+        }
+    }
     ExpectGuards();
 }
 
 TEST_P(ScaledVideoTests, SymbolicCursorPositionTracksHorizontalScale)
 {
-    const int scale = 1 << GetParam();
-    Parameters(GetParam(), 6, static_cast<uint16_t>(((3 * scale) << 8) | 15));
+    const int SCALE = 1 << GetParam();
+    Parameters(GetParam(), 6, static_cast<uint16_t>(((3 * SCALE) << 8) | 15));
     Toggle(video::HiddenLines);
     ASSERT_TRUE(video::RenderRgb(*board, pixels, colors));
     for (int x = 0; x < video::Width; ++x)
-        EXPECT_EQ(pixels[x], x >= 3 * 8 * scale && x < 4 * 8 * scale ? colors[15] : colors[96 + (x / scale) % 8]);
+    {
+        EXPECT_EQ(pixels[x], x >= 3 * 8 * SCALE && x < 4 * 8 * SCALE ? colors[15] : colors[96 + (x / SCALE) % 8]);
+    }
 }
 
 TEST_P(ScaledVideoTests, GraphicalCursorReplacesOnlySelectedBit)
 {
-    const int scale = 1 << GetParam();
-    Parameters(GetParam(), 0, static_cast<uint16_t>(((2 * scale) << 8) | (5 << 5) | 16 | 14));
+    const int SCALE = 1 << GetParam();
+    Parameters(GetParam(), 0, static_cast<uint16_t>(((2 * SCALE) << 8) | (5 << 5) | 16 | 14));
     Toggle(video::HiddenLines);
     ASSERT_TRUE(video::RenderRgb(*board, pixels, colors));
     for (int x = 0; x < video::Width; ++x)
-        EXPECT_EQ(pixels[x], x >= 21 * scale && x < 22 * scale ? colors[14] : colors[(x / scale) % 8]);
+    {
+        EXPECT_EQ(pixels[x], x >= 21 * SCALE && x < 22 * SCALE ? colors[14] : colors[(x / SCALE) % 8]);
+    }
 }
 INSTANTIATE_TEST_SUITE_P(AllScales, ScaledVideoTests, testing::Values(0, 1, 2, 3));
 
@@ -200,7 +221,9 @@ TEST_P(BrightnessVideoTests, MapsEveryPaletteNibbleThroughBrightnessBank)
     Tag(2, video::TagKind::Palette, 0xba98, 0xfedc);
     ASSERT_TRUE(video::RenderRgb(*board, pixels, colors));
     for (int x = 0; x < video::Width; ++x)
+    {
         EXPECT_EQ(pixels[x], colors[GetParam() * 16 + 8 + x % 8]);
+    }
 }
 INSTANTIATE_TEST_SUITE_P(AllBanks, BrightnessVideoTests, testing::Range(0, 8));
 
@@ -220,7 +243,10 @@ TEST_F(VideoDecoderTests, PaletteAndScaleChangesPersistAcrossShortTags)
 
 TEST_F(VideoDecoderTests, HiddenLinesUpdateStateButDoNotProduceOutput)
 {
-    for (int line = 0; line < video::HiddenLines; ++line) SetBits(line, 0xff, 0xff, 0xff);
+    for (int line = 0; line < video::HiddenLines; ++line)
+    {
+        SetBits(line, 0xff, 0xff, 0xff);
+    }
     SetBits(video::HiddenLines, 0xff, 0, 0);
     SetBits(video::TotalLines - 1, 0, 0xff, 0);
     ASSERT_TRUE(video::RenderRgb(*board, pixels, colors));

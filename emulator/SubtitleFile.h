@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SUBTITLEFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_SUBTITLEFILE_H_INCLUDED
 
 #include "Subtitles.h"
 #include <expected>
@@ -14,3 +15,5 @@ enum class FileError { open_failed, read_failed, too_large, invalid_encoding, pa
 // the first UTF-16 NUL is ignored, as in the original subtitle loader.
 [[nodiscard]] std::expected<std::vector<DisasmSubtitleItem>, FileError> LoadFile(const std::filesystem::path& path);
 }
+
+#endif // UKNCBTL_EMULATOR_SUBTITLEFILE_H_INCLUDED

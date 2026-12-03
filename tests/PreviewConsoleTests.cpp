@@ -7,8 +7,14 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <ios>
+#include <string>
+#include <string_view>
+#include <system_error>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 namespace
 {
 class PreviewConsoleTest : public testing::Test
@@ -69,15 +75,17 @@ TEST_F(PreviewConsoleTest, BreakpointsAndExecutionReturnActionsForTheFrontend)
 
 TEST_F(PreviewConsoleTest, RejectsInvalidCommandsAndPreservesReadOnlyMemory)
 {
-    const auto before = board->GetCPU()->GetReg(0);
-    for (auto command : {"r9=3", "r0=8", "g 3", "m 1001 1", "b 177777", "b 1000 extra", "unknown"})
+    const auto BEFORE = board->GetCPU()->GetReg(0);
+    for (const auto* command : {"r9=3", "r0=8", "g 3", "m 1001 1", "b 177777", "b 1000 extra", "unknown"})
+    {
         EXPECT_EQ(Submit(command), preview_console::Action::none);
-    EXPECT_EQ(board->GetCPU()->GetReg(0), before);
+    }
+    EXPECT_EQ(board->GetCPU()->GetReg(0), BEFORE);
     EXPECT_NE(console.Log().find("Invalid command"), std::string::npos);
     Submit("p");
-    const auto port = debugger->ReadPort(processor, 0177700);
+    const auto PORT = debugger->ReadPort(processor, 0177700);
     Submit("m177700=1");
-    EXPECT_EQ(debugger->ReadPort(processor, 0177700), port);
+    EXPECT_EQ(debugger->ReadPort(processor, 0177700), PORT);
     EXPECT_NE(console.Log().find("not writable RAM"), std::string::npos);
 }
 
@@ -120,19 +128,19 @@ TEST_F(PreviewConsoleTest, ExportCommandsReturnValidatedOneShotRequests)
 {
     using preview_console::Action;
     EXPECT_EQ(Submit("u"), Action::saveMemory);
-    const auto full = console.TakeMemoryRange();
-    ASSERT_TRUE(full);
-    EXPECT_EQ(full->start, 0);
-    EXPECT_EQ(full->end, 0177777);
+    const auto FULL = console.TakeMemoryRange();
+    ASSERT_TRUE(FULL);
+    EXPECT_EQ(FULL->start, 0);
+    EXPECT_EQ(FULL->end, 0177777);
     EXPECT_FALSE(console.TakeMemoryRange());
     EXPECT_EQ(Submit("u001001 002000"), Action::saveMemory);
-    const auto partial = console.TakeMemoryRange();
-    ASSERT_TRUE(partial);
-    EXPECT_EQ(partial->start, 01001);
-    EXPECT_EQ(partial->end, 02000);
+    const auto PARTIAL = console.TakeMemoryRange();
+    ASSERT_TRUE(PARTIAL);
+    EXPECT_EQ(PARTIAL->start, 01001);
+    EXPECT_EQ(PARTIAL->end, 02000);
     EXPECT_EQ(Submit("udl"), Action::saveDisplayList);
     EXPECT_FALSE(console.TakeMemoryRange());
-    for (auto command : {"u 1000", "u 2000 1000", "u 1000 1000", "u 8 10", "udl extra"})
+    for (const auto *command : {"u 1000", "u 2000 1000", "u 1000 1000", "u 8 10", "udl extra"})
     {
         EXPECT_EQ(Submit(command), Action::none);
         EXPECT_FALSE(console.TakeMemoryRange());
@@ -182,18 +190,21 @@ TEST_F(PreviewConsoleTest, HistoryIsBoundedAndLogSavesAsUtf8)
     EXPECT_EQ(console.Navigate(-1), "b");
     EXPECT_EQ(console.Navigate(1), "r");
     EXPECT_TRUE(console.Navigate(1).empty());
-    for (int i = 0; i < 600; ++i) Submit("h");
+    for (int i = 0; i < 600; ++i)
+    {
+        Submit("h");
+    }
     Submit("unknown \xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82");
     EXPECT_NE(console.Log().find("\xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82"), std::string::npos);
-    EXPECT_LE(console.Log().size(), 65536u);
+    EXPECT_LE(console.Log().size(), 65536U);
     auto path = std::filesystem::temp_directory_path() /
         ("ukncbtl-console-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     path += std::filesystem::path(u8"-\u65e5.txt");
     struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{path};
     ASSERT_TRUE(console.Save(path));
     std::ifstream file(path, std::ios::binary);
-    const std::string data{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-    EXPECT_EQ(data, console.Log());
+    const std::string DATA{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    EXPECT_EQ(DATA, console.Log());
     EXPECT_FALSE(console.Save(path / "missing"));
     Submit("c"); EXPECT_TRUE(console.Log().empty());
 }

@@ -16,7 +16,11 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 void CMotherboard::SetTapeReadCallback(TAPEREADCALLBACK callback, int sampleRate)
 {
     m_TapeReadContextCallback = nullptr;
-    if (callback && sampleRate > 0) { m_TapeWriteContextCallback = nullptr; m_TapeContext = nullptr; }
+    if ((callback != nullptr) && sampleRate > 0)
+    {
+        m_TapeWriteContextCallback = nullptr;
+        m_TapeContext = nullptr;
+    }
     m_tapeSamplePhase = 0;
     if (callback == nullptr || sampleRate <= 0)  // Reset callback
     {
@@ -34,7 +38,11 @@ void CMotherboard::SetTapeReadCallback(TAPEREADCALLBACK callback, int sampleRate
 void CMotherboard::SetTapeWriteCallback(TAPEWRITECALLBACK callback, int sampleRate)
 {
     m_TapeWriteContextCallback = nullptr;
-    if (callback && sampleRate > 0) { m_TapeReadContextCallback = nullptr; m_TapeContext = nullptr; }
+    if ((callback != nullptr) && sampleRate > 0)
+    {
+        m_TapeReadContextCallback = nullptr;
+        m_TapeContext = nullptr;
+    }
     m_tapeSamplePhase = 0;
     if (callback == nullptr || sampleRate <= 0)  // Reset callback
     {
@@ -52,7 +60,7 @@ void CMotherboard::SetTapeWriteCallback(TAPEWRITECALLBACK callback, int sampleRa
 void CMotherboard::SetTapeReadCallbackWithContext(TAPEREADCONTEXTCALLBACK callback, void* context, int sampleRate)
 {
     SetTapeReadCallback(nullptr, 0);
-    if (callback && sampleRate > 0)
+    if ((callback != nullptr) && sampleRate > 0)
     {
         m_TapeWriteCallback = nullptr;
         m_TapeWriteContextCallback = nullptr;
@@ -65,7 +73,7 @@ void CMotherboard::SetTapeReadCallbackWithContext(TAPEREADCONTEXTCALLBACK callba
 void CMotherboard::SetTapeWriteCallbackWithContext(TAPEWRITECONTEXTCALLBACK callback, void* context, int sampleRate)
 {
     SetTapeWriteCallback(nullptr, 0);
-    if (callback && sampleRate > 0)
+    if ((callback != nullptr) && sampleRate > 0)
     {
         m_TapeReadCallback = nullptr;
         m_TapeReadContextCallback = nullptr;

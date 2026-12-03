@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_DISKIMAGEFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_DISKIMAGEFILE_H_INCLUDED
 
 #include <cstddef>
 #include <cstdint>
@@ -27,3 +28,5 @@ public:
 [[nodiscard]] std::expected<void, FileError> CreatePortable(const std::filesystem::path& path, int tracks);
 [[nodiscard]] std::expected<void, FileError> CreatePortable(const std::filesystem::path& path, int tracks, FileWriter& writer);
 }
+
+#endif // UKNCBTL_EMULATOR_DISKIMAGEFILE_H_INCLUDED

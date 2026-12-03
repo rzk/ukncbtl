@@ -2,6 +2,7 @@
 #include "KeyboardMatrix.h"
 
 #include "ImageSerialization.h"
+#include <cstdint>
 
 void KeyboardMatrix::Reset()
 {
@@ -13,30 +14,36 @@ void KeyboardMatrix::Reset()
 void KeyboardMatrix::SetKey(std::uint8_t code, bool pressed)
 {
     auto& row = rows_[code & 0xf];
-    const auto bit = 1u << ((code & 0x70) >> 4);
-    if (pressed) row.keys |= bit;
-    else row.keys &= ~bit;
+    const auto BIT = 1U << ((code & 0x70) >> 4);
+    if (pressed)
+    {
+        row.keys |= BIT;
+    }
+    else
+    {
+        row.keys &= ~BIT;
+    }
 }
 
 KeyboardMatrix::Scan KeyboardMatrix::ScanNext()
 {
-    const auto code = scannedKey_++;
-    auto& row = rows_[code & 0xf];
-    if ((code & 0200) == 0)
+    const auto CODE = scannedKey_++;
+    auto& row = rows_[CODE & 0xf];
+    if ((CODE & 0200) == 0)
     {
-        const auto bit = 1u << ((code & 0x70) >> 4);
-        if (!row.processed && (row.keys & bit))
+        const auto BIT = 1U << ((CODE & 0x70) >> 4);
+        if ((row.processed == 0U) && ((row.keys & BIT) != 0U))
         {
             row.processed = 1;
-            return {code, true};
+            return {.code = CODE, .notify = true};
         }
     }
-    else if (row.processed && row.keys == 0)
+    else if ((row.processed != 0U) && row.keys == 0)
     {
         row.processed = 0;
-        return {static_cast<std::uint8_t>(code & 0x8f), true};
+        return {.code = static_cast<std::uint8_t>(CODE & 0x8f), .notify = true};
     }
-    return {code, false};
+    return {.code = CODE, .notify = false};
 }
 
 void KeyboardMatrix::Save(image::Writer& writer) const

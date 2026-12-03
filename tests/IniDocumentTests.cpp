@@ -1,11 +1,12 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "util/IniDocument.h"
 #include <gtest/gtest.h>
+#include <string>
 
 TEST(IniDocument, PreservesUnmodifiedTextAndLineEndings)
 {
-    const std::wstring text = L"; comment\r\n[UKNCBTL]\nKey=Value\r[Other]\nlast";
-    EXPECT_EQ(IniDocument(text).Serialize(), text);
+    const std::wstring TEXT = L"; comment\r\n[UKNCBTL]\nKey=Value\r[Other]\nlast";
+    EXPECT_EQ(IniDocument(TEXT).Serialize(), TEXT);
 }
 
 TEST(IniDocument, ReadsSectionsAndKeysIgnoringAsciiCaseAndWhitespace)
@@ -47,14 +48,14 @@ TEST(IniDocument, AppendsMissingSectionAndHandlesMissingFinalNewline)
 TEST(IniDocument, RejectsMalformedInputWithoutChangingDocument)
 {
     IniDocument document(L"[section]\nkey=value\n");
-    const auto original = document.Serialize();
+    const auto ORIGINAL = document.Serialize();
     EXPECT_FALSE(document.Set(L"", L"key", L"value"));
     EXPECT_FALSE(document.Set(L"bad]section", L"key", L"value"));
     EXPECT_FALSE(document.Set(L"section", L"bad=key", L"value"));
     EXPECT_FALSE(document.Set(L"section", L";comment", L"value"));
     EXPECT_FALSE(document.Set(L"section", L"key", L"a\nb"));
     EXPECT_FALSE(document.Set(L"section", L"key", std::wstring_view(L"a\0b", 3)));
-    EXPECT_EQ(document.Serialize(), original);
+    EXPECT_EQ(document.Serialize(), ORIGINAL);
 }
 
 TEST(IniDocument, ReadsQuotedValuesAndWritesLiteralQuotesAndWhitespace)
@@ -64,10 +65,10 @@ TEST(IniDocument, ReadsQuotedValuesAndWritesLiteralQuotesAndWhitespace)
     EXPECT_EQ(document.Get(L"section", L"B"), L"single");
     EXPECT_EQ(document.Get(L"section", L"C"), L"");
     EXPECT_EQ(document.Get(L"section", L"#key"), L"hash");
-    for (const auto value : {L" value ", L"\"literal\"", L"'literal'", L"\"", L"   "})
+    for (const auto *const VALUE : {L" value ", L"\"literal\"", L"'literal'", L"\"", L"   "})
     {
-        ASSERT_TRUE(document.Set(L"section", L"key", value));
-        EXPECT_EQ(IniDocument(document.Serialize()).Get(L"section", L"key"), value);
+        ASSERT_TRUE(document.Set(L"section", L"key", VALUE));
+        EXPECT_EQ(IniDocument(document.Serialize()).Get(L"section", L"key"), VALUE);
     }
 }
 

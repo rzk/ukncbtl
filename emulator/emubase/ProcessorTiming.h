@@ -8,7 +8,8 @@ See the GNU Lesser General Public License for more details.
     You should have received a copy of the GNU Lesser General Public License along with
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_PROCESSORTIMING_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_PROCESSORTIMING_H_INCLUDED
 
 #include <array>
 #include <cstdint>
@@ -40,3 +41,5 @@ inline constexpr std::array<uint16_t, 8> CLR_TIMING =
 
 inline constexpr uint16_t EMT_TIMING = 0x009C;
 }
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_PROCESSORTIMING_H_INCLUDED

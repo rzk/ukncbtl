@@ -4,6 +4,11 @@
 #include "util/Profiler.h"
 #include <stdexcept>
 #include <utility>
+#include <chrono>
+#include <exception>
+#include <functional>
+#include <mutex>
+#include <stop_token>
 
 FrameWorker::FrameWorker(std::function<bool()> task, std::function<void()> notify, const char* threadName)
     : task_(std::move(task)), notify_(std::move(notify)),
@@ -19,8 +24,11 @@ bool FrameWorker::Start(std::function<bool()> operation)
 }
 bool FrameWorker::Request(std::function<bool()> operation)
 {
-    const std::scoped_lock lock(mutex_);
-    if (outstanding_) return false;
+    const std::scoped_lock LOCK(mutex_);
+    if (outstanding_)
+    {
+        return false;
+    }
     operation_ = std::move(operation);
     outstanding_ = requested_ = true;
     completed_ = false;
@@ -31,16 +39,25 @@ bool FrameWorker::Request(std::function<bool()> operation)
 bool FrameWorker::Wait()
 {
     std::unique_lock lock(mutex_);
-    if (!outstanding_) throw std::logic_error("No task is outstanding");
+    if (!outstanding_)
+    {
+        throw std::logic_error("No task is outstanding");
+    }
     changed_.wait(lock, [this] { return completed_; });
     outstanding_ = false;
-    if (error_) std::rethrow_exception(error_);
+    if (error_)
+    {
+        std::rethrow_exception(error_);
+    }
     return result_;
 }
 bool FrameWorker::WaitFor(std::chrono::milliseconds timeout)
 {
     std::unique_lock lock(mutex_);
-    if (!outstanding_) throw std::logic_error("No task is outstanding");
+    if (!outstanding_)
+    {
+        throw std::logic_error("No task is outstanding");
+    }
     return changed_.wait_for(lock, timeout, [this] { return completed_; });
 }
 FrameWorker::Outcome FrameWorker::WaitOutcome() noexcept
@@ -57,7 +74,10 @@ void FrameWorker::Run(std::stop_token stop, [[maybe_unused]] const char* threadN
         {
             std::unique_lock lock(mutex_);
             // The predicate still wins over a stop request, so queued work is drained.
-            if (!changed_.wait(lock, stop, [this] { return requested_; })) return;
+            if (!changed_.wait(lock, stop, [this] { return requested_; }))
+            {
+                return;
+            }
             requested_ = false;
             operation = std::exchange(operation_, {});
         }
@@ -78,7 +98,7 @@ void FrameWorker::Run(std::stop_token stop, [[maybe_unused]] const char* threadN
         catch (...) { error = std::current_exception(); }
         operation = {};
         {
-            const std::scoped_lock lock(mutex_);
+            const std::scoped_lock LOCK(mutex_);
             result_ = result;
             error_ = error;
             completed_ = true;

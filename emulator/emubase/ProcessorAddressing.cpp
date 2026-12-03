@@ -9,6 +9,7 @@ See the GNU Lesser General Public License for more details.
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Processor.h"
+#include <cstdint>
 
 uint16_t CProcessor::GetWordAddr (uint8_t meth, uint8_t reg)
 {
@@ -49,7 +50,9 @@ uint16_t CProcessor::GetWordAddr (uint8_t meth, uint8_t reg)
             SetPC(GetPC() + 2);
             addr = GetReg(reg) + addr;
             if (!m_RPLYrq)
+            {
                 return GetWord(addr);
+            }
             return addr;
         }
     }
@@ -58,7 +61,7 @@ uint16_t CProcessor::GetWordAddr (uint8_t meth, uint8_t reg)
 
 uint16_t CProcessor::GetByteAddr (uint8_t meth, uint8_t reg)
 {
-    uint16_t addr;
+    uint16_t addr = 0;
 
     addr = 0;
     switch (meth)
@@ -93,7 +96,10 @@ uint16_t CProcessor::GetByteAddr (uint8_t meth, uint8_t reg)
         addr = GetWord(GetPC());
         SetPC(GetPC() + 2);
         addr = GetReg(reg) + addr;
-        if (!m_RPLYrq) addr = GetWord(addr);
+        if (!m_RPLYrq)
+        {
+            addr = GetWord(addr);
+        }
         break;
     }
 

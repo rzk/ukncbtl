@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_IMAGEPIXELS_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_IMAGEPIXELS_H_INCLUDED
 
 #include <cstdint>
 #include <span>
@@ -12,3 +13,5 @@ namespace image_pixels
 [[nodiscard]] bool ToTopDownBgr24(std::span<const std::uint32_t> input,
     std::span<std::uint8_t> output, int width, int height);
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_IMAGEPIXELS_H_INCLUDED

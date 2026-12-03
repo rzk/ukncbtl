@@ -11,12 +11,16 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "Board.h"
 
 #include "Emubase.h"
+#include <array>
+#include <cstdint>
 
 
 void CMotherboard::SetSoundAYReg(int chip, uint8_t reg)
 {
     if (chip >= 0 && chip < 3)
+    {
         m_nSoundAYReg[chip] = reg;
+    }
 }
 
 void CMotherboard::SetSoundAYVal(int chip, uint8_t val)
@@ -31,22 +35,26 @@ void CMotherboard::DoSound()
 {
     freq_out[0] = (timer_.Value() >> 3) & 1; //8000
     if (timer_.SoundMultiplier() >= 4)
+    {
         freq_out[0] = 0;
+    }
 
     freq_out[1] = (timer_.Value() >> 6) & 1; //1000
     freq_out[2] = (timer_.Value() >> 7) & 1; //500
     freq_out[3] = (timer_.Value() >> 8) & 1; //250
     freq_out[4] = (timer_.Value() >> 10) & 1; //60
 
-    const bool global = freq_enable[5] != 0 &&
-        !(freq_out[0] & freq_enable[0]) && !(freq_out[1] & freq_enable[1]) &&
-        !(freq_out[2] & freq_enable[2]) && !(freq_out[3] & freq_enable[3]) && !(freq_out[4] & freq_enable[4]);
+    const bool GLOBAL = freq_enable[5] != 0 &&
+                        ((freq_out[0] & freq_enable[0]) == 0) && ((freq_out[1] & freq_enable[1]) == 0) &&
+                        ((freq_out[2] & freq_enable[2]) == 0) && ((freq_out[3] & freq_enable[3]) == 0) && ((freq_out[4] & freq_enable[4]) == 0);
 
-    if (m_SoundPrevValue == 0 && global != 0)
+    if (m_SoundPrevValue == 0 && static_cast<int>(GLOBAL) != 0)
+    {
         m_SoundChanges++;
-    m_SoundPrevValue = global;
+    }
+    m_SoundPrevValue = static_cast<int>(GLOBAL);
 
-    uint16_t value = global ? 0x7fff : 0;
+    uint16_t value = GLOBAL ? 0x7fff : 0;
     if (m_okSoundAY)
     {
         std::array<uint8_t, 2> bufferay{};
@@ -68,43 +76,71 @@ void CMotherboard::DoSound()
     }
 
     if (m_SoundGenCallback != nullptr)
+    {
         (*m_SoundGenCallback)(value, value);
+    }
     else if (m_SoundGenContextCallback != nullptr)
+    {
         m_SoundGenContextCallback(m_SoundGenContext, value, value);
+    }
 }
 
 void CMotherboard::SetSound(uint16_t val)
 {
-    if (val & (1 << 7))
+    if ((val & (1 << 7)) != 0)
+    {
         freq_enable[5] = 1;
+    }
     else
+    {
         freq_enable[5] = 0;
+    }
 //12 11 10 9 8
 
-    if (val & (1 << 12))
-        freq_enable[0] = 1;
-    else
-        freq_enable[0] = 0;
+if ((val & (1 << 12)) != 0)
+{
+    freq_enable[0] = 1;
+}
+else
+{
+    freq_enable[0] = 0;
+}
 
-    if (val & (1 << 11))
-        freq_enable[1] = 1;
-    else
-        freq_enable[1] = 0;
+if ((val & (1 << 11)) != 0)
+{
+    freq_enable[1] = 1;
+}
+else
+{
+    freq_enable[1] = 0;
+}
 
-    if (val & (1 << 10))
-        freq_enable[2] = 1;
-    else
-        freq_enable[2] = 0;
+if ((val & (1 << 10)) != 0)
+{
+    freq_enable[2] = 1;
+}
+else
+{
+    freq_enable[2] = 0;
+}
 
-    if (val & (1 << 9))
-        freq_enable[3] = 1;
-    else
-        freq_enable[3] = 0;
+if ((val & (1 << 9)) != 0)
+{
+    freq_enable[3] = 1;
+}
+else
+{
+    freq_enable[3] = 0;
+}
 
-    if (val & (1 << 8))
-        freq_enable[4] = 1;
-    else
-        freq_enable[4] = 0;
+if ((val & (1 << 8)) != 0)
+{
+    freq_enable[4] = 1;
+}
+else
+{
+    freq_enable[4] = 0;
+}
 }
 
 void CMotherboard::SetSoundGenCallback(SOUNDGENCALLBACK callback)
@@ -118,5 +154,5 @@ void CMotherboard::SetSoundGenCallbackWithContext(SOUNDGENCONTEXTCALLBACK callba
 {
     m_SoundGenCallback = nullptr;
     m_SoundGenContextCallback = callback;
-    m_SoundGenContext = callback ? context : nullptr;
+    m_SoundGenContext = (callback != nullptr) ? context : nullptr;
 }

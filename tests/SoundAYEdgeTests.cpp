@@ -4,19 +4,27 @@
 #include <algorithm>
 #include <array>
 #include <vector>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
 
 namespace {
 std::vector<uint8_t> Render(CSoundAY& ay,size_t size) {
     std::vector<uint8_t> result(size); ay.Callback(result); return result;
 }
 void Configure(CSoundAY& ay,int mixer=0,int shape=10) {
-    for(int channel=0;channel<3;++channel) { ay.SetReg(channel*2,17+channel*12); ay.SetReg(channel*2+1,0); ay.SetReg(8+channel,16); }
+    for(int channel=0;channel<3;++channel) {
+        ay.SetReg(channel * 2, 17 + (channel * 12));
+        ay.SetReg((channel * 2) + 1, 0);
+        ay.SetReg(8 + channel, 16);
+    }
     ay.SetReg(6,13); ay.SetReg(7,mixer); ay.SetReg(11,7); ay.SetReg(12,0); ay.SetReg(13,shape);
 }
 std::vector<uint8_t> Split(CSoundAY& ay,size_t size) {
     std::vector<uint8_t> result(size); size_t offset=0;
-    for(size_t chunk=1;offset<size;chunk=chunk%23+1) {
-        const auto count=std::min(chunk,size-offset); ay.Callback(std::span(result).subspan(offset,count)); offset+=count;
+    for (size_t chunk = 1; offset < size; chunk = (chunk % 23) + 1)
+    {
+        const auto COUNT=std::min(chunk,size-offset); ay.Callback(std::span(result).subspan(offset,COUNT)); offset+=COUNT;
     }
     return result;
 }
@@ -59,13 +67,21 @@ TEST(AyEdges, NotReadyFillsOnlyRequestedSpanWithSilence) {
     EXPECT_TRUE(std::all_of(data.begin()+1,data.end()-1,[](auto value){return value==0;}));
 }
 TEST(AyEdges, RegisterMasksIgnoreUnusedBits) {
-    constexpr std::array<int,16> masks{255,15,255,15,255,15,31,255,31,31,31,255,255,15,255,255};
-    for(int reg=0;reg<16;++reg) for(int value=0;value<256;++value) {
-        SCOPED_TRACE(reg);
-        SCOPED_TRACE(value);
-        Probe raw,masked; Configure(raw); Configure(masked);
-        raw.SetReg(reg,value); masked.SetReg(reg,value&masks[reg]);
-        EXPECT_EQ(raw.Registers(),masked.Registers()); EXPECT_EQ(Render(raw,128),Render(masked,128));
+    constexpr std::array<int,16> MASKS{255,15,255,15,255,15,31,255,31,31,31,255,255,15,255,255};
+    for (int reg = 0; reg < 16; ++reg)
+    {
+        for (int value = 0; value < 256; ++value)
+        {
+            SCOPED_TRACE(reg);
+            SCOPED_TRACE(value);
+            Probe raw, masked;
+            Configure(raw);
+            Configure(masked);
+            raw.SetReg(reg, value);
+            masked.SetReg(reg, value & MASKS[reg]);
+            EXPECT_EQ(raw.Registers(), masked.Registers());
+            EXPECT_EQ(Render(raw, 128), Render(masked, 128));
+        }
     }
 }
 TEST(AyEdges, ZeroAndOneToneAndNoisePeriodsAreEquivalent) {
@@ -90,8 +106,8 @@ TEST(AyEdges, MutedChannelPhaseDoesNotDependOnChunkSizes) {
 }
 TEST(AyEdges, MidRenderRegisterChangesPreserveChunkContinuity) {
     CSoundAY whole,split; Configure(whole); Configure(split);
-    constexpr std::array<std::pair<int,int>,12> changes{{{0,1},{2,255},{4,3},{6,0},{7,63},{8,0},{9,15},{11,0},{12,2},{13,14},{7,0},{8,16}}};
-    for(auto [reg,value]:changes) {
+    constexpr std::array<std::pair<int,int>,12> CHANGES{{{0,1},{2,255},{4,3},{6,0},{7,63},{8,0},{9,15},{11,0},{12,2},{13,14},{7,0},{8,16}}};
+    for(auto [reg,value]:CHANGES) {
         EXPECT_EQ(Render(whole,37),Split(split,37)); whole.SetReg(reg,value); split.SetReg(reg,value);
     }
     EXPECT_EQ(Render(whole,2048),Split(split,2048));
@@ -99,7 +115,10 @@ TEST(AyEdges, MidRenderRegisterChangesPreserveChunkContinuity) {
 TEST(AyEdges, DisabledToneAndNoiseGiveConstantOutputForAllPeriods) {
     for(int period : {0,1,17,4095}) {
         CSoundAY ay; ay.SetReg(7,63);
-        for(int channel=0;channel<3;++channel) { ay.SetReg(channel*2,period&255); ay.SetReg(channel*2+1,period>>8); ay.SetReg(8+channel,15); }
+        for(int channel=0;channel<3;++channel) { ay.SetReg(channel*2,period&255);
+            ay.SetReg((channel * 2) + 1, period >> 8);
+            ay.SetReg(8 + channel, 15);
+        }
         auto output=Render(ay,8192); EXPECT_TRUE(std::all_of(output.begin(),output.end(),[](auto v){return v==255;}));
     }
 }

@@ -14,6 +14,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include <algorithm>
 #include <cassert>
+#include <cstdint>
+#include <memory>
+#include <span>
 
 void CMotherboard::LoadROM(std::span<const uint8_t, 32768> buffer)  // Load 32 KB ROM image from the buffer
 {
@@ -26,7 +29,9 @@ void CMotherboard::LoadROMCartridge(int cartno, std::span<const uint8_t, 24 * 10
 
     int cartindex = cartno - 1;
     if (m_pROMCart[cartindex] == nullptr)
+    {
         m_pROMCart[cartindex] = std::make_unique<CartridgeRom>();
+    }
 
     std::ranges::copy(buffer, m_pROMCart[cartindex]->begin());
 }
@@ -70,7 +75,9 @@ uint16_t CMotherboard::GetROMCartWord(int cartno, uint16_t offset) const
     assert(offset < std::tuple_size_v<CartridgeRom>);
     int cartindex = cartno - 1;
     if (m_pROMCart[cartindex] == nullptr)
+    {
         return 0177777;
+    }
     offset &= 0xFFFE;
     const auto& rom = *m_pROMCart[cartindex];
     return static_cast<uint16_t>(rom[offset] | (rom[offset + 1] << 8));
@@ -81,6 +88,8 @@ uint8_t CMotherboard::GetROMCartByte(int cartno, uint16_t offset) const
     assert(offset < std::tuple_size_v<CartridgeRom>);
     int cartindex = cartno - 1;
     if (m_pROMCart[cartindex] == nullptr)
+    {
         return 0377;
+    }
     return (*m_pROMCart[cartindex])[offset];
 }

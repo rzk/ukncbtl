@@ -1,17 +1,26 @@
 #include "Input.h"
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 namespace input
 {
 bool KeyQueue::Push(uint16_t event)
 {
-    if (event == 0 || count == events.size()) return false;
+    if (event == 0 || count == events.size())
+    {
+        return false;
+    }
     events[(head + count) % events.size()] = event;
     ++count;
     return true;
 }
 uint16_t KeyQueue::Pop()
 {
-    if (count == 0) return 0;
+    if (count == 0)
+    {
+        return 0;
+    }
     auto event = events[head];
     head = (head + 1) % events.size();
     --count;
@@ -60,10 +69,12 @@ constexpr std::array<uint8_t, 256> arrPcscan2UkncscanRus =    // RUS
 
 void NormalizeEnter(std::span<uint8_t, 256> keys, bool& enter, bool& numpad, bool& wasPressed)
 {
-    if (keys[13] & 128)
+    if ((keys[13] & 128) != 0)
     {
         if (enter && numpad)
+        {
             keys[13 + 1] = 128;
+        }
         if (!enter && numpad)
         {
             keys[13] = 0;
@@ -75,8 +86,14 @@ void NormalizeEnter(std::span<uint8_t, 256> keys, bool& enter, bool& numpad, boo
     {
         if (wasPressed)
         {
-            if (enter) keys[13 + 1] = 128;
-            if (numpad) keys[13 + 1] = 128;
+            if (enter)
+            {
+                keys[13 + 1] = 128;
+            }
+            if (numpad)
+            {
+                keys[13 + 1] = 128;
+            }
         }
         else
         {
@@ -92,34 +109,54 @@ uint8_t MapKey(uint8_t key, bool latin)
 }
 uint16_t KeyTransition(uint8_t key, uint8_t current, uint8_t& previous, bool latin)
 {
-    if ((current & 128) == (previous & 128)) return 0;
+    if ((current & 128) == (previous & 128))
+    {
+        return 0;
+    }
     // Release uses the layout saved at key-down.
-    const auto scan = MapKey(key, (previous & 128) ? (previous & 2) != 0 : latin);
-    previous = (current & 128) ? static_cast<uint8_t>(128 | (latin ? 2 : 0)) : 0;
-    return scan == 0 ? 0 : static_cast<uint16_t>(scan | ((current & 128) << 8));
+    const auto SCAN = MapKey(key, ((previous & 128) != 0) ? (previous & 2) != 0 : latin);
+    previous = ((current & 128) != 0) ? static_cast<uint8_t>(128 | (latin ? 2 : 0)) : 0;
+    return SCAN == 0 ? 0 : static_cast<uint16_t>(SCAN | ((current & 128) << 8));
 }
 uint8_t HitTest(std::span<const uint16_t> rectangles, int x, int y, int originX, int originY)
 {
-    const int64_t localX = int64_t{x} - originX;
-    const int64_t localY = int64_t{y} - originY;
+    const int64_t LOCAL_X = int64_t{x} - originX;
+    const int64_t LOCAL_Y = int64_t{y} - originY;
     for (std::size_t i = 0; i + 4 < rectangles.size(); i += 5)
     {
-        if (localX >= rectangles[i] && localX < int64_t{rectangles[i]} + rectangles[i + 2] &&
-            localY >= rectangles[i + 1] && localY < int64_t{rectangles[i + 1]} + rectangles[i + 3])
+        if (LOCAL_X >= rectangles[i] && LOCAL_X < int64_t{rectangles[i]} + rectangles[i + 2] &&
+            LOCAL_Y >= rectangles[i + 1] && LOCAL_Y < int64_t{rectangles[i + 1]} + rectangles[i + 3])
+        {
             return static_cast<uint8_t>(rectangles[i + 4]);
+        }
     }
     return 0;
 }
 int16_t MouseAxis(int position, int previous, int low, int high, int displayedSize, int nativeSize)
 {
-    if (displayedSize <= 0 || nativeSize <= 0) return 0;
+    if (displayedSize <= 0 || nativeSize <= 0)
+    {
+        return 0;
+    }
     int64_t delta = int64_t{position} - previous;
-    if (delta != 0 && position < low) delta -= (int64_t{low} - position) / 2;
-    if (delta != 0 && position > high) delta += (int64_t{position} - high) / 2;
+    if (delta != 0 && position < low)
+    {
+        delta -= (int64_t{low} - position) / 2;
+    }
+    if (delta != 0 && position > high)
+    {
+        delta += (int64_t{position} - high) / 2;
+    }
     // Saturate before multiplication so extreme coordinates cannot overflow.
-    const auto maxDelta = int64_t{127} * displayedSize / nativeSize;
-    if (delta > maxDelta) return 127;
-    if (delta < -maxDelta) return -127;
+    const auto MAX_DELTA = int64_t{127} * displayedSize / nativeSize;
+    if (delta > MAX_DELTA)
+    {
+        return 127;
+    }
+    if (delta < -MAX_DELTA)
+    {
+        return -127;
+    }
     return static_cast<int16_t>(delta * nativeSize / displayedSize);
 }
 bool MouseButton(int16_t state, bool focused)

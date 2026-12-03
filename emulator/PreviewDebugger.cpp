@@ -12,45 +12,74 @@
 #include <charconv>
 #include <format>
 #include <utility>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <vector>
 
 std::optional<std::uint16_t> preview_debugger::ParseWord(std::string_view text)
 {
-    if (text.empty()) return std::nullopt;
-    unsigned value = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, 8);
-    if (error != std::errc{} || end != text.data() + text.size() || value > 0177777)
+    if (text.empty())
+    {
         return std::nullopt;
+    }
+    unsigned value = 0;
+    const auto [END, ERROR] = std::from_chars(text.data(), text.data() + text.size(), value, 8);
+    if (ERROR != std::errc{} || END != text.data() + text.size() || value > 0177777)
+    {
+        return std::nullopt;
+    }
     return static_cast<std::uint16_t>(value);
 }
 
 std::optional<std::uint16_t> preview_debugger::ParseAddress(std::string_view text)
 {
-    const auto value = ParseWord(text);
-    return value && !(*value & 1) ? value : std::nullopt;
+    const auto VALUE = ParseWord(text);
+    return VALUE && ((*VALUE & 1) == 0) ? VALUE : std::nullopt;
 }
 
 std::optional<std::uint16_t> preview_debugger::ParseMemoryValue(std::string_view text, bool hex, bool byteMode)
 {
-    if (text.empty()) return std::nullopt;
-    unsigned value = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, hex ? 16 : 8);
-    if (error != std::errc{} || end != text.data() + text.size() || value > (byteMode ? 0xffu : 0xffffu))
+    if (text.empty())
+    {
         return std::nullopt;
+    }
+    unsigned value = 0;
+    const auto [END, ERROR] = std::from_chars(text.data(), text.data() + text.size(), value, hex ? 16 : 8);
+    if (ERROR != std::errc{} || END != text.data() + text.size() || value > (byteMode ? 0xffU : 0xffffU))
+    {
+        return std::nullopt;
+    }
     return static_cast<std::uint16_t>(value);
 }
 
 std::string preview_debugger::FormatValue(std::uint16_t value, bool hex, bool byteMode)
 {
-    if (byteMode) value &= 0xff;
-    if (hex) return byteMode ? std::format("{:02X}", value) : std::format("{:04X}", value);
+    if (byteMode)
+    {
+        value &= 0xff;
+    }
+    if (hex)
+    {
+        return byteMode ? std::format("{:02X}", value) : std::format("{:04X}", value);
+    }
     return byteMode ? std::format("{:03o}", value) : std::format("{:06o}", value);
 }
 
 std::optional<std::string> preview_debugger::ToUtf8(std::wstring_view text)
 {
-    const auto bytes = ini_encoding::Encode(text, ini_encoding::Encoding::utf8);
-    if (!bytes) return std::nullopt;
-    return std::string(bytes->begin(), bytes->end());
+    const auto BYTES = ini_encoding::Encode(text, ini_encoding::Encoding::utf8);
+    if (!BYTES)
+    {
+        return std::nullopt;
+    }
+    return std::string(BYTES->begin(), BYTES->end());
 }
 
 struct preview_debugger::Session::Comparison
@@ -83,26 +112,40 @@ std::uint16_t preview_debugger::Session::ReadPort(Processor which, std::uint16_t
 std::optional<std::uint16_t> preview_debugger::Session::InspectMemory(
     MemorySource source, Processor selected, std::uint16_t address, bool byteMode) const
 {
-    const auto aligned = static_cast<std::uint16_t>(address & 0xfffe);
-    if (!byteMode && address != aligned) return std::nullopt;
+    const auto ALIGNED = static_cast<std::uint16_t>(address & 0xfffe);
+    if (!byteMode && address != ALIGNED)
+    {
+        return std::nullopt;
+    }
     std::uint16_t word = 0;
     if (source == MemorySource::ram0 || source == MemorySource::ram1 || source == MemorySource::ram2)
-        word = board_.GetRAMWord(static_cast<int>(source) - static_cast<int>(MemorySource::ram0), aligned);
+    {
+        word = board_.GetRAMWord(static_cast<int>(source) - static_cast<int>(MemorySource::ram0), ALIGNED);
+    }
     else if (source == MemorySource::rom)
     {
-        if (aligned < 0100000) return std::nullopt;
-        word = board_.GetROMWord(static_cast<std::uint16_t>(aligned - 0100000));
+        if (ALIGNED < 0100000)
+        {
+            return std::nullopt;
+        }
+        word = board_.GetROMWord(static_cast<std::uint16_t>(ALIGNED - 0100000));
     }
     else if (source == MemorySource::selected || source == MemorySource::cpu || source == MemorySource::ppu)
     {
-        const auto which = source == MemorySource::selected ? selected :
+        const auto WHICH = source == MemorySource::selected ? selected :
             source == MemorySource::cpu ? Processor::cpu : Processor::ppu;
-        const auto& processor = GetProcessor(which);
-        const auto view = processor.GetMemoryControllerConst()->GetWordView(aligned, processor.IsHaltMode(), false);
-        if (view.addressType >= ADDRTYPE_IO) return std::nullopt;
-        word = view.value;
+        const auto& processor = GetProcessor(WHICH);
+        const auto VIEW = processor.GetMemoryControllerConst()->GetWordView(ALIGNED, processor.IsHaltMode(), false);
+        if (VIEW.addressType >= ADDRTYPE_IO)
+        {
+            return std::nullopt;
+        }
+        word = VIEW.value;
     }
-    else return std::nullopt;
+    else
+    {
+        return std::nullopt;
+    }
     return byteMode ? static_cast<std::uint16_t>((word >> ((address & 1) * 8)) & 0xff) : word;
 }
 
@@ -113,15 +156,20 @@ std::optional<std::uint16_t> FindValue(std::uint16_t start, std::uint16_t value,
     bool byteMode, preview_debugger::SearchDirection direction, Read read)
 {
     UKNC_PROFILE_SCOPE("Debugger memory search");
-    if ((!byteMode && (start & 1)) || (byteMode && value > 0xff)) return std::nullopt;
-    const int stride = byteMode ? 1 : 2;
-    const int delta = direction == preview_debugger::SearchDirection::forward ? stride : -stride;
-    auto address = start;
-    for (unsigned index = 0; index < 65536u / stride; ++index)
+    if ((!byteMode && (start & 1)) || (byteMode && value > 0xff))
     {
-        address = static_cast<std::uint16_t>(address + delta);
-        if (const auto cell = read(address); cell && *cell == value)
+        return std::nullopt;
+    }
+    const int STRIDE = byteMode ? 1 : 2;
+    const int DELTA = direction == preview_debugger::SearchDirection::forward ? STRIDE : -STRIDE;
+    auto address = start;
+    for (unsigned index = 0; index < 65536U / STRIDE; ++index)
+    {
+        address = static_cast<std::uint16_t>(address + DELTA);
+        if (const auto CELL = read(address); CELL && *CELL == value)
+        {
             return address;
+        }
     }
     return std::nullopt;
 }
@@ -136,8 +184,14 @@ std::optional<std::uint16_t> preview_debugger::Session::FindMemory(MemorySource 
 
 std::optional<std::uint16_t> preview_debugger::MemoryView::Inspect(std::uint16_t address, bool byteMode) const
 {
-    if ((!byteMode && (address & 1)) || !readable_[address / 2]) return std::nullopt;
-    if (byteMode) return bytes_[address];
+    if ((!byteMode && ((address & 1) != 0)) || !readable_[address / 2])
+    {
+        return std::nullopt;
+    }
+    if (byteMode)
+    {
+        return bytes_[address];
+    }
     return static_cast<std::uint16_t>(bytes_[address] | (bytes_[address + 1] << 8));
 }
 
@@ -152,33 +206,38 @@ std::unique_ptr<const preview_debugger::MemoryView> preview_debugger::Session::C
 {
     UKNC_PROFILE_SCOPE("Debugger memory capture");
     auto capture = std::make_unique<MemoryView>();
-    const auto store = [&](unsigned address, std::uint16_t value) {
+    const auto STORE = [&](unsigned address, std::uint16_t value) {
         capture->bytes_[address] = static_cast<std::uint8_t>(value);
         capture->bytes_[address + 1] = static_cast<std::uint8_t>(value >> 8);
         capture->readable_.set(address / 2);
     };
     if (source == MemorySource::ram0 || source == MemorySource::ram1 || source == MemorySource::ram2)
     {
-        const int plane = static_cast<int>(source) - static_cast<int>(MemorySource::ram0);
-        std::ranges::copy(board_.RAMPlane(plane), capture->bytes_.begin());
+        const int PLANE = static_cast<int>(source) - static_cast<int>(MemorySource::ram0);
+        std::ranges::copy(board_.RAMPlane(PLANE), capture->bytes_.begin());
         capture->readable_.set();
     }
     else if (source == MemorySource::rom)
     {
         for (unsigned address = 0100000; address < capture->bytes_.size(); address += 2)
-            store(address, board_.GetROMWord(static_cast<std::uint16_t>(address - 0100000)));
+        {
+            STORE(address, board_.GetROMWord(static_cast<std::uint16_t>(address - 0100000)));
+        }
     }
     else if (source == MemorySource::selected || source == MemorySource::cpu || source == MemorySource::ppu)
     {
-        const auto which = source == MemorySource::selected ? selected :
+        const auto WHICH = source == MemorySource::selected ? selected :
             source == MemorySource::cpu ? Processor::cpu : Processor::ppu;
-        const auto& processor = GetProcessor(which);
+        const auto& processor = GetProcessor(WHICH);
         const auto& memory = *processor.GetMemoryControllerConst();
-        const bool halt = processor.IsHaltMode();
+        const bool HALT = processor.IsHaltMode();
         for (unsigned address = 0; address < capture->bytes_.size(); address += 2)
         {
-            const auto cell = memory.GetWordView(static_cast<std::uint16_t>(address), halt, false);
-            if (cell.addressType < ADDRTYPE_IO) store(address, cell.value);
+            const auto CELL = memory.GetWordView(static_cast<std::uint16_t>(address), HALT, false);
+            if (CELL.addressType < ADDRTYPE_IO)
+            {
+                STORE(address, CELL.value);
+            }
         }
     }
     return capture;
@@ -192,9 +251,18 @@ constexpr std::array comparisonSources{preview_debugger::MemorySource::cpu, prev
 
 std::uint16_t RegisterValue(const CProcessor& processor, int index)
 {
-    if (index < 8) return processor.GetReg(index);
-    if (index == 8) return processor.GetPSW();
-    if (index == 9) return processor.GetCPC();
+    if (index < 8)
+    {
+        return processor.GetReg(index);
+    }
+    if (index == 8)
+    {
+        return processor.GetPSW();
+    }
+    if (index == 9)
+    {
+        return processor.GetCPC();
+    }
     return processor.GetCPSW();
 }
 }
@@ -203,10 +271,16 @@ void preview_debugger::Session::CaptureComparison()
 {
     auto capture = std::make_unique<Comparison>();
     for (int processor = 0; processor < 2; ++processor)
+    {
         for (int reg = 0; reg < 11; ++reg)
-            capture->registers[processor][reg] = RegisterValue(GetProcessor(processor ? Processor::ppu : Processor::cpu), reg);
+        {
+            capture->registers[processor][reg] = RegisterValue(GetProcessor((processor != 0) ? Processor::ppu : Processor::cpu), reg);
+        }
+    }
     for (std::size_t view = 0; view < comparisonSources.size(); ++view)
+    {
         capture->memory[view] = CaptureMemoryView(comparisonSources[view], Processor::cpu);
+    }
     comparison_ = std::move(capture);
 }
 
@@ -215,41 +289,62 @@ bool preview_debugger::Session::HasComparison() const { return static_cast<bool>
 
 bool preview_debugger::Session::RegisterChanged(Processor which, int index) const
 {
-    if (!comparison_ || index < 0 || index >= 11) return false;
-    const auto processor = which == Processor::cpu ? 0 : 1;
-    return comparison_->registers[processor][index] != RegisterValue(GetProcessor(which), index);
+    if (!comparison_ || index < 0 || index >= 11)
+    {
+        return false;
+    }
+    const auto PROCESSOR = which == Processor::cpu ? 0 : 1;
+    return comparison_->registers[PROCESSOR][index] != RegisterValue(GetProcessor(which), index);
 }
 
 bool preview_debugger::Session::MemoryChanged(MemorySource source, Processor selected,
     std::uint16_t address, bool byteMode) const
 {
-    if (!comparison_ || (!byteMode && (address & 1))) return false;
-    if (source == MemorySource::selected) source = selected == Processor::cpu ? MemorySource::cpu : MemorySource::ppu;
-    const auto it = std::find(comparisonSources.begin(), comparisonSources.end(), source);
-    if (it == comparisonSources.end()) return false;
-    const auto view = static_cast<std::size_t>(it - comparisonSources.begin());
-    const auto previous = comparison_->memory[view]->Inspect(address, byteMode);
-    const auto current = InspectMemory(source, selected, address, byteMode);
-    return previous && current && *previous != *current;
+    if (!comparison_ || (!byteMode && ((address & 1) != 0)))
+    {
+        return false;
+    }
+    if (source == MemorySource::selected)
+    {
+        source = selected == Processor::cpu ? MemorySource::cpu : MemorySource::ppu;
+    }
+    const auto IT = std::find(comparisonSources.begin(), comparisonSources.end(), source);
+    if (IT == comparisonSources.end())
+    {
+        return false;
+    }
+    const auto VIEW = static_cast<std::size_t>(IT - comparisonSources.begin());
+    const auto PREVIOUS = comparison_->memory[VIEW]->Inspect(address, byteMode);
+    const auto CURRENT = InspectMemory(source, selected, address, byteMode);
+    return PREVIOUS && CURRENT && *PREVIOUS != *CURRENT;
 }
 
 DisasmHint preview_debugger::Session::CurrentHint(Processor which) const
 {
     const auto& processor = GetProcessor(which);
     const auto* memory = processor.GetMemoryControllerConst();
-    const auto pc = processor.GetPC();
-    const std::array<std::uint16_t, 3> words{
-        ReadWord(which, pc, true), ReadWord(which, static_cast<std::uint16_t>(pc + 2), true),
-        ReadWord(which, static_cast<std::uint16_t>(pc + 4), true)};
-    return Disasm_GetHint(words, processor, *memory);
+    const auto PC = processor.GetPC();
+    const std::array<std::uint16_t, 3> WORDS{
+        ReadWord(which, PC, true), ReadWord(which, static_cast<std::uint16_t>(PC + 2), true),
+        ReadWord(which, static_cast<std::uint16_t>(PC + 4), true)};
+    return Disasm_GetHint(WORDS, processor, *memory);
 }
 
 bool preview_debugger::Session::WriteRegister(Processor which, int index, std::uint16_t value)
 {
     auto& processor = GetProcessor(which);
-    if (index == 8) processor.SetPSW(value);
-    else if (index >= 0 && index < 8) processor.SetReg(index, value);
-    else return false;
+    if (index == 8)
+    {
+        processor.SetPSW(value);
+    }
+    else if (index >= 0 && index < 8)
+    {
+        processor.SetReg(index, value);
+    }
+    else
+    {
+        return false;
+    }
     return true;
 }
 bool preview_debugger::Session::WriteMemory(Processor which, std::uint16_t address, std::uint16_t value)
@@ -259,23 +354,43 @@ bool preview_debugger::Session::WriteMemory(Processor which, std::uint16_t addre
 bool preview_debugger::Session::WriteMemory(MemorySource source, Processor selected,
     std::uint16_t address, std::uint16_t value, bool byteMode)
 {
-    if ((!byteMode && (address & 1)) || (byteMode && value > 0xff)) return false;
+    if ((!byteMode && ((address & 1) != 0)) || (byteMode && value > 0xff))
+    {
+        return false;
+    }
     if (source == MemorySource::ram0 || source == MemorySource::ram1 || source == MemorySource::ram2)
     {
-        const int plane = static_cast<int>(source) - static_cast<int>(MemorySource::ram0);
-        if (byteMode) board_.SetRAMByte(plane, address, static_cast<std::uint8_t>(value));
-        else board_.SetRAMWord(plane, address, value);
+        const int PLANE = static_cast<int>(source) - static_cast<int>(MemorySource::ram0);
+        if (byteMode)
+        {
+            board_.SetRAMByte(PLANE, address, static_cast<std::uint8_t>(value));
+        }
+        else
+        {
+            board_.SetRAMWord(PLANE, address, value);
+        }
         return true;
     }
-    if (source != MemorySource::selected && source != MemorySource::cpu && source != MemorySource::ppu) return false;
-    const auto which = source == MemorySource::selected ? selected : source == MemorySource::cpu ? Processor::cpu : Processor::ppu;
-    auto& processor = GetProcessor(which);
-    auto* memory = processor.GetMemoryController();
-    const auto type = memory->GetWordView(static_cast<std::uint16_t>(address & 0xfffe), processor.IsHaltMode(), false).addressType;
-    if (type != ADDRTYPE_RAM0 && type != ADDRTYPE_RAM1 && type != ADDRTYPE_RAM2 && type != ADDRTYPE_RAM12)
+    if (source != MemorySource::selected && source != MemorySource::cpu && source != MemorySource::ppu)
+    {
         return false;
-    if (byteMode) memory->SetByte(address, processor.IsHaltMode(), static_cast<std::uint8_t>(value));
-    else memory->SetWord(address, processor.IsHaltMode(), value);
+    }
+    const auto WHICH = source == MemorySource::selected ? selected : source == MemorySource::cpu ? Processor::cpu : Processor::ppu;
+    auto& processor = GetProcessor(WHICH);
+    auto* memory = processor.GetMemoryController();
+    const auto TYPE = memory->GetWordView(static_cast<std::uint16_t>(address & 0xfffe), processor.IsHaltMode(), false).addressType;
+    if (TYPE != ADDRTYPE_RAM0 && TYPE != ADDRTYPE_RAM1 && TYPE != ADDRTYPE_RAM2 && TYPE != ADDRTYPE_RAM12)
+    {
+        return false;
+    }
+    if (byteMode)
+    {
+        memory->SetByte(address, processor.IsHaltMode(), static_cast<std::uint8_t>(value));
+    }
+    else
+    {
+        memory->SetWord(address, processor.IsHaltMode(), value);
+    }
     return true;
 }
 std::expected<void, preview_debugger::DumpError> preview_debugger::Session::SaveMemory(
@@ -287,8 +402,14 @@ std::expected<void, preview_debugger::DumpError> preview_debugger::Session::Save
     const std::filesystem::path& path, MemorySource source, Processor selected, std::uint16_t start, std::uint16_t end) const
 {
     auto words = CaptureMemory(source, selected, start, end);
-    if (!words) return std::unexpected(words.error());
-    if (!memory_dump::Save(path, *words)) return std::unexpected(DumpError::file_error);
+    if (!words)
+    {
+        return std::unexpected(words.error());
+    }
+    if (!memory_dump::Save(path, *words))
+    {
+        return std::unexpected(DumpError::file_error);
+    }
     return {};
 }
 
@@ -296,12 +417,17 @@ std::expected<std::vector<std::uint16_t>, preview_debugger::DumpError> preview_d
     MemorySource source, Processor selected, std::uint16_t start, std::uint16_t end) const
 {
     UKNC_PROFILE_SCOPE("Capture debugger memory dump");
-    const auto range = memory_dump::Range(start, end);
-    if (!range || static_cast<int>(source) < static_cast<int>(MemorySource::selected) ||
-        static_cast<int>(source) > static_cast<int>(MemorySource::rom)) return std::unexpected(DumpError::invalid_range);
-    std::vector<std::uint16_t> words(range->Count());
+    const auto RANGE = memory_dump::Range(start, end);
+    if (!RANGE || static_cast<int>(source) < static_cast<int>(MemorySource::selected) ||
+        static_cast<int>(source) > static_cast<int>(MemorySource::rom))
+    {
+        return std::unexpected(DumpError::invalid_range);
+    }
+    std::vector<std::uint16_t> words(RANGE->Count());
     for (std::size_t index = 0; index < words.size(); ++index)
-        words[index] = InspectMemory(source, selected, static_cast<std::uint16_t>((range->first + index) * 2), false).value_or(0);
+    {
+        words[index] = InspectMemory(source, selected, static_cast<std::uint16_t>((RANGE->first + index) * 2), false).value_or(0);
+    }
     return words;
 }
 std::vector<preview_debugger::Line> preview_debugger::Session::Disassemble(Processor which, std::uint16_t address,
@@ -313,26 +439,31 @@ std::vector<preview_debugger::Line> preview_debugger::Session::Disassemble(Proce
     {
         std::array<std::uint16_t, 3> words{};
         for (unsigned word = 0; word < words.size(); ++word)
-            words[word] = ReadWord(which, static_cast<std::uint16_t>(address + word * 2), true);
+        {
+            words[word] = ReadWord(which, static_cast<std::uint16_t>(address + (word * 2)), true);
+        }
         const auto* block = useSubtitles ? subtitles::Find(subtitles_, address, DisasmSubtitleType::blockComment) : nullptr;
         const auto* subtitle = useSubtitles ? subtitles::Find(subtitles_, address,
             DisasmSubtitleType::comment | DisasmSubtitleType::data) : nullptr;
-        const bool data = subtitle && MatchesSubtitleType(subtitle->type, DisasmSubtitleType::data);
-        auto decoded = data ? std::optional{DisassembledInstruction{L".WORD", std::format(L"{:06o}", words[0]), 1}} :
-            DisassembleInstruction(words, address);
-        if (!decoded) break;
-        const auto length = decoded->length;
-        lines.push_back({address, words[0], std::move(*decoded),
-            block ? ToUtf8(block->comment).value_or("?") : "",
-            subtitle ? ToUtf8(subtitle->comment).value_or("?") : "", data});
-        address = static_cast<std::uint16_t>(address + length * 2);
+        const bool DATA = (subtitle != nullptr) && MatchesSubtitleType(subtitle->type, DisasmSubtitleType::data);
+        auto decoded = DATA ? std::optional{DisassembledInstruction{.mnemonic = L".WORD", .argument = std::format(L"{:06o}", words[0]), .length = 1}} : DisassembleInstruction(words, address);
+        if (!decoded)
+        {
+            break;
+        }
+        const auto LENGTH = decoded->length;
+        lines.push_back({.address = address, .word = words[0], .instruction = std::move(*decoded), .blockComment = block ? ToUtf8(block->comment).value_or("?") : "", .comment = subtitle ? ToUtf8(subtitle->comment).value_or("?") : "", .data = DATA});
+        address = static_cast<std::uint16_t>(address + (LENGTH * 2));
     }
     return lines;
 }
 std::expected<void, subtitles::FileError> preview_debugger::Session::LoadSubtitles(const std::filesystem::path& path)
 {
     auto loaded = subtitles::LoadFile(path);
-    if (!loaded) return std::unexpected(loaded.error());
+    if (!loaded)
+    {
+        return std::unexpected(loaded.error());
+    }
     SetSubtitles(path, std::move(*loaded));
     return {};
 }
@@ -348,11 +479,11 @@ void preview_debugger::Session::Step() { Stop(); board_.DebugTicks(); }
 bool preview_debugger::Session::StepOver(Processor which)
 {
     Stop();
-    const auto pc = GetProcessor(which).GetPC();
-    const auto lines = Disassemble(which, pc, 1);
-    const auto target = lines.empty() ? std::nullopt : debug_step::StepOverTarget(lines[0].word, pc, lines[0].instruction.length);
-    if (!target || *target == BreakpointSet::NoBreakpoint) { Step(); return false; }
-    Breakpoints(which).SetTemporary(*target);
+    const auto PC = GetProcessor(which).GetPC();
+    const auto LINES = Disassemble(which, PC, 1);
+    const auto TARGET = LINES.empty() ? std::nullopt : debug_step::StepOverTarget(LINES[0].word, PC, LINES[0].instruction.length);
+    if (!TARGET || *TARGET == BreakpointSet::NoBreakpoint) { Step(); return false; }
+    Breakpoints(which).SetTemporary(*TARGET);
     PrepareRun();
     return true;
 }
@@ -361,9 +492,9 @@ bool preview_debugger::Session::RunFrame()
     trace_.BeginFrame();
     try
     {
-        const bool completed = frame_control::RunFrame(board_, cpu_, ppu_);
+        const bool COMPLETED = frame_control::RunFrame(board_, cpu_, ppu_);
         trace_.EndFrame();
-        return completed;
+        return COMPLETED;
     }
     catch (...)
     {
@@ -373,37 +504,49 @@ bool preview_debugger::Session::RunFrame()
 }
 bool preview_debugger::Session::RunTo(Processor which, std::uint16_t address)
 {
-    if ((address & 1) || address == BreakpointSet::NoBreakpoint) return false;
+    if (((address & 1) != 0) || address == BreakpointSet::NoBreakpoint)
+    {
+        return false;
+    }
     Stop(); Breakpoints(which).SetTemporary(address); PrepareRun();
     return true;
 }
 
 void preview_debugger::Session::SetHistoryEnabled(bool enabled)
 {
-    if (historyEnabled_ == enabled) return;
+    if (historyEnabled_ == enabled)
+    {
+        return;
+    }
     historyEnabled_ = enabled;
     UpdateCallbacks();
 }
 
 void preview_debugger::Session::UpdateCallbacks()
 {
-    const bool enabled = historyEnabled_ || trace_.Active();
-    board_.SetInstructionCallbackWithContext(enabled ? OnInstruction : nullptr, enabled ? this : nullptr);
-    board_.SetInterruptCallbackWithContext(enabled ? OnInterrupt : nullptr, enabled ? this : nullptr);
-    const bool floppy = (trace_.Mask() & TraceFloppy) != 0;
-    board_.SetFloppyTraceCallback(floppy ? OnFloppyTrace : nullptr, floppy ? this : nullptr);
+    const bool ENABLED = historyEnabled_ || trace_.Active();
+    board_.SetInstructionCallbackWithContext(ENABLED ? OnInstruction : nullptr, ENABLED ? this : nullptr);
+    board_.SetInterruptCallbackWithContext(ENABLED ? OnInterrupt : nullptr, ENABLED ? this : nullptr);
+    const bool FLOPPY = (trace_.Mask() & TraceFloppy) != 0;
+    board_.SetFloppyTraceCallback(FLOPPY ? OnFloppyTrace : nullptr, FLOPPY ? this : nullptr);
 }
 
 bool preview_debugger::Session::StartTrace(const std::filesystem::path& path, std::uint16_t mask)
 {
-    if (!trace_.Start(path, mask)) return false;
+    if (!trace_.Start(path, mask))
+    {
+        return false;
+    }
     UpdateCallbacks();
     return true;
 }
 
 bool preview_debugger::Session::SetTraceMask(std::uint16_t mask)
 {
-    if (!trace_.SetMask(mask)) return false;
+    if (!trace_.SetMask(mask))
+    {
+        return false;
+    }
     UpdateCallbacks();
     return true;
 }
@@ -416,7 +559,10 @@ void preview_debugger::Session::StopTrace()
 
 bool preview_debugger::Session::TakeTraceError()
 {
-    if (!trace_.TakeError()) return false;
+    if (!trace_.TakeError())
+    {
+        return false;
+    }
     UpdateCallbacks();
     return true;
 }
@@ -424,27 +570,42 @@ bool preview_debugger::Session::TakeTraceError()
 void preview_debugger::Session::OnFloppyTrace(void* context, std::wstring_view text)
 {
     auto& session = *static_cast<Session*>(context);
-    if (!(session.trace_.Mask() & TraceFloppy)) return;
-    const auto utf8 = ToUtf8(text);
-    if (utf8) session.trace_.Record(*utf8);
-    else session.trace_.ReportError();
+    if ((session.trace_.Mask() & TraceFloppy) == 0)
+    {
+        return;
+    }
+    const auto UTF8 = ToUtf8(text);
+    if (UTF8)
+    {
+        session.trace_.Record(*UTF8);
+    }
+    else
+    {
+        session.trace_.ReportError();
+    }
 }
 
 void preview_debugger::Session::OnInstruction(void* context, const CProcessor* processor, std::uint16_t address, std::uint16_t opcode)
 {
     auto& session = *static_cast<Session*>(context);
     const auto* memory = processor->GetMemoryControllerConst();
-    const bool halt = processor->IsHaltMode();
-    const std::array<std::uint16_t, 3> words{opcode,
-        memory->GetWordView(static_cast<std::uint16_t>(address + 2), halt, true).value,
-        memory->GetWordView(static_cast<std::uint16_t>(address + 4), halt, true).value};
+    const bool HALT = processor->IsHaltMode();
+    const std::array<std::uint16_t, 3> WORDS{opcode,
+        memory->GetWordView(static_cast<std::uint16_t>(address + 2), HALT, true).value,
+        memory->GetWordView(static_cast<std::uint16_t>(address + 4), HALT, true).value};
     const bool cpu = processor == session.board_.GetCPU();
-    if (session.historyEnabled_) session.history_.RecordInstruction(cpu, address, words, processor->GetPSW());
-    if (session.trace_.Mask() & (cpu ? TraceInstructionsCpu : TraceInstructionsPpu))
+    if (session.historyEnabled_)
     {
-        const auto decoded = DisassembleInstruction(words, address);
-        if (decoded) session.trace_.Record(std::format("{}\t{:06o}\t{}\t{}\n", cpu ? "CPU" : "PPU", address,
-            ToUtf8(decoded->mnemonic).value_or("?"), ToUtf8(decoded->argument).value_or("?")));
+        session.history_.RecordInstruction(cpu, address, WORDS, processor->GetPSW());
+    }
+    if ((session.trace_.Mask() & (cpu ? TraceInstructionsCpu : TraceInstructionsPpu)) != 0)
+    {
+        const auto DECODED = DisassembleInstruction(WORDS, address);
+        if (DECODED)
+        {
+            session.trace_.Record(std::format("{}\t{:06o}\t{}\t{}\n", cpu ? "CPU" : "PPU", address,
+                ToUtf8(DECODED->mnemonic).value_or("?"), ToUtf8(DECODED->argument).value_or("?")));
+        }
     }
 }
 
@@ -452,8 +613,13 @@ void preview_debugger::Session::OnInterrupt(void* context, const CProcessor* pro
 {
     auto& session = *static_cast<Session*>(context);
     const bool cpu = processor == session.board_.GetCPU();
-    if (session.historyEnabled_) session.history_.RecordInterrupt(cpu, oldPc, vector, processor->GetPC(), processor->GetPSW());
-    if (session.trace_.Mask() & (cpu ? TraceInterruptsCpu : TraceInterruptsPpu))
+    if (session.historyEnabled_)
+    {
+        session.history_.RecordInterrupt(cpu, oldPc, vector, processor->GetPC(), processor->GetPSW());
+    }
+    if ((session.trace_.Mask() & (cpu ? TraceInterruptsCpu : TraceInterruptsPpu)) != 0)
+    {
         session.trace_.Record(std::format("{}\t{:06o}\tINT\t{:06o}\t{}\t{:06o}\n", cpu ? "CPU" : "PPU", oldPc,
             vector, ToUtf8(InstructionHistory::InterruptName(vector)).value_or("?"), processor->GetPC()));
+    }
 }

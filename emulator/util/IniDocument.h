@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_INIDOCUMENT_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_INIDOCUMENT_H_INCLUDED
 
 #include <optional>
 #include <string>
@@ -24,3 +25,5 @@ private:
     std::vector<Line> lines_;
     std::wstring defaultEnding_ = L"\n";
 };
+
+#endif // UKNCBTL_EMULATOR_UTIL_INIDOCUMENT_H_INCLUDED

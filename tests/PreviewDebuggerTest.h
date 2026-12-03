@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_TESTS_PREVIEWDEBUGGERTEST_H_INCLUDED
+#define UKNCBTL_TESTS_PREVIEWDEBUGGERTEST_H_INCLUDED
 
 #include "PreviewDebugger.h"
 #include "emubase/Emubase.h"
@@ -25,3 +26,5 @@ protected:
     }
     void TearDown() override { board.reset(); }
 };
+
+#endif // UKNCBTL_TESTS_PREVIEWDEBUGGERTEST_H_INCLUDED

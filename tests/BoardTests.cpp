@@ -19,6 +19,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <iterator>
 #include <vector>
 #include "TestHelpers.h"
+#include <array>
+#include <cstdint>
+#include <span>
 
 namespace
 {
@@ -36,7 +39,9 @@ bool CountTapeSamples(unsigned int samples)
 void TimerTicks(CMotherboard* pBoard, int count)
 {
     for (int i = 0; i < count; i++)
+    {
         pBoard->TimerTick();
+    }
 }
 
 }
@@ -51,14 +56,14 @@ TEST(BoardTests, Board_BreakpointsRespectSpanLength)
     board.GetPPU()->SetDCLOPin(true);
     board.GetCPU()->SetPC(01000);
     board.GetPPU()->SetPC(02000);
-    const std::array<uint16_t, 2> cpuBreakpoints{03000, 01000};
-    board.SetCPUBreakpoints(std::span{cpuBreakpoints}.first<1>());
+    const std::array<uint16_t, 2> CPU_BREAKPOINTS{03000, 01000};
+    board.SetCPUBreakpoints(std::span{CPU_BREAKPOINTS}.first<1>());
     ASSERT_TRUE(board.SystemFrame()) << L"address beyond the span is not a breakpoint";
-    board.SetCPUBreakpoints(cpuBreakpoints);
+    board.SetCPUBreakpoints(CPU_BREAKPOINTS);
     ASSERT_FALSE(board.SystemFrame()) << L"the last span element is a CPU breakpoint";
     board.SetCPUBreakpoints({});
-    const std::array<uint16_t, 1> ppuBreakpoints{02000};
-    board.SetPPUBreakpoints(ppuBreakpoints);
+    const std::array<uint16_t, 1> PPU_BREAKPOINTS{02000};
+    board.SetPPUBreakpoints(PPU_BREAKPOINTS);
     ASSERT_FALSE(board.SystemFrame()) << L"PPU breakpoints work without CPU breakpoints";
     board.SetPPUBreakpoints({});
     ASSERT_TRUE(board.SystemFrame()) << L"empty spans disable both breakpoint lists";
@@ -83,7 +88,7 @@ TEST(BoardTests, Board_RamWordRoundTrip)
     for (int plan = 0; plan < 3; plan++)
     {
         board.SetRAMWord(plan, 01000, 0123456);
-        ASSERT_EQ(0123456u, (unsigned int) board.GetRAMWord(plan, 01000));
+        ASSERT_EQ(0123456U, (unsigned int)board.GetRAMWord(plan, 01000));
     }
 }
 
@@ -109,7 +114,9 @@ TEST(BoardTests, Board_LoadRamLoads32Kilobytes)
 {
     std::vector<uint8_t> buffer(32768);
     for (size_t i = 0; i < buffer.size(); i++)
-        buffer[i] = (uint8_t) (i * 5 + 1);
+    {
+        buffer[i] = static_cast<uint8_t>((i * 5) + 1);
+    }
     for (int plan = 0; plan < 3; plan++)
     {
         CMotherboard board;
@@ -125,7 +132,9 @@ TEST(BoardTests, Board_LoadRomAndCartridge)
     CMotherboard board;
     std::vector<uint8_t> rom(32768);
     for (size_t i = 0; i < rom.size(); i++)
-        rom[i] = (uint8_t) (i + 9);
+    {
+        rom[i] = static_cast<uint8_t>(i + 9);
+    }
     board.LoadROM(std::span<const uint8_t, 32768>{rom});
     ASSERT_EQ(rom[0] | (rom[1] << 8), board.GetROMWord(0)) << L"ROM first word";
     ASSERT_EQ(rom[100] | (rom[101] << 8), board.GetROMWord(100)) << L"ROM word 100";
@@ -152,9 +161,13 @@ TEST(BoardTests, Board_ChannelsAfterReset)
     tb.Board()->ChanResetByPPU();
 
     for (int ch = 0; ch < 3; ch++)
+    {
         ASSERT_EQ(0200, tb.Board()->ChanTxStateGetCPU(ch)) << L"CPU transmitter is ready";
+    }
     for (int ch = 0; ch < 2; ch++)
+    {
         ASSERT_EQ(0, tb.Board()->ChanRxStateGetCPU(ch)) << L"CPU receiver is empty";
+    }
     ASSERT_EQ(0, tb.Board()->ChanRxStateGetPPU()) << L"PPU receivers are empty";
     ASSERT_EQ(030, tb.Board()->ChanTxStateGetPPU()) << L"PPU transmitters 0 and 1 are ready";
 }
@@ -164,17 +177,17 @@ TEST(BoardTests, Board_ChannelsCpuToPpu)
     for (uint8_t ch = 0; ch < 3; ch++)
     {
         TestBoard tb;
-        CMotherboard* pBoard = tb.Board();
-        pBoard->ChanResetByCPU();
-        pBoard->ChanResetByPPU();
+        CMotherboard* p_board = tb.Board();
+        p_board->ChanResetByCPU();
+        p_board->ChanResetByPPU();
 
-        pBoard->ChanWriteByCPU(ch, 0xA0 + ch);
-        ASSERT_EQ(0, pBoard->ChanTxStateGetCPU(ch)) << L"CPU transmitter is busy";
-        ASSERT_EQ(1 << (3 + ch), pBoard->ChanRxStateGetPPU() & (1 << (3 + ch))) << L"PPU receiver has data";
+        p_board->ChanWriteByCPU(ch, 0xA0 + ch);
+        ASSERT_EQ(0, p_board->ChanTxStateGetCPU(ch)) << L"CPU transmitter is busy";
+        ASSERT_EQ(1 << (3 + ch), p_board->ChanRxStateGetPPU() & (1 << (3 + ch))) << L"PPU receiver has data";
 
-        ASSERT_EQ(0xA0 + ch, pBoard->ChanReadByPPU(ch)) << L"data";
-        ASSERT_EQ(0, pBoard->ChanRxStateGetPPU() & (1 << (3 + ch))) << L"PPU receiver is empty";
-        ASSERT_EQ(0200, pBoard->ChanTxStateGetCPU(ch)) << L"CPU transmitter is ready again";
+        ASSERT_EQ(0xA0 + ch, p_board->ChanReadByPPU(ch)) << L"data";
+        ASSERT_EQ(0, p_board->ChanRxStateGetPPU() & (1 << (3 + ch))) << L"PPU receiver is empty";
+        ASSERT_EQ(0200, p_board->ChanTxStateGetCPU(ch)) << L"CPU transmitter is ready again";
     }
 }
 
@@ -183,17 +196,17 @@ TEST(BoardTests, Board_ChannelsPpuToCpu)
     for (uint8_t ch = 0; ch < 2; ch++)
     {
         TestBoard tb;
-        CMotherboard* pBoard = tb.Board();
-        pBoard->ChanResetByCPU();
-        pBoard->ChanResetByPPU();
+        CMotherboard* p_board = tb.Board();
+        p_board->ChanResetByCPU();
+        p_board->ChanResetByPPU();
 
-        pBoard->ChanWriteByPPU(ch, 0xB0 + ch);
-        ASSERT_EQ(0, pBoard->ChanTxStateGetPPU() & (1 << (3 + ch))) << L"PPU transmitter is busy";
-        ASSERT_EQ(0200, pBoard->ChanRxStateGetCPU(ch)) << L"CPU receiver has data";
+        p_board->ChanWriteByPPU(ch, 0xB0 + ch);
+        ASSERT_EQ(0, p_board->ChanTxStateGetPPU() & (1 << (3 + ch))) << L"PPU transmitter is busy";
+        ASSERT_EQ(0200, p_board->ChanRxStateGetCPU(ch)) << L"CPU receiver has data";
 
-        ASSERT_EQ(0xB0 + ch, pBoard->ChanReadByCPU(ch)) << L"data";
-        ASSERT_EQ(0, pBoard->ChanRxStateGetCPU(ch)) << L"CPU receiver is empty";
-        ASSERT_EQ(1 << (3 + ch), pBoard->ChanTxStateGetPPU() & (1 << (3 + ch))) << L"PPU transmitter is ready again";
+        ASSERT_EQ(0xB0 + ch, p_board->ChanReadByCPU(ch)) << L"data";
+        ASSERT_EQ(0, p_board->ChanRxStateGetCPU(ch)) << L"CPU receiver is empty";
+        ASSERT_EQ(1 << (3 + ch), p_board->ChanTxStateGetPPU() & (1 << (3 + ch))) << L"PPU transmitter is ready again";
     }
 }
 
@@ -305,53 +318,57 @@ TEST(BoardTests, Board_ChannelInterruptIsTakenByTheCpu)
 TEST(BoardTests, Board_TimerCountsDown)
 {
     TestBoard tb;
-    CMotherboard* pBoard = tb.Board();
-    pBoard->SetTimerReload(5);
-    ASSERT_EQ(5, pBoard->GetTimerValueView()) << L"a stopped timer holds the reload value";
+    CMotherboard* p_board = tb.Board();
+    p_board->SetTimerReload(5);
+    ASSERT_EQ(5, p_board->GetTimerValueView()) << L"a stopped timer holds the reload value";
 
-    TimerTicks(pBoard, 3);
-    ASSERT_EQ(5, pBoard->GetTimerValueView()) << L"a stopped timer does not count";
+    TimerTicks(p_board, 3);
+    ASSERT_EQ(5, p_board->GetTimerValueView()) << L"a stopped timer does not count";
 
-    pBoard->SetTimerState(1);  // start
-    TimerTicks(pBoard, 2);
-    ASSERT_EQ(3, pBoard->GetTimerValueView()) << L"2 ticks after the start";
+    p_board->SetTimerState(1);  // start
+    TimerTicks(p_board, 2);
+    ASSERT_EQ(3, p_board->GetTimerValueView()) << L"2 ticks after the start";
 }
 
 TEST(BoardTests, Board_TimerReloadsAtZero)
 {
     TestBoard tb;
-    CMotherboard* pBoard = tb.Board();
-    pBoard->SetTimerReload(3);
-    pBoard->SetTimerState(1);
+    CMotherboard* p_board = tb.Board();
+    p_board->SetTimerReload(3);
+    p_board->SetTimerState(1);
 
-    TimerTicks(pBoard, 2);
-    ASSERT_EQ(1, pBoard->GetTimerValueView()) << L"2 ticks";
-    ASSERT_EQ(0, pBoard->GetTimerStateView() & 0200) << L"no zero flag yet";
+    TimerTicks(p_board, 2);
+    ASSERT_EQ(1, p_board->GetTimerValueView()) << L"2 ticks";
+    ASSERT_EQ(0, p_board->GetTimerStateView() & 0200) << L"no zero flag yet";
 
-    TimerTicks(pBoard, 1);
-    ASSERT_EQ(3, pBoard->GetTimerValueView()) << L"reloaded after 0";
-    ASSERT_EQ(0200, pBoard->GetTimerStateView() & 0200) << L"zero flag";
+    TimerTicks(p_board, 1);
+    ASSERT_EQ(3, p_board->GetTimerValueView()) << L"reloaded after 0";
+    ASSERT_EQ(0200, p_board->GetTimerStateView() & 0200) << L"zero flag";
 }
 
 TEST(BoardTests, Board_TimerPrescaler)
 {
     // Bits 2, 1 of the state: 00 = 2 us, 01 = 4 us, 10 = 8 us, 11 = 16 us per count; the tick is 2 us
-    static const struct { uint16_t state; int ticksPerCount; } cases[] =
-    {
-        { 01, 1 }, { 03, 2 }, { 05, 4 }, { 07, 8 },
+    static const struct { uint16_t state; int ticksPerCount;
+    } CASES[] =
+        {
+            {.state = 01, .ticksPerCount = 1},
+            {.state = 03, .ticksPerCount = 2},
+            {.state = 05, .ticksPerCount = 4},
+            {.state = 07, .ticksPerCount = 8},
     };
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    for (auto i : CASES)
     {
         TestBoard tb;
-        CMotherboard* pBoard = tb.Board();
-        pBoard->SetTimerReload(100);
-        pBoard->SetTimerState(cases[i].state);
+        CMotherboard* p_board = tb.Board();
+        p_board->SetTimerReload(100);
+        p_board->SetTimerState(i.state);
 
-        TimerTicks(pBoard, cases[i].ticksPerCount * 3);
+        TimerTicks(p_board, i.ticksPerCount * 3);
 
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"state %03o", (unsigned int) cases[i].state);
-        ASSERT_EQ(97, pBoard->GetTimerValueView()) << msg;
+        std::swprintf(msg, std::size(msg), L"state %03o", static_cast<unsigned int>(i.state));
+        ASSERT_EQ(97, p_board->GetTimerValueView()) << msg;
     }
 }
 
@@ -359,14 +376,14 @@ TEST(BoardTests, Board_TimerOverflowFlag)
 {
     // The zero flag is set at 0; reaching 0 again before the flag is read sets the overflow flag too
     TestBoard tb;
-    CMotherboard* pBoard = tb.Board();
-    pBoard->SetTimerReload(2);
-    pBoard->SetTimerState(1);
+    CMotherboard* p_board = tb.Board();
+    p_board->SetTimerReload(2);
+    p_board->SetTimerState(1);
 
-    TimerTicks(pBoard, 4);
+    TimerTicks(p_board, 4);
 
-    ASSERT_EQ(0211, pBoard->GetTimerState()) << L"running, overflow, zero";
-    ASSERT_EQ(0201, pBoard->GetTimerState()) << L"reading the state clears the overflow flag";
+    ASSERT_EQ(0211, p_board->GetTimerState()) << L"running, overflow, zero";
+    ASSERT_EQ(0201, p_board->GetTimerState()) << L"reading the state clears the overflow flag";
 }
 
 TEST(BoardTests, Board_TimerReloadIs12Bit)
@@ -403,13 +420,13 @@ TEST(BoardTests, Board_TimerPorts)
 {
     // The PPU ports: 177710 state, 177712 reload, 177714 counter
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetPPUMemoryController();
-    pCtl->SetWord(0177712, false, 4);
-    pCtl->SetWord(0177710, false, 1);
+    CMemoryController* p_ctl = tb.Board()->GetPPUMemoryController();
+    p_ctl->SetWord(0177712, false, 4);
+    p_ctl->SetWord(0177710, false, 1);
     TimerTicks(tb.Board(), 3);
 
-    ASSERT_EQ(1, pCtl->GetWord(0177714, false, false)) << L"counter";
-    ASSERT_EQ(1, pCtl->GetWord(0177710, false, false) & 1) << L"state: running";
+    ASSERT_EQ(1, p_ctl->GetWord(0177714, false, false)) << L"counter";
+    ASSERT_EQ(1, p_ctl->GetWord(0177710, false, false) & 1) << L"state: running";
 }
 
 // 50 Hz event
@@ -462,13 +479,15 @@ TEST(BoardTests, Board_Tick50IsIgnoredWhenInterruptsAreDisabled)
 TEST(BoardTests, Board_TapeSamplingPreservesFractionalRates)
 {
     TestBoard tb;
-    for (const int sampleRate : {1, 44101})
+    for (const int SAMPLE_RATE : {1, 44101})
     {
         tapeSampleCount = 0;
-        tb.Board()->SetTapeReadCallback(CountTapeSamples, sampleRate);
+        tb.Board()->SetTapeReadCallback(CountTapeSamples, SAMPLE_RATE);
         for (int frame = 0; frame < FRAMERATE; ++frame)
+        {
             ASSERT_TRUE(tb.Board()->SystemFrame());
-        ASSERT_EQ(static_cast<uint64_t>(sampleRate), tapeSampleCount);
+        }
+        ASSERT_EQ(static_cast<uint64_t>(SAMPLE_RATE), tapeSampleCount);
     }
     tb.Board()->SetTapeReadCallback(nullptr, 0);
 }
@@ -500,7 +519,9 @@ TEST(BoardTests, Board_SaveAndLoadImage)
     // Memory
     std::vector<uint8_t> rom(32768);
     for (size_t i = 0; i < rom.size(); i++)
-        rom[i] = (uint8_t) (i * 3 + 7);
+    {
+        rom[i] = static_cast<uint8_t>((i * 3) + 7);
+    }
     pa->LoadROM(std::span<const uint8_t, 32768>{rom});
     pa->SetRAMByte(0, 0x1234, 0x11);
     pa->SetRAMByte(1, 0x2345, 0x22);
@@ -568,7 +589,7 @@ TEST(BoardTests, Board_LoadImageRestoresTheMemoryMap)
     a.Board()->SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE>{image});
 
     TestBoard b;
-    uint16_t offset;
+    uint16_t offset = 0;
     ASSERT_EQ(ADDRTYPE_ROM, b.PpuMem()->TranslateAddress(0100000, false, false, &offset, true)) << L"ROM before the load";
     b.Board()->LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE>{image});
     ASSERT_EQ(ADDRTYPE_RAM0, b.PpuMem()->TranslateAddress(0100000, false, false, &offset, true)) << L"RAM after the load";
@@ -581,5 +602,7 @@ TEST(BoardTests, Board_ImageKeepsTheHeaderUntouched)
     std::vector<uint8_t> image(UKNCIMAGE_SIZE, 0xEE);
     a.Board()->SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE>{image});
     for (int i = 0; i < 32; i++)
+    {
         ASSERT_EQ(0xEE, image[i]) << L"header byte";
+    }
 }

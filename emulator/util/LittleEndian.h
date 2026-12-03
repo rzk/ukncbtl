@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_LITTLEENDIAN_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_LITTLEENDIAN_H_INCLUDED
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -17,7 +18,9 @@ template <std::unsigned_integral T>
     std::ranges::copy(bytes, raw.begin());
     auto value = std::bit_cast<T>(raw);
     if constexpr (std::endian::native == std::endian::big)
+    {
         value = std::byteswap(value);
+    }
     return value;
 }
 template <std::unsigned_integral T>
@@ -25,8 +28,12 @@ template <std::unsigned_integral T>
 void write(std::span<uint8_t, sizeof(T)> bytes, T value)
 {
     if constexpr (std::endian::native == std::endian::big)
+    {
         value = std::byteswap(value);
+    }
     const auto raw = std::bit_cast<std::array<uint8_t, sizeof(T)>>(value);
     std::ranges::copy(raw, bytes.begin());
 }
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_LITTLEENDIAN_H_INCLUDED

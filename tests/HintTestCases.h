@@ -8,7 +8,8 @@ See the GNU Lesser General Public License for more details.
     You should have received a copy of the GNU Lesser General Public License along with
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
-#pragma once
+#ifndef UKNCBTL_TESTS_HINTTESTCASES_H_INCLUDED
+#define UKNCBTL_TESTS_HINTTESTCASES_H_INCLUDED
 
 #include "TestHelpers.h"
 
@@ -71,7 +72,10 @@ inline void Prepare(TestBoard& tb, std::span<const uint16_t> words, std::span<co
     tb.LoadProgram(PROG, words.data(), words.size());
     for (const auto& word : mem)
     {
-        if (word.addr == 0) break;
+        if (word.addr == 0)
+        {
+            break;
+        }
         tb.SetWord(word.addr, word.value);
     }
     tb.CPU()->SetPSW(psw);
@@ -105,7 +109,9 @@ inline void CheckHint(const HintCase& c)
 inline void CheckHints(std::span<const HintCase> cases)
 {
     for (const auto& testCase : cases)
+    {
         CheckHint(testCase);
+    }
 }
 
 inline void CheckJumpHint(const JumpHintCase& c)
@@ -125,7 +131,9 @@ inline void CheckJumpHint(const JumpHintCase& c)
 inline void CheckJumpHints(std::span<const JumpHintCase> cases)
 {
     for (const auto& testCase : cases)
+    {
         CheckJumpHint(testCase);
+    }
 }
 
 // The cases of Disasm_GetHint: up to three lines
@@ -153,6 +161,10 @@ inline void CheckHint3(const HintCase3& c)
 inline void CheckHints3(std::span<const HintCase3> cases)
 {
     for (const auto& testCase : cases)
+    {
         CheckHint3(testCase);
+    }
 }
 }
+
+#endif // UKNCBTL_TESTS_HINTTESTCASES_H_INCLUDED

@@ -13,17 +13,28 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "Emubase.h"
 
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <utility>
 
 void CMotherboard::SetTrace(uint32_t dwTrace)
 {
     m_dwTrace = dwTrace;
     if (m_pFloppyCtl != nullptr)
+    {
         m_pFloppyCtl->SetTrace((dwTrace & TRACE_FLOPPY) != 0);
+    }
 }
 
 void CMotherboard::SetFloppyTraceCallback(FLOPPYTRACECALLBACK callback, void* context)
 {
-    if (m_pFloppyCtl) m_pFloppyCtl->SetTraceCallback(callback, context);
+    if (m_pFloppyCtl)
+    {
+        m_pFloppyCtl->SetTraceCallback(callback, context);
+    }
 }
 
 bool CMotherboard::FlushFloppyImage() { return m_pFloppyCtl->Flush(); }
@@ -95,22 +106,28 @@ bool CMotherboard::IsHardImageAttached(int slot) const
 bool CMotherboard::IsHardImageReadOnly(int slot) const
 {
     assert(slot >= 1 && slot <= 2);
-    CHardDrive* pHardDrive = m_pHardDrives[slot - 1].get();
-    if (pHardDrive == nullptr) return false;
-    return pHardDrive->IsReadOnly();
+    CHardDrive* p_hard_drive = m_pHardDrives[slot - 1].get();
+    if (p_hard_drive == nullptr)
+    {
+        return false;
+    }
+    return p_hard_drive->IsReadOnly();
 }
 
 std::optional<HardDiskFailure> CMotherboard::TakeHardDiskFailure()
 {
     for (std::size_t index = 0; index < m_pHardDrives.size(); ++index)
     {
-        if (!m_hardFailures[index] && m_pHardDrives[index])
-            m_hardFailures[index] = m_pHardDrives[index]->TakeHostFailure();
-        if (m_hardFailures[index])
+        auto& failure = m_hardFailures[index];
+        if (!failure && m_pHardDrives[index])
         {
-            const auto error = *m_hardFailures[index];
-            m_hardFailures[index].reset();
-            return HardDiskFailure{error, static_cast<int>(index)};
+            failure = m_pHardDrives[index]->TakeHostFailure();
+        }
+        if (failure)
+        {
+            const auto ERROR = *failure;
+            failure.reset();
+            return HardDiskFailure{.error = ERROR, .slot = static_cast<int>(index)};
         }
     }
     return std::nullopt;
@@ -122,7 +139,9 @@ bool CMotherboard::AttachHardImage(int slot, const std::filesystem::path& path, 
 
     auto drive = std::make_unique<CHardDrive>();
     if (!drive->AttachImage(path, readOnly))
+    {
         return false;
+    }
 
     InstallHardDrive(slot, std::move(drive));
     return true;
@@ -132,18 +151,22 @@ void CMotherboard::InstallHardDrive(int slot, std::unique_ptr<CHardDrive> drive)
 {
     assert(slot >= 1 && slot <= 2 && drive);
     drive->Reset();
-    const auto index = static_cast<std::size_t>(slot - 1);
-    if (m_pHardDrives[index] && !m_hardFailures[index])
-        m_hardFailures[index] = m_pHardDrives[index]->TakeHostFailure();
+    const auto INDEX = static_cast<std::size_t>(slot - 1);
+    if (m_pHardDrives[INDEX] && !m_hardFailures[INDEX])
+    {
+        m_hardFailures[INDEX] = m_pHardDrives[INDEX]->TakeHostFailure();
+    }
     m_pHardDrives[slot - 1] = std::move(drive);
     m_pSecondMemCtl->UpdateMemoryMap();
 }
 void CMotherboard::DetachHardImage(int slot)
 {
     assert(slot >= 1 && slot <= 2);
-    const auto index = static_cast<std::size_t>(slot - 1);
-    if (m_pHardDrives[index] && !m_hardFailures[index])
-        m_hardFailures[index] = m_pHardDrives[index]->TakeHostFailure();
+    const auto INDEX = static_cast<std::size_t>(slot - 1);
+    if (m_pHardDrives[INDEX] && !m_hardFailures[INDEX])
+    {
+        m_hardFailures[INDEX] = m_pHardDrives[INDEX]->TakeHostFailure();
+    }
     m_pHardDrives[slot - 1].reset();
 }
 
@@ -151,7 +174,10 @@ uint16_t CMotherboard::GetHardPortWord(int slot, uint16_t port)
 {
     assert(slot >= 1 && slot <= 2);
 
-    if (m_pHardDrives[slot - 1] == nullptr) return 0;
+    if (m_pHardDrives[slot - 1] == nullptr)
+    {
+        return 0;
+    }
     port = static_cast<uint16_t>(~(port >> 1) & 7) | 0x1f0;
     uint16_t data = m_pHardDrives[slot - 1]->ReadPort(port);
     return ~data;  // QBUS inverts the bits
@@ -160,7 +186,10 @@ void CMotherboard::SetHardPortWord(int slot, uint16_t port, uint16_t data)
 {
     assert(slot >= 1 && slot <= 2);
 
-    if (m_pHardDrives[slot - 1] == nullptr) return;
+    if (m_pHardDrives[slot - 1] == nullptr)
+    {
+        return;
+    }
     port = static_cast<uint16_t>(~(port >> 1) & 7) | 0x1f0;
     data = ~data;  // QBUS inverts the bits
     m_pHardDrives[slot - 1]->WritePort(port, data);

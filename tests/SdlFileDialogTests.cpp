@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <thread>
+#include <variant>
 
 namespace command = sdl_file_dialog::command;
 using sdl_file_dialog::Command;
@@ -43,26 +44,26 @@ TEST(SdlFileDialog, HandsWorkerThreadResultToMainThread)
     EXPECT_TRUE(state->Pending());
     EXPECT_FALSE(state->Begin());
     std::thread worker([state] {
-        state->Complete({Status::selected, "disk.img", command::MountDisk{media_slots::Kind::hardDisk, 1}});
+        state->Complete({.status = Status::selected, .path = "disk.img", .command = command::MountDisk{.kind = media_slots::Kind::hardDisk, .slot = 1}});
     });
     worker.join();
     EXPECT_EQ(notifications, 1);
     EXPECT_FALSE(state->Pending());
     EXPECT_FALSE(state->Begin()); // An unread result cannot be overwritten.
-    const auto result = state->Take();
-    ASSERT_TRUE(result);
-    const auto* mount = std::get_if<command::MountDisk>(&result->command);
+    const auto RESULT = state->Take();
+    ASSERT_TRUE(RESULT);
+    const auto* mount = std::get_if<command::MountDisk>(&RESULT->command);
     ASSERT_NE(mount, nullptr);
     EXPECT_EQ(mount->kind, media_slots::Kind::hardDisk);
     EXPECT_EQ(mount->slot, 1);
-    EXPECT_EQ(result->status, Status::selected);
-    EXPECT_EQ(result->path, "disk.img");
+    EXPECT_EQ(RESULT->status, Status::selected);
+    EXPECT_EQ(RESULT->path, "disk.img");
     EXPECT_FALSE(state->Take());
     EXPECT_TRUE(state->Begin());
-    state->Complete({Status::canceled, {}, command::MountDisk{media_slots::Kind::floppy, 0}});
+    state->Complete({.status = Status::canceled, .path = {}, .command = command::MountDisk{.kind = media_slots::Kind::floppy, .slot = 0}});
     ASSERT_TRUE(state->Take());
     EXPECT_EQ(notifications, 2);
-    state->Complete({Status::failed, {}, command::MountDisk{media_slots::Kind::floppy, 0}});
+    state->Complete({.status = Status::failed, .path = {}, .command = command::MountDisk{.kind = media_slots::Kind::floppy, .slot = 0}});
     EXPECT_EQ(notifications, 2);
 }
 
@@ -71,11 +72,11 @@ TEST(SdlFileDialog, PendingCallbackCanOutliveOwner)
     auto owner = std::make_shared<sdl_file_dialog::State>();
     std::weak_ptr<sdl_file_dialog::State> weak = owner;
     ASSERT_TRUE(owner->Begin());
-    auto callbackState = owner;
+    auto callback_state = owner;
     owner.reset();
     ASSERT_FALSE(weak.expired());
-    callbackState->Complete({Status::failed, {}, command::MountDisk{media_slots::Kind::floppy, 3}});
-    callbackState.reset();
+    callback_state->Complete({.status = Status::failed, .path = {}, .command = command::MountDisk{.kind = media_slots::Kind::floppy, .slot = 3}});
+    callback_state.reset();
     EXPECT_TRUE(weak.expired());
 }
 
@@ -83,12 +84,12 @@ TEST(SdlFileDialog, PreservesScreenshotFilterAcrossCallback)
 {
     sdl_file_dialog::State state;
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "image", command::SaveScreenshot{}, 1});
-    const auto result = state.Take();
-    ASSERT_TRUE(result);
-    EXPECT_TRUE(std::holds_alternative<command::SaveScreenshot>(result->command));
-    EXPECT_EQ(result->filter, 1);
-    EXPECT_EQ(result->path, "image");
+    state.Complete({.status = Status::selected, .path = "image", .command = command::SaveScreenshot{}, .filter = 1});
+    const auto RESULT = state.Take();
+    ASSERT_TRUE(RESULT);
+    EXPECT_TRUE(std::holds_alternative<command::SaveScreenshot>(RESULT->command));
+    EXPECT_EQ(RESULT->filter, 1);
+    EXPECT_EQ(RESULT->path, "image");
 }
 
 TEST(SdlFileDialog, PreservesSnapshotPurposeAcrossCallback)
@@ -97,11 +98,11 @@ TEST(SdlFileDialog, PreservesSnapshotPurposeAcrossCallback)
     for (const auto& request : {Command{command::LoadSnapshot{}}, Command{command::SaveSnapshot{}}})
     {
         ASSERT_TRUE(state.Begin());
-        state.Complete({Status::selected, "state.uknc", request});
-        const auto result = state.Take();
-        ASSERT_TRUE(result);
-        EXPECT_EQ(result->command.index(), request.index());
-        EXPECT_EQ(result->path, "state.uknc");
+        state.Complete({.status = Status::selected, .path = "state.uknc", .command = request});
+        const auto RESULT = state.Take();
+        ASSERT_TRUE(RESULT);
+        EXPECT_EQ(RESULT->command.index(), request.index());
+        EXPECT_EQ(RESULT->path, "state.uknc");
     }
 }
 
@@ -111,13 +112,15 @@ TEST(SdlFileDialog, PreservesRomPurposeAndCartridgeSlot)
     for (const auto& request : {Command{command::LoadSystemRom{}}, Command{command::LoadCartridge{1}}})
     {
         ASSERT_TRUE(state.Begin());
-        state.Complete({Status::selected, "rom.bin", request});
-        const auto result = state.Take();
-        ASSERT_TRUE(result);
-        EXPECT_EQ(result->command.index(), request.index());
-        if (const auto* cartridge = std::get_if<command::LoadCartridge>(&result->command))
+        state.Complete({.status = Status::selected, .path = "rom.bin", .command = request});
+        const auto RESULT = state.Take();
+        ASSERT_TRUE(RESULT);
+        EXPECT_EQ(RESULT->command.index(), request.index());
+        if (const auto* cartridge = std::get_if<command::LoadCartridge>(&RESULT->command))
+        {
             EXPECT_EQ(cartridge->slot, 1);
-        EXPECT_EQ(result->path, "rom.bin");
+        }
+        EXPECT_EQ(RESULT->path, "rom.bin");
     }
 }
 
@@ -127,25 +130,27 @@ TEST(SdlFileDialog, PreservesDiskGeometryAndPrinterPurpose)
     for (int tracks : {40, 80})
     {
         ASSERT_TRUE(state.Begin());
-        state.Complete({Status::selected, "disk.dsk", command::CreateDisk{tracks}});
-        const auto result = state.Take();
-        ASSERT_TRUE(result);
-        EXPECT_TRUE(std::holds_alternative<command::CreateDisk>(result->command));
-        EXPECT_EQ(std::get<command::CreateDisk>(result->command).tracks, tracks);
+        state.Complete({.status = Status::selected, .path = "disk.dsk", .command = command::CreateDisk{tracks}});
+        const auto RESULT = state.Take();
+        ASSERT_TRUE(RESULT);
+        EXPECT_TRUE(std::holds_alternative<command::CreateDisk>(RESULT->command));
+        EXPECT_EQ(std::get<command::CreateDisk>(RESULT->command).tracks, tracks);
     }
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "printer.log", command::SavePrinter{}});
-    EXPECT_TRUE(std::holds_alternative<command::SavePrinter>(state.Take()->command));
+    state.Complete({.status = Status::selected, .path = "printer.log", .command = command::SavePrinter{}});
+    const auto PRINTER = state.Take();
+    ASSERT_TRUE(PRINTER);
+    EXPECT_TRUE(std::holds_alternative<command::SavePrinter>(PRINTER->command));
 }
 
 TEST(SdlFileDialog, PreservesReadOnlyMountChoiceAcrossCallback)
 {
     sdl_file_dialog::State state;
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "disk.dsk", command::MountDisk{media_slots::Kind::floppy, 2, true}});
-    const auto result = state.Take();
-    ASSERT_TRUE(result);
-    const auto* mount = std::get_if<command::MountDisk>(&result->command);
+    state.Complete({.status = Status::selected, .path = "disk.dsk", .command = command::MountDisk{.kind = media_slots::Kind::floppy, .slot = 2, .readOnly = true}});
+    const auto RESULT = state.Take();
+    ASSERT_TRUE(RESULT);
+    const auto* mount = std::get_if<command::MountDisk>(&RESULT->command);
     ASSERT_NE(mount, nullptr);
     EXPECT_TRUE(mount->readOnly);
     EXPECT_EQ(mount->slot, 2);
@@ -157,10 +162,10 @@ TEST(SdlFileDialog, PreservesTapePurpose)
     for (const auto& request : {Command{command::OpenTape{}}, Command{command::CreateTape{}}})
     {
         ASSERT_TRUE(state.Begin());
-        state.Complete({Status::selected, "tape.wav", request});
-        const auto result = state.Take();
-        ASSERT_TRUE(result);
-        EXPECT_EQ(result->command.index(), request.index());
+        state.Complete({.status = Status::selected, .path = "tape.wav", .command = request});
+        const auto RESULT = state.Take();
+        ASSERT_TRUE(RESULT);
+        EXPECT_EQ(RESULT->command.index(), request.index());
     }
 }
 
@@ -168,49 +173,51 @@ TEST(SdlFileDialog, PreservesSubtitlePurpose)
 {
     sdl_file_dialog::State state;
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "listing.lst", command::LoadSubtitles{}});
-    const auto result = state.Take();
-    ASSERT_TRUE(result);
-    EXPECT_TRUE(std::holds_alternative<command::LoadSubtitles>(result->command));
-    EXPECT_EQ(result->path, "listing.lst");
+    state.Complete({.status = Status::selected, .path = "listing.lst", .command = command::LoadSubtitles{}});
+    const auto RESULT = state.Take();
+    ASSERT_TRUE(RESULT);
+    EXPECT_TRUE(std::holds_alternative<command::LoadSubtitles>(RESULT->command));
+    EXPECT_EQ(RESULT->path, "listing.lst");
 }
 
 TEST(SdlFileDialog, PreservesMemoryDumpSelectionAcrossCallback)
 {
     sdl_file_dialog::State state;
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "memory.bin", command::DumpMemory{preview_debugger::MemorySource::ram2, 01001, 02000}});
-    const auto result = state.Take();
-    ASSERT_TRUE(result);
-    const auto* dump = std::get_if<command::DumpMemory>(&result->command);
+    state.Complete({.status = Status::selected, .path = "memory.bin", .command = command::DumpMemory{.source = preview_debugger::MemorySource::ram2, .start = 01001, .end = 02000}});
+    const auto RESULT = state.Take();
+    ASSERT_TRUE(RESULT);
+    const auto* dump = std::get_if<command::DumpMemory>(&RESULT->command);
     ASSERT_NE(dump, nullptr);
     EXPECT_EQ(dump->source, preview_debugger::MemorySource::ram2);
     EXPECT_EQ(dump->start, 01001);
     EXPECT_EQ(dump->end, 02000);
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "display.txt", command::DumpDisplayList{}});
-    EXPECT_TRUE(std::holds_alternative<command::DumpDisplayList>(state.Take()->command));
+    state.Complete({.status = Status::selected, .path = "display.txt", .command = command::DumpDisplayList{}});
+    const auto DISPLAY_LIST = state.Take();
+    ASSERT_TRUE(DISPLAY_LIST);
+    EXPECT_TRUE(std::holds_alternative<command::DumpDisplayList>(DISPLAY_LIST->command));
 }
 
 TEST(SdlFileDialog, PreservesConsoleLogPurpose)
 {
     sdl_file_dialog::State state;
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "console.txt", command::SaveConsoleLog{}});
-    const auto result = state.Take();
-    ASSERT_TRUE(result);
-    EXPECT_TRUE(std::holds_alternative<command::SaveConsoleLog>(result->command));
+    state.Complete({.status = Status::selected, .path = "console.txt", .command = command::SaveConsoleLog{}});
+    const auto RESULT = state.Take();
+    ASSERT_TRUE(RESULT);
+    EXPECT_TRUE(std::holds_alternative<command::SaveConsoleLog>(RESULT->command));
 }
 
 TEST(SdlFileDialog, PreservesTraceMaskAcrossCallback)
 {
     sdl_file_dialog::State state;
-    constexpr auto mask = preview_debugger::TraceInstructionsCpu | preview_debugger::TraceInterruptsPpu;
+    constexpr auto MASK = preview_debugger::TraceInstructionsCpu | preview_debugger::TraceInterruptsPpu;
     ASSERT_TRUE(state.Begin());
-    state.Complete({Status::selected, "trace.log", command::StartTrace{mask}});
-    const auto result = state.Take();
-    ASSERT_TRUE(result);
-    const auto* trace = std::get_if<command::StartTrace>(&result->command);
+    state.Complete({.status = Status::selected, .path = "trace.log", .command = command::StartTrace{MASK}});
+    const auto RESULT = state.Take();
+    ASSERT_TRUE(RESULT);
+    const auto* trace = std::get_if<command::StartTrace>(&RESULT->command);
     ASSERT_NE(trace, nullptr);
-    EXPECT_EQ(trace->mask, mask);
+    EXPECT_EQ(trace->mask, MASK);
 }

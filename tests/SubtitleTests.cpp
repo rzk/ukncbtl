@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "Subtitles.h"
 #include <iterator>
+#include <string>
 
 TEST(Subtitles, RejectsEmptyAndBigEndian)
 {
@@ -9,7 +10,7 @@ TEST(Subtitles, RejectsEmptyAndBigEndian)
 }
 TEST(Subtitles, AcceptsOptionalBomAndBomOnly)
 {
-    for (auto text : {L"000010 ;hello", L"\xfeff" L"000010 ;hello"})
+    for (const auto *text : {L"000010 ;hello", L"\xfeff" L"000010 ;hello"})
     {
         auto parsed = subtitles::Parse(text);
         ASSERT_TRUE(parsed);
@@ -22,7 +23,7 @@ TEST(Subtitles, AcceptsOptionalBomAndBomOnly)
 }
 TEST(Subtitles, AllLineEndingsAndFinalDirective)
 {
-    for (auto newline : {L"\r", L"\n", L"\r\n"})
+    for (const auto *newline : {L"\r", L"\n", L"\r\n"})
     {
         auto parsed = subtitles::Parse(std::wstring(L"10 .WORD 1") + newline + L"12 .BYTE 2");
         ASSERT_TRUE(parsed);
@@ -95,36 +96,36 @@ TEST(Subtitles, OwnsUnicodeCommentsAndCopiesSafely)
 }
 TEST(Subtitles, BoundedViewAndEmbeddedNull)
 {
-    const wchar_t text[] = {L'1', L'0', L' ', L';', L'x', L'9'};
-    auto parsed = subtitles::Parse(std::wstring_view(text, 5));
+    const wchar_t TEXT[] = {L'1', L'0', L' ', L';', L'x', L'9'};
+    auto parsed = subtitles::Parse(std::wstring_view(TEXT, 5));
     ASSERT_TRUE(parsed);
     EXPECT_EQ(L";x", parsed->front().comment);
-    constexpr wchar_t nulText[] = L"10 ;x\0\n9 invalid";
-    parsed = subtitles::Parse(std::wstring_view(nulText, std::size(nulText) - 1));
+    constexpr wchar_t NUL_TEXT[] = L"10 ;x\0\n9 invalid";
+    parsed = subtitles::Parse(std::wstring_view(NUL_TEXT, std::size(NUL_TEXT) - 1));
     ASSERT_TRUE(parsed);
     EXPECT_EQ(1, parsed->size());
 }
 TEST(Subtitles, FindEmptyMissingAndPastLast)
 {
-    constexpr auto allTypes = DisasmSubtitleType::comment | DisasmSubtitleType::blockComment |
+    constexpr auto ALL_TYPES = DisasmSubtitleType::comment | DisasmSubtitleType::blockComment |
         DisasmSubtitleType::data;
-    EXPECT_EQ(nullptr, subtitles::Find({}, 0, allTypes));
-    const auto parsed = subtitles::Parse(L"10 ;one\n12 .WORD");
-    ASSERT_TRUE(parsed);
-    EXPECT_EQ(nullptr, subtitles::Find(*parsed, 0, allTypes));
-    EXPECT_EQ(nullptr, subtitles::Find(*parsed, 9, allTypes));
-    EXPECT_EQ(nullptr, subtitles::Find(*parsed, 65535, allTypes));
+    EXPECT_EQ(nullptr, subtitles::Find({}, 0, ALL_TYPES));
+    const auto PARSED = subtitles::Parse(L"10 ;one\n12 .WORD");
+    ASSERT_TRUE(PARSED);
+    EXPECT_EQ(nullptr, subtitles::Find(*PARSED, 0, ALL_TYPES));
+    EXPECT_EQ(nullptr, subtitles::Find(*PARSED, 9, ALL_TYPES));
+    EXPECT_EQ(nullptr, subtitles::Find(*PARSED, 65535, ALL_TYPES));
 }
 TEST(Subtitles, FindUnsortedDuplicateAddressesAndMasks)
 {
-    constexpr auto allTypes = DisasmSubtitleType::comment | DisasmSubtitleType::blockComment |
+    constexpr auto ALL_TYPES = DisasmSubtitleType::comment | DisasmSubtitleType::blockComment |
         DisasmSubtitleType::data;
-    const auto parsed = subtitles::Parse(L"100 ;high\n;block\n10 .WORD ;data\n10 ;duplicate");
-    ASSERT_TRUE(parsed);
-    ASSERT_EQ(4, parsed->size());
-    EXPECT_EQ(&(*parsed)[1], subtitles::Find(*parsed, 8, DisasmSubtitleType::blockComment));
-    EXPECT_EQ(&(*parsed)[2], subtitles::Find(*parsed, 8, DisasmSubtitleType::data));
-    EXPECT_EQ(&(*parsed)[2], subtitles::Find(*parsed, 8, DisasmSubtitleType::comment));
-    EXPECT_EQ(nullptr, subtitles::Find(*parsed, 8, DisasmSubtitleType::none));
-    EXPECT_EQ(&(*parsed)[0], subtitles::Find(*parsed, 64, allTypes));
+    const auto PARSED = subtitles::Parse(L"100 ;high\n;block\n10 .WORD ;data\n10 ;duplicate");
+    ASSERT_TRUE(PARSED);
+    ASSERT_EQ(4, PARSED->size());
+    EXPECT_EQ(&(*PARSED)[1], subtitles::Find(*PARSED, 8, DisasmSubtitleType::blockComment));
+    EXPECT_EQ(&(*PARSED)[2], subtitles::Find(*PARSED, 8, DisasmSubtitleType::data));
+    EXPECT_EQ(&(*PARSED)[2], subtitles::Find(*PARSED, 8, DisasmSubtitleType::comment));
+    EXPECT_EQ(nullptr, subtitles::Find(*PARSED, 8, DisasmSubtitleType::none));
+    EXPECT_EQ(PARSED->data(), subtitles::Find(*PARSED, 64, ALL_TYPES));
 }

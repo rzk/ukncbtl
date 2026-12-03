@@ -14,6 +14,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "Processor.h"
 #include "MemoryWord.h"
 #include "ImageSerialization.h"
+#include <cstdint>
+#include <span>
 
 
 // CPU memory controller
@@ -31,7 +33,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 // For RAM access, bytes at even addresses (low byte of word) belongs to plane 1,
 // and bytes at odd addresses (high byte of word) - belongs to plane 2.
 
-CFirstMemoryController::CFirstMemoryController() : CMemoryController()
+CFirstMemoryController::CFirstMemoryController()
 {
     m_Port176640 = 0;
     m_Port176642 = 0;
@@ -95,7 +97,7 @@ int CFirstMemoryController::TranslateAddress(uint16_t address, bool okHaltMode, 
 uint8_t CFirstMemoryController::GetPortByte(uint16_t address)
 {
     uint16_t word = GetPortWord(address);
-    return static_cast<uint8_t>(address & 1) ? static_cast<uint8_t>((word >> 8) & 0xff) : static_cast<uint8_t>(word & 0xff);
+    return (static_cast<uint8_t>(address & 1) != 0U) ? static_cast<uint8_t>((word >> 8) & 0xff) : static_cast<uint8_t>(word & 0xff);
 }
 
 uint16_t CFirstMemoryController::GetPortWord(uint16_t address)
@@ -179,7 +181,9 @@ uint16_t CFirstMemoryController::GetPortWord(uint16_t address)
 
     default:
         if (!(((m_Port176644 & 0x103) == 0x100) && m_Port176646 == address))
+        {
             m_pProcessor->MemoryError();
+        }
         return 0x0;
     }
 
@@ -205,7 +209,7 @@ uint16_t CFirstMemoryController::GetPortView(uint16_t address) const
 
 void CFirstMemoryController::SetPortByte(uint16_t address, uint8_t byte)
 {
-    uint16_t word = (address & 1) ? (static_cast<uint16_t>(byte)) << 8 : static_cast<uint16_t>(byte);
+    uint16_t word = ((address & 1) != 0) ? (static_cast<uint16_t>(byte)) << 8 : static_cast<uint16_t>(byte);
     switch (address)
     {
     case 0176640:  // Plane address register
@@ -326,7 +330,9 @@ void CFirstMemoryController::SetPortByte(uint16_t address, uint8_t byte)
 
     default:
         if (!(((m_Port176644 & 0x103) == 0x100) && m_Port176646 == address))
+        {
             m_pProcessor->MemoryError();
+        }
         break;
     }
 }
@@ -353,8 +359,10 @@ void CFirstMemoryController::SetPortWord(uint16_t address, uint16_t word)
         m_Port176644 = word;
         if ((word & 0x101) == 0x101)
         {
-            if ((m_pProcessor->GetVIRQ(6)) != 0)
+            if (m_pProcessor->GetVIRQ(6) != 0)
+            {
                 m_pProcessor->InterruptVIRQ(6, word & 0xFC);
+            }
         }
         else
         {
@@ -412,8 +420,10 @@ void CFirstMemoryController::SetPortWord(uint16_t address, uint16_t word)
 
     case 0176560: //network
     case 0176561: // Network adapter: receiver status register
-        if (((m_Port176560 & 0300) == 0200) && (word & 0100))
+        if (((m_Port176560 & 0300) == 0200) && ((word & 0100) != 0))
+        {
             m_pProcessor->InterruptVIRQ(9, 0360);
+        }
         m_Port176560 = (m_Port176560 & ~0104) | (word & 0104);  // Bits 2,6 only
         break;
     case 0176562:  // Network adapter: receiver data register
@@ -421,8 +431,10 @@ void CFirstMemoryController::SetPortWord(uint16_t address, uint16_t word)
         return;
     case 0176564:  // Network adapter: transmitter status register
     case 0176565:
-        if (((m_Port176564 & 0300) == 0200) && (word & 0100))
+        if (((m_Port176564 & 0300) == 0200) && ((word & 0100) != 0))
+        {
             m_pProcessor->InterruptVIRQ(10, 0364);
+        }
         m_Port176564 = (m_Port176564 & ~0105) | (word & 0105);  // Bits 0,2,6
         break;
     case 0176566:  // Network adapter: transmitter data register
@@ -440,8 +452,10 @@ void CFirstMemoryController::SetPortWord(uint16_t address, uint16_t word)
         return;
     case 0176574:  // Serial: transmitter status register
     case 0176575:
-        if (((m_Port176574 & 0300) == 0200) && (word & 0100))
+        if (((m_Port176574 & 0300) == 0200) && ((word & 0100) != 0))
+        {
             m_pProcessor->InterruptVIRQ(8, 0374);
+        }
         m_Port176574 = (m_Port176574 & ~0105) | (word & 0105);  // Bits 0,2,6
         break;
     case 0176576:  // Serial: transmitter data register
@@ -461,14 +475,18 @@ void CFirstMemoryController::SetPortWord(uint16_t address, uint16_t word)
 
 bool CFirstMemoryController::SerialInput(uint8_t inputByte)
 {
-    if (m_Port176570 & 0200)  // Ready?
+    if ((m_Port176570 & 0200) != 0)
+    {                            // Ready?
         m_Port176570 |= 010000;  // Set Overflow flag
+    }
     else
     {
         m_Port176572 = static_cast<uint16_t>(inputByte);
         m_Port176570 |= 0200;  // Set Ready flag
-        if (m_Port176570 & 0100)  // Interrupt?
+        if ((m_Port176570 & 0100) != 0)
+        { // Interrupt?
             return true;
+        }
     }
 
     return false;
@@ -476,14 +494,18 @@ bool CFirstMemoryController::SerialInput(uint8_t inputByte)
 
 bool CFirstMemoryController::NetworkInput(uint8_t inputByte)
 {
-    if (m_Port176560 & 0200)  // Ready?
+    if ((m_Port176560 & 0200) != 0)
+    {                            // Ready?
         m_Port176560 |= 010000;  // Set Overflow flag
+    }
     else
     {
         m_Port176562 = static_cast<uint16_t>(inputByte);
         m_Port176560 |= 0200;  // Set Ready flag
-        if (m_Port176560 & 0100)  // Interrupt?
+        if ((m_Port176560 & 0100) != 0)
+        { // Interrupt?
             return true;
+        }
     }
 
     return false;

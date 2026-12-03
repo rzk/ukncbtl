@@ -14,7 +14,7 @@ TEST(FrameWorker, SerializesFramesAndReturnsResults)
     std::promise<void> entered, release;
     auto signal = release.get_future().share();
     int calls = 0;
-    const auto owner = std::this_thread::get_id();
+    const auto OWNER = std::this_thread::get_id();
     std::thread::id executing;
     FrameWorker worker([&] {
         executing = std::this_thread::get_id();
@@ -28,7 +28,7 @@ TEST(FrameWorker, SerializesFramesAndReturnsResults)
     release.set_value();
     EXPECT_TRUE(worker.WaitFor(std::chrono::seconds(5)));
     EXPECT_TRUE(worker.Wait());
-    EXPECT_NE(executing, owner);
+    EXPECT_NE(executing, OWNER);
     ASSERT_TRUE(worker.Start());
     EXPECT_FALSE(worker.Wait());
     EXPECT_EQ(calls, 2);
@@ -39,7 +39,13 @@ TEST(FrameWorker, SerializesFramesAndReturnsResults)
 TEST(FrameWorker, PropagatesFailureAndAllowsAnotherFrame)
 {
     int calls = 0;
-    FrameWorker worker([&]() -> bool { if (++calls == 1) throw std::runtime_error("frame"); return true; });
+    FrameWorker worker([&]() -> bool {
+        if (++calls == 1)
+        {
+            throw std::runtime_error("frame");
+        }
+        return true;
+    });
     ASSERT_TRUE(worker.Start());
     EXPECT_THROW((void)worker.Wait(), std::runtime_error);
     ASSERT_TRUE(worker.Start());
@@ -50,7 +56,10 @@ TEST(FrameWorker, ConvertsFrameFailuresAndStopsToDistinctOutcomes)
 {
     int calls = 0;
     FrameWorker worker([&]() -> bool {
-        if (++calls == 1) throw std::runtime_error("frame");
+        if (++calls == 1)
+        {
+            throw std::runtime_error("frame");
+        }
         return calls == 3;
     });
     ASSERT_TRUE(worker.Start());
@@ -85,12 +94,12 @@ TEST(FrameWorker, DestructorCompletesOutstandingFrame)
 
 TEST(FrameWorker, OneShotOperationsShareTheFrameThreadAndReleaseTheNextFrame)
 {
-    std::thread::id frameThread, operationThread;
-    int calls = 0, boardState = 0;
+    std::thread::id frame_thread, operation_thread;
+    int calls = 0, board_state = 0;
     FrameWorker worker([&] {
-        frameThread = std::this_thread::get_id();
+        frame_thread = std::this_thread::get_id();
         ++calls;
-        ++boardState;
+        ++board_state;
         return true;
     });
     EXPECT_FALSE(worker.Start({}));
@@ -98,25 +107,25 @@ TEST(FrameWorker, OneShotOperationsShareTheFrameThreadAndReleaseTheNextFrame)
     ASSERT_TRUE(worker.Wait());
 
     ASSERT_TRUE(worker.Start([&] {
-        operationThread = std::this_thread::get_id();
-        boardState *= 3;
+        operation_thread = std::this_thread::get_id();
+        board_state *= 3;
         return false;
     }));
     ASSERT_TRUE(worker.WaitFor(std::chrono::seconds(5)));
     EXPECT_FALSE(worker.Start());
     EXPECT_FALSE(worker.Start([] { return true; }));
     EXPECT_EQ(worker.WaitOutcome(), FrameWorker::Outcome::stopped);
-    EXPECT_EQ(operationThread, frameThread);
-    EXPECT_NE(operationThread, std::this_thread::get_id());
+    EXPECT_EQ(operation_thread, frame_thread);
+    EXPECT_NE(operation_thread, std::this_thread::get_id());
     EXPECT_EQ(calls, 1);
-    EXPECT_EQ(boardState, 3);
+    EXPECT_EQ(board_state, 3);
 
     ASSERT_TRUE(worker.Start([]() -> bool { throw std::runtime_error("disk operation"); }));
     EXPECT_EQ(worker.WaitOutcome(), FrameWorker::Outcome::failed);
     ASSERT_TRUE(worker.Start());
     EXPECT_TRUE(worker.Wait());
     EXPECT_EQ(calls, 2);
-    EXPECT_EQ(boardState, 4);
+    EXPECT_EQ(board_state, 4);
 }
 
 TEST(FrameWorker, DestructorCompletesOutstandingOneShotOperation)

@@ -11,14 +11,28 @@
 #include <filesystem>
 #include <memory>
 #include <utility>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <vector>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 namespace
 {
 int legacySamples = 0;
-void LegacySample(unsigned short, unsigned short) { ++legacySamples; }
-void ContextSample(void* context, unsigned short, unsigned short) { ++*static_cast<int*>(context); }
+void LegacySample(unsigned short /*unused*/, unsigned short /*unused*/)
+{
+    ++legacySamples;
+}
+void ContextSample(void* context, unsigned short /*unused*/, unsigned short /*unused*/)
+{
+    ++*static_cast<int*>(context);
+}
 
 class SdlAudioTest : public testing::Test
 {
@@ -31,8 +45,8 @@ protected:
         board->Reset();
         board->GetCPU()->SetDCLOPin(true);
         board->GetPPU()->SetDCLOPin(true);
-        const SDL_AudioSpec spec{SDL_AUDIO_S16LE, sdl_audio::Channels, sdl_audio::SampleRate};
-        stream.reset(SDL_CreateAudioStream(&spec, &spec));
+        const SDL_AudioSpec SPEC{.format = SDL_AUDIO_S16LE, .channels = sdl_audio::Channels, .freq = sdl_audio::SampleRate};
+        stream.reset(SDL_CreateAudioStream(&SPEC, &SPEC));
         ASSERT_TRUE(stream) << SDL_GetError();
     }
     void TearDown() override { stream.reset(); board.reset(); }
@@ -105,7 +119,10 @@ TEST_F(SdlAudioTest, BlockedSubmissionDropsNewBatchAndPreservesOwnedPcm)
     sdl_audio::Output output(*board, *stream);
     auto submitted = sdl_audio::FrameQueue::Result::failed;
     FrameWorker worker([&] {
-        if (!board->SystemFrame()) return false;
+        if (!board->SystemFrame())
+        {
+            return false;
+        }
         submitted = queue.Submit(*stream, output.TakeFrame());
         return submitted != sdl_audio::FrameQueue::Result::failed;
     });
@@ -157,15 +174,15 @@ TEST_F(SdlAudioTest, QueueReportsAsyncFailureWhenUnboundStreamCannotResume)
 
 TEST_F(SdlAudioTest, FrameAudioAndScreenshotWorkersCanRunTogether)
 {
-    const auto path = std::filesystem::temp_directory_path() /
+    const auto PATH = std::filesystem::temp_directory_path() /
         ("ukncbtl-concurrent-screenshot-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".png");
-    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code error; std::filesystem::remove(path, error); } } cleanup{path};
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code error; std::filesystem::remove(path, error); } } cleanup{PATH};
     sdl_audio::Output output(*board, *stream);
     board->SetSound(0200);
     screenshot_file::AsyncSave screenshot;
     sdl_audio::FrameQueue queue;
     std::vector<std::uint32_t> pixels(video::Width * video::Height, 0x123456);
-    ASSERT_TRUE(screenshot.StartScaled(path, std::move(pixels), 3));
+    ASSERT_TRUE(screenshot.StartScaled(PATH, std::move(pixels), 3));
     FrameWorker worker([&] {
         return board->SystemFrame() && queue.Submit(*stream, output.TakeFrame()) == sdl_audio::FrameQueue::Result::queued;
     });
@@ -178,59 +195,59 @@ TEST_F(SdlAudioTest, FrameAudioAndScreenshotWorkersCanRunTogether)
         ASSERT_TRUE(output.Reset());
     }
     ASSERT_EQ(screenshot.Finish(), std::optional<bool>(true));
-    const auto utf8 = path.u8string();
-    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> image(
-        SDL_LoadPNG(reinterpret_cast<const char*>(utf8.c_str())), SDL_DestroySurface);
-    ASSERT_TRUE(image) << SDL_GetError();
-    EXPECT_EQ(image->w, 640);
-    EXPECT_EQ(image->h, 576);
+    const auto UTF8 = PATH.u8string();
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> IMAGE(
+        SDL_LoadPNG(reinterpret_cast<const char*>(UTF8.c_str())), SDL_DestroySurface);
+    ASSERT_TRUE(IMAGE) << SDL_GetError();
+    EXPECT_EQ(IMAGE->w, 640);
+    EXPECT_EQ(IMAGE->h, 576);
     Uint8 red = 0, green = 0, blue = 0, alpha = 0;
-    ASSERT_TRUE(SDL_ReadSurfacePixel(image.get(), 0, 0, &red, &green, &blue, &alpha));
+    ASSERT_TRUE(SDL_ReadSurfacePixel(IMAGE.get(), 0, 0, &red, &green, &blue, &alpha));
     EXPECT_EQ(red, 0x12); EXPECT_EQ(green, 0x34); EXPECT_EQ(blue, 0x56); EXPECT_EQ(alpha, 0xff);
 }
 
 TEST_F(SdlAudioTest, LegacyAndContextCallbacksReplaceEachOther)
 {
-    int contextSamples = 0;
+    int context_samples = 0;
     legacySamples = 0;
-    board->SetSoundGenCallbackWithContext(ContextSample, &contextSamples);
+    board->SetSoundGenCallbackWithContext(ContextSample, &context_samples);
     ASSERT_TRUE(board->SystemFrame());
-    EXPECT_EQ(contextSamples, sdl_audio::SamplesPerFrame);
+    EXPECT_EQ(context_samples, sdl_audio::SamplesPerFrame);
     board->SetSoundGenCallback(LegacySample);
     ASSERT_TRUE(board->SystemFrame());
-    EXPECT_EQ(contextSamples, sdl_audio::SamplesPerFrame);
+    EXPECT_EQ(context_samples, sdl_audio::SamplesPerFrame);
     EXPECT_EQ(legacySamples, sdl_audio::SamplesPerFrame);
-    board->SetSoundGenCallbackWithContext(ContextSample, &contextSamples);
+    board->SetSoundGenCallbackWithContext(ContextSample, &context_samples);
     ASSERT_TRUE(board->SystemFrame());
-    EXPECT_EQ(contextSamples, 2 * sdl_audio::SamplesPerFrame);
+    EXPECT_EQ(context_samples, 2 * sdl_audio::SamplesPerFrame);
     EXPECT_EQ(legacySamples, sdl_audio::SamplesPerFrame);
     board->SetSoundGenCallbackWithContext(nullptr, nullptr);
     ASSERT_TRUE(board->SystemFrame());
-    EXPECT_EQ(contextSamples, 2 * sdl_audio::SamplesPerFrame);
+    EXPECT_EQ(context_samples, 2 * sdl_audio::SamplesPerFrame);
 }
 
 TEST_F(SdlAudioTest, ConfiguresSpeedAndVolumeWithoutChangingInvalidValues)
 {
     sdl_audio::Output output(*board, *stream);
-    for (const auto [speed, ratio] : {std::pair{0, 5.0f}, std::pair{1, 1.0f}, std::pair{2, 2.0f},
-        std::pair{3, 4.0f}, std::pair{0x7fff, 0.5f}, std::pair{0x7ffe, 0.25f}, std::pair{0x7ffd, 0.1f}})
+    for (const auto [SPEED, RATIO] : {std::pair{0, 5.0F}, std::pair{1, 1.0F}, std::pair{2, 2.0F},
+             std::pair{3, 4.0F}, std::pair{0x7fff, 0.5F}, std::pair{0x7ffe, 0.25F}, std::pair{0x7ffd, 0.1F}})
     {
-        ASSERT_TRUE(output.Configure(static_cast<std::uint16_t>(speed), 35));
-        EXPECT_FLOAT_EQ(SDL_GetAudioStreamFrequencyRatio(stream.get()), ratio);
-        EXPECT_FLOAT_EQ(SDL_GetAudioStreamGain(stream.get()), 0.35f);
+        ASSERT_TRUE(output.Configure(static_cast<std::uint16_t>(SPEED), 35));
+        EXPECT_FLOAT_EQ(SDL_GetAudioStreamFrequencyRatio(stream.get()), RATIO);
+        EXPECT_FLOAT_EQ(SDL_GetAudioStreamGain(stream.get()), 0.35F);
     }
     EXPECT_FALSE(output.Configure(4, 50));
     EXPECT_FALSE(output.Configure(1, -1));
     EXPECT_FALSE(output.Configure(1, 101));
-    EXPECT_FLOAT_EQ(SDL_GetAudioStreamFrequencyRatio(stream.get()), 0.1f);
-    EXPECT_FLOAT_EQ(SDL_GetAudioStreamGain(stream.get()), 0.35f);
+    EXPECT_FLOAT_EQ(SDL_GetAudioStreamFrequencyRatio(stream.get()), 0.1F);
+    EXPECT_FLOAT_EQ(SDL_GetAudioStreamGain(stream.get()), 0.35F);
 }
 
 TEST(SdlAudioPlayback, ReopensTransactionallyAndPreservesCallbackOwnership)
 {
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
-    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
+    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audio_guard;
     CMotherboard board;
     board.Reset();
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);
@@ -258,7 +275,10 @@ TEST(SdlAudioPlayback, ReopensTransactionallyAndPreservesCallbackOwnership)
     {
         ASSERT_TRUE(board.SystemFrame());
         ASSERT_TRUE(playback.SubmitFrame());
-        if (i < 2) ASSERT_TRUE(playback.DrainSubmission());
+        if (i < 2)
+        {
+            ASSERT_TRUE(playback.DrainSubmission());
+        }
     }
     ASSERT_TRUE(playback.SetActive(false));
     EXPECT_TRUE(SDL_AudioDevicePaused(playback.LogicalDevice()));
@@ -276,7 +296,10 @@ TEST(SdlAudioPlayback, ReopensTransactionallyAndPreservesCallbackOwnership)
     EXPECT_TRUE(playback.SubmitFrame());
     EXPECT_TRUE(playback.Reset());
     for (const auto& device : sdl_audio::PlaybackDevices())
-    { EXPECT_NE(device.id, 0u); EXPECT_FALSE(device.name.empty()); }
+    {
+        EXPECT_NE(device.id, 0U);
+        EXPECT_FALSE(device.name.empty());
+    }
     playback.Close();
     EXPECT_FALSE(playback.IsOpen());
     EXPECT_FALSE(playback.Active());
@@ -288,7 +311,7 @@ TEST(SdlAudioPlayback, HandlesSelectedAndLogicalDeviceRemoval)
 {
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
-    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
+    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audio_guard;
     CMotherboard board;
     board.Reset();
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);
@@ -297,22 +320,22 @@ TEST(SdlAudioPlayback, HandlesSelectedAndLogicalDeviceRemoval)
     using enum sdl_audio::RemovalResult;
     EXPECT_EQ(playback.HandleDeviceRemoval(1, false, 1, 50), ignored);
     ASSERT_TRUE(playback.Open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, 1, 50, true));
-    const auto logical = playback.LogicalDevice();
-    ASSERT_NE(logical, 0u);
-    EXPECT_EQ(playback.HandleDeviceRemoval(logical, true, 1, 50), ignored);
+    const auto LOGICAL = playback.LogicalDevice();
+    ASSERT_NE(LOGICAL, 0U);
+    EXPECT_EQ(playback.HandleDeviceRemoval(LOGICAL, true, 1, 50), ignored);
     EXPECT_EQ(playback.HandleDeviceRemoval(0, false, 1, 50), ignored);
-    const auto devices = sdl_audio::PlaybackDevices();
-    ASSERT_FALSE(devices.empty());
-    EXPECT_EQ(playback.HandleDeviceRemoval(devices.front().id, false, 1, 50), ignored);
-    EXPECT_EQ(playback.HandleDeviceRemoval(logical, false, 1, 50), switchedToDefault);
+    const auto DEVICES = sdl_audio::PlaybackDevices();
+    ASSERT_FALSE(DEVICES.empty());
+    EXPECT_EQ(playback.HandleDeviceRemoval(DEVICES.front().id, false, 1, 50), ignored);
+    EXPECT_EQ(playback.HandleDeviceRemoval(LOGICAL, false, 1, 50), switchedToDefault);
     EXPECT_EQ(playback.Device(), SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
     EXPECT_TRUE(playback.Active());
     ASSERT_TRUE(worker.Start());
     ASSERT_TRUE(worker.Wait());
-    ASSERT_TRUE(worker.Start([&] { return playback.Open(devices.front().id, 2, 25, false); }));
+    ASSERT_TRUE(worker.Start([&] { return playback.Open(DEVICES.front().id, 2, 25, false); }));
     ASSERT_TRUE(worker.Wait());
     ASSERT_TRUE(worker.Start([&] {
-        return playback.HandleDeviceRemoval(devices.front().id, false, 2, 25) == switchedToDefault;
+        return playback.HandleDeviceRemoval(DEVICES.front().id, false, 2, 25) == switchedToDefault;
     }));
     ASSERT_TRUE(worker.Wait());
     EXPECT_EQ(playback.Device(), SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
@@ -326,7 +349,7 @@ TEST(SdlAudioPlayback, BoardWorkerSubmitsAndReprimesAroundDeviceControls)
 {
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
-    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
+    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audio_guard;
     CMotherboard board;
     board.Reset();
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);
@@ -336,27 +359,27 @@ TEST(SdlAudioPlayback, BoardWorkerSubmitsAndReprimesAroundDeviceControls)
         return playback.Open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, 1, 50, true);
     }));
     ASSERT_TRUE(worker.Wait());
-    const auto device = playback.LogicalDevice();
-    ASSERT_NE(device, 0u);
+    const auto DEVICE = playback.LogicalDevice();
+    ASSERT_NE(DEVICE, 0U);
     ASSERT_TRUE(worker.Start());
     ASSERT_TRUE(worker.Wait());
     // Reset and reconfigure while the first audio batch can still be pending.
     ASSERT_TRUE(worker.Start([&] { return playback.Reset() && playback.Configure(2, 30); }));
     ASSERT_TRUE(worker.Wait());
     EXPECT_TRUE(playback.Active());
-    EXPECT_EQ(playback.LogicalDevice(), device);
-    EXPECT_TRUE(SDL_AudioDevicePaused(device));
+    EXPECT_EQ(playback.LogicalDevice(), DEVICE);
+    EXPECT_TRUE(SDL_AudioDevicePaused(DEVICE));
     for (int frame = 1; frame <= 3; ++frame)
     {
         ASSERT_TRUE(worker.Start());
         ASSERT_TRUE(worker.Wait());
         ASSERT_TRUE(playback.DrainSubmission());
-        EXPECT_EQ(SDL_AudioDevicePaused(device), frame < 3);
+        EXPECT_EQ(SDL_AudioDevicePaused(DEVICE), frame < 3);
     }
     ASSERT_TRUE(worker.Start([&] { return playback.SetActive(false); }));
     ASSERT_TRUE(worker.Wait());
     EXPECT_FALSE(playback.Active());
-    EXPECT_TRUE(SDL_AudioDevicePaused(device));
+    EXPECT_TRUE(SDL_AudioDevicePaused(DEVICE));
     ASSERT_TRUE(worker.Start([&] { playback.Close(); return true; }));
     ASSERT_TRUE(worker.Wait());
     EXPECT_FALSE(playback.IsOpen());
@@ -366,11 +389,11 @@ TEST_F(SdlAudioTest, DetachedOpenCanOverlapGuestFramesAndInstallsPausedWithCurre
 {
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
-    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
+    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audio_guard;
     sdl_audio::Playback playback(*board);
     ASSERT_TRUE(playback.Open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, 1, 90, true));
-    const auto original = playback.LogicalDevice();
-    ASSERT_NE(0u, original);
+    const auto ORIGINAL = playback.LogicalDevice();
+    ASSERT_NE(0U, ORIGINAL);
 
     sdl_audio::AsyncDeviceOpen opening;
     FrameWorker guest([&] { return board->SystemFrame() && playback.SubmitFrame(); });
@@ -381,25 +404,25 @@ TEST_F(SdlAudioTest, DetachedOpenCanOverlapGuestFramesAndInstallsPausedWithCurre
         ASSERT_TRUE(guest.Start());
         ASSERT_EQ(guest.WaitOutcome(), FrameWorker::Outcome::completed);
         ASSERT_TRUE(playback.DrainSubmission());
-        EXPECT_EQ(playback.LogicalDevice(), original);
+        EXPECT_EQ(playback.LogicalDevice(), ORIGINAL);
     }
 
     ASSERT_TRUE(opening.WaitFor(std::chrono::seconds(5)));
     auto candidate = opening.Poll();
     ASSERT_TRUE(candidate && candidate->prepared);
-    const auto replacement = candidate->prepared->LogicalDevice();
-    ASSERT_NE(0u, replacement);
-    EXPECT_NE(original, replacement);
-    EXPECT_TRUE(SDL_AudioDevicePaused(replacement));
+    const auto REPLACEMENT = candidate->prepared->LogicalDevice();
+    ASSERT_NE(0U, REPLACEMENT);
+    EXPECT_NE(ORIGINAL, REPLACEMENT);
+    EXPECT_TRUE(SDL_AudioDevicePaused(REPLACEMENT));
     ASSERT_TRUE(guest.Start([&] { return playback.Install(std::move(candidate->prepared), 2, 35, true); }));
     ASSERT_EQ(guest.WaitOutcome(), FrameWorker::Outcome::completed);
-    EXPECT_EQ(playback.LogicalDevice(), replacement);
+    EXPECT_EQ(playback.LogicalDevice(), REPLACEMENT);
     for (int frame = 1; frame <= 3; ++frame)
     {
         ASSERT_TRUE(guest.Start());
         ASSERT_EQ(guest.WaitOutcome(), FrameWorker::Outcome::completed);
         ASSERT_TRUE(playback.DrainSubmission());
-        EXPECT_EQ(SDL_AudioDevicePaused(replacement), frame < 3);
+        EXPECT_EQ(SDL_AudioDevicePaused(REPLACEMENT), frame < 3);
     }
 }
 
@@ -407,35 +430,35 @@ TEST_F(SdlAudioTest, DisconnectedOrFailedCandidateLeavesTheCurrentDeviceAvailabl
 {
     ASSERT_TRUE(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     ASSERT_TRUE(SDL_InitSubSystem(SDL_INIT_AUDIO)) << SDL_GetError();
-    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audioGuard;
+    struct AudioGuard { ~AudioGuard() { SDL_QuitSubSystem(SDL_INIT_AUDIO); } } audio_guard;
     sdl_audio::Playback playback(*board);
     ASSERT_TRUE(playback.Open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, 1, 50, true));
-    const auto original = playback.LogicalDevice();
-    const auto devices = sdl_audio::PlaybackDevices();
-    ASSERT_FALSE(devices.empty());
+    const auto ORIGINAL = playback.LogicalDevice();
+    const auto DEVICES = sdl_audio::PlaybackDevices();
+    ASSERT_FALSE(DEVICES.empty());
 
     sdl_audio::AsyncDeviceOpen opening;
-    ASSERT_TRUE(opening.Start(devices.front().id, 1, 50));
+    ASSERT_TRUE(opening.Start(DEVICES.front().id, 1, 50));
     ASSERT_TRUE(opening.WaitFor(std::chrono::seconds(5)));
-    opening.DeviceRemoved(devices.front().id);
+    opening.DeviceRemoved(DEVICES.front().id);
     auto candidate = opening.Finish();
     ASSERT_TRUE(candidate);
     EXPECT_FALSE(candidate->prepared);
     EXPECT_EQ(candidate->error, "Audio device disconnected while opening");
-    EXPECT_EQ(playback.LogicalDevice(), original);
+    EXPECT_EQ(playback.LogicalDevice(), ORIGINAL);
 
     ASSERT_TRUE(opening.Start(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, 4, 50));
     candidate = opening.Finish();
     ASSERT_TRUE(candidate);
     EXPECT_FALSE(candidate->prepared);
     EXPECT_FALSE(candidate->error.empty());
-    EXPECT_EQ(playback.LogicalDevice(), original);
+    EXPECT_EQ(playback.LogicalDevice(), ORIGINAL);
 
-    ASSERT_TRUE(opening.Start(devices.front().id, 1, 50));
+    ASSERT_TRUE(opening.Start(DEVICES.front().id, 1, 50));
     candidate = opening.Finish();
     ASSERT_TRUE(candidate && candidate->prepared);
     EXPECT_FALSE(playback.Install(std::move(candidate->prepared), 1, 101, true));
-    EXPECT_EQ(playback.LogicalDevice(), original);
+    EXPECT_EQ(playback.LogicalDevice(), ORIGINAL);
     EXPECT_TRUE(playback.Active());
     ASSERT_TRUE(board->SystemFrame());
     EXPECT_TRUE(playback.SubmitFrame());

@@ -6,6 +6,11 @@
 #include <cstdint>
 #include <fstream>
 #include <vector>
+#include <cstddef>
+#include <expected>
+#include <filesystem>
+#include <ios>
+#include <span>
 
 namespace
 {
@@ -36,28 +41,55 @@ private:
 std::expected<void, disk_image::FileError> disk_image::CreatePortable(const std::filesystem::path& path, int tracks)
 {
     UKNC_PROFILE_SCOPE("Create disk image");
-    if (path.empty() || !Size(tracks)) return std::unexpected(FileError::invalid_argument);
+    if (path.empty() || (Size(tracks) == 0U))
+    {
+        return std::unexpected(FileError::invalid_argument);
+    }
     auto staged = staged_file::File::Create(path);
-    if (!staged) return std::unexpected(FileError::open_failed);
+    if (!staged)
+    {
+        return std::unexpected(FileError::open_failed);
+    }
     StreamFileWriter writer;
-    const auto result = CreatePortable(staged->Path(), tracks, writer);
-    if (!result) return result;
-    if (!staged->Commit()) return std::unexpected(FileError::replace_failed);
+    const auto RESULT = CreatePortable(staged->Path(), tracks, writer);
+    if (!RESULT)
+    {
+        return RESULT;
+    }
+    if (!staged->Commit())
+    {
+        return std::unexpected(FileError::replace_failed);
+    }
     return {};
 }
 
 std::expected<void, disk_image::FileError> disk_image::CreatePortable(
     const std::filesystem::path& path, int tracks, FileWriter& writer)
 {
-    const auto size = Size(tracks);
-    if (path.empty() || !size) return std::unexpected(FileError::invalid_argument);
-    std::vector<std::uint8_t> image(size);
-    if (!Build(tracks, image)) return std::unexpected(FileError::invalid_argument);
+    const auto SIZE = Size(tracks);
+    if (path.empty() || (SIZE == 0U))
+    {
+        return std::unexpected(FileError::invalid_argument);
+    }
+    std::vector<std::uint8_t> image(SIZE);
+    if (!Build(tracks, image))
+    {
+        return std::unexpected(FileError::invalid_argument);
+    }
     UKNC_PROFILE_SCOPE("Write disk image");
-    if (!writer.Open(path)) return std::unexpected(FileError::open_failed);
-    const auto written = writer.Write(image);
-    const auto closed = writer.Close();
-    if (written != image.size()) return std::unexpected(FileError::write_failed);
-    if (!closed) return std::unexpected(FileError::close_failed);
+    if (!writer.Open(path))
+    {
+        return std::unexpected(FileError::open_failed);
+    }
+    const auto WRITTEN = writer.Write(image);
+    const auto CLOSED = writer.Close();
+    if (WRITTEN != image.size())
+    {
+        return std::unexpected(FileError::write_failed);
+    }
+    if (!CLOSED)
+    {
+        return std::unexpected(FileError::close_failed);
+    }
     return {};
 }

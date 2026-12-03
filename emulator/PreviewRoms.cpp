@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <utility>
+#include <array>
+#include <expected>
 
 namespace
 {
@@ -37,7 +39,10 @@ void preview_roms::Roms::UseEmbedded()
 std::expected<void, preview_roms::Error> preview_roms::Roms::LoadSystem(const std::filesystem::path& path)
 {
     auto image = ReadSystem(path);
-    if (!image) return std::unexpected(image.error());
+    if (!image)
+    {
+        return std::unexpected(image.error());
+    }
     InstallSystem(path, *image);
     return {};
 }
@@ -45,8 +50,11 @@ std::expected<void, preview_roms::Error> preview_roms::Roms::LoadSystem(const st
 std::expected<preview_roms::SystemImage, preview_roms::Error> preview_roms::ReadSystem(const std::filesystem::path& path)
 {
     SystemImage image{};
-    const auto loaded = rom_file::ReadPrefix(path, std::span{image}.first(embedded_rom::Size));
-    if (!loaded) return std::unexpected(Convert(loaded.error()));
+    const auto LOADED = rom_file::ReadPrefix(path, std::span{image}.first(embedded_rom::Size));
+    if (!LOADED)
+    {
+        return std::unexpected(Convert(LOADED.error()));
+    }
     return image;
 }
 
@@ -80,25 +88,43 @@ const std::filesystem::path* preview_roms::Roms::CartridgePath(int slot) const
 
 std::expected<void, preview_roms::Error> preview_roms::Roms::Insert(int slot, const std::filesystem::path& path)
 {
-    if (slot < 0 || slot >= 2) return std::unexpected(Error::invalid_slot);
-    if (Inserted(slot)) return std::unexpected(Error::occupied);
+    if (slot < 0 || slot >= 2)
+    {
+        return std::unexpected(Error::invalid_slot);
+    }
+    if (Inserted(slot))
+    {
+        return std::unexpected(Error::occupied);
+    }
     auto image = ReadCartridge(path);
-    if (!image) return std::unexpected(image.error());
+    if (!image)
+    {
+        return std::unexpected(image.error());
+    }
     return InstallCartridge(slot, path, *image);
 }
 
 std::expected<preview_roms::CartridgeImage, preview_roms::Error> preview_roms::ReadCartridge(const std::filesystem::path& path)
 {
     CartridgeImage image{};
-    const auto loaded = rom_file::ReadPrefix(path, image);
-    if (!loaded) return std::unexpected(Convert(loaded.error()));
+    const auto LOADED = rom_file::ReadPrefix(path, image);
+    if (!LOADED)
+    {
+        return std::unexpected(Convert(LOADED.error()));
+    }
     return image;
 }
 
 std::expected<void, preview_roms::Error> preview_roms::Roms::InstallCartridge(int slot, std::filesystem::path path, const CartridgeImage& image)
 {
-    if (slot < 0 || slot >= 2) return std::unexpected(Error::invalid_slot);
-    if (Inserted(slot)) return std::unexpected(Error::occupied);
+    if (slot < 0 || slot >= 2)
+    {
+        return std::unexpected(Error::invalid_slot);
+    }
+    if (Inserted(slot))
+    {
+        return std::unexpected(Error::occupied);
+    }
     board_.LoadROMCartridge(slot + 1, image);
     cartridgePaths_[slot] = std::move(path);
     return {};
@@ -106,8 +132,14 @@ std::expected<void, preview_roms::Error> preview_roms::Roms::InstallCartridge(in
 
 std::expected<void, preview_roms::Error> preview_roms::Roms::Eject(int slot)
 {
-    if (slot < 0 || slot >= 2) return std::unexpected(Error::invalid_slot);
-    if (board_.IsHardImageAttached(slot + 1)) return std::unexpected(Error::hard_disk_attached);
+    if (slot < 0 || slot >= 2)
+    {
+        return std::unexpected(Error::invalid_slot);
+    }
+    if (board_.IsHardImageAttached(slot + 1))
+    {
+        return std::unexpected(Error::hard_disk_attached);
+    }
     board_.UnloadROMCartridge(slot + 1);
     cartridgePaths_[slot].clear();
     return {};
@@ -115,8 +147,16 @@ std::expected<void, preview_roms::Error> preview_roms::Roms::Eject(int slot)
 
 bool preview_roms::Roms::Conflicts(const std::filesystem::path& path) const
 {
-    if (const auto* system = SystemPath(); system && path_identity::SameFile(*system, path)) return true;
+    if (const auto* system = SystemPath(); (system != nullptr) && path_identity::SameFile(*system, path))
+    {
+        return true;
+    }
     for (int slot = 0; slot < 2; ++slot)
-        if (const auto* cartridge = CartridgePath(slot); cartridge && path_identity::SameFile(*cartridge, path)) return true;
+    {
+        if (const auto* cartridge = CartridgePath(slot); (cartridge != nullptr) && path_identity::SameFile(*cartridge, path))
+        {
+            return true;
+        }
+    }
     return false;
 }

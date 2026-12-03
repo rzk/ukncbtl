@@ -13,23 +13,36 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <gtest/gtest.h>
 #include <stdexcept>
 #include "TestHelpers.h"
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <memory>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 namespace
 {
 staged_file::File MakeTempDirectory()
 {
     auto file = staged_file::File::Create(std::filesystem::temp_directory_path() / "ukncbtl-test");
-    if (!file) throw std::runtime_error("Could not create a temporary test directory");
+    if (!file)
+    {
+        throw std::runtime_error("Could not create a temporary test directory");
+    }
     return std::move(*file);
 }
 }
 
 void FlagsText(uint16_t flags, wchar_t* buf)
 {
-    buf[0] = (flags & TF_N) ? 'N' : 'n';
-    buf[1] = (flags & TF_Z) ? 'Z' : 'z';
-    buf[2] = (flags & TF_V) ? 'V' : 'v';
-    buf[3] = (flags & TF_C) ? 'C' : 'c';
+    buf[0] = ((flags & TF_N) != 0) ? 'N' : 'n';
+    buf[1] = ((flags & TF_Z) != 0) ? 'Z' : 'z';
+    buf[2] = ((flags & TF_V) != 0) ? 'V' : 'v';
+    buf[3] = ((flags & TF_C) != 0) ? 'C' : 'c';
     buf[4] = 0;
 }
 
@@ -39,16 +52,20 @@ TestBoard::TestBoard()
     m_pBoard->Reset();
 
     // The CPU stays in the state we set: USER mode, no flags, all registers zero
-    CProcessor* pCPU = CPU();
-    pCPU->SetPSW(0);
+    CProcessor* p_cpu = CPU();
+    p_cpu->SetPSW(0);
     for (int r = 0; r < 8; r++)
-        pCPU->SetReg(r, 0);
+    {
+        p_cpu->SetReg(r, 0);
+    }
 
     // Reset() starts the PPU: take its start interrupt, so that later interrupt checks see only new requests
     PPU()->InterruptProcessing();
     PPU()->SetPSW(0);
     for (int r = 0; r < 8; r++)
+    {
         PPU()->SetReg(r, 0);
+    }
 }
 
 TestBoard::~TestBoard() = default;
@@ -71,7 +88,7 @@ uint16_t TestBoard::GetWord(uint16_t address)
 uint8_t TestBoard::GetByte(uint16_t address)
 {
     uint16_t word = GetWord(address);
-    return (address & 1) ? (uint8_t) (word >> 8) : (uint8_t) (word & 0xFF);
+    return ((address & 1) != 0) ? static_cast<uint8_t>(word >> 8) : static_cast<uint8_t>(word & 0xFF);
 }
 
 void TestBoard::SetPpuWord(uint16_t address, uint16_t word)
@@ -90,20 +107,26 @@ void TestBoard::StartCPU()
     CPU()->InterruptProcessing();  // the start interrupt
     CPU()->SetPSW(0);
     for (int r = 0; r < 8; r++)
+    {
         CPU()->SetReg(r, 0);
+    }
 }
 
 void TestBoard::LoadProgram(uint16_t address, const uint16_t* words, size_t count)
 {
     for (size_t i = 0; i < count; i++)
-        SetWord((uint16_t) (address + i * 2), words[i]);
+    {
+        SetWord(static_cast<uint16_t>(address + (i * 2)), words[i]);
+    }
     CPU()->SetPC(address);
 }
 
 void TestBoard::SetRegs(const uint16_t* regs)
 {
     for (int r = 0; r < 8; r++)
+    {
         CPU()->SetReg(r, regs[r]);
+    }
 }
 
 void TestBoard::SetFlags(uint16_t flags)
@@ -113,15 +136,17 @@ void TestBoard::SetFlags(uint16_t flags)
 
 uint16_t TestBoard::GetFlags()
 {
-    CProcessor* pCPU = CPU();
-    return (uint16_t) ((pCPU->GetN() ? TF_N : 0) | (pCPU->GetZ() ? TF_Z : 0) |
-                       (pCPU->GetV() ? TF_V : 0) | (pCPU->GetC() ? TF_C : 0));
+    CProcessor* p_cpu = CPU();
+    return static_cast<uint16_t>(((p_cpu->GetN() != 0U) ? TF_N : 0) | ((p_cpu->GetZ() != 0U) ? TF_Z : 0) |
+                                 ((p_cpu->GetV() != 0U) ? TF_V : 0) | ((p_cpu->GetC() != 0U) ? TF_C : 0));
 }
 
 void TestBoard::Run(int instructions)
 {
     for (int i = 0; i < instructions; i++)
+    {
         CPU()->CommandExecution();
+    }
 }
 
 bool TestBoard::TakeInterrupt()
@@ -148,7 +173,9 @@ void TempFile::Write(const std::vector<uint8_t>& content)
     std::ofstream file(m_path, std::ios::binary | std::ios::trunc);
     ASSERT_TRUE(file);
     if (!content.empty())
+    {
         file.write(reinterpret_cast<const char*>(content.data()), content.size());
+    }
     file.close();
     ASSERT_TRUE(file);
 }

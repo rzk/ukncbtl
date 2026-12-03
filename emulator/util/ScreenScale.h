@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_SCREENSCALE_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_SCREENSCALE_H_INCLUDED
 
 #include <cstdint>
 #include <span>
@@ -26,3 +27,5 @@ struct Mode
 [[nodiscard]] bool ApplyBand(int mode, std::span<const uint32_t> source, std::span<uint32_t> destination,
     int firstBottomRow, int endBottomRow, RowOrder order = RowOrder::bottomUp);
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_SCREENSCALE_H_INCLUDED
