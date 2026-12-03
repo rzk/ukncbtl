@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_UKNCCHARSET_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_UKNCCHARSET_H_INCLUDED
 #include <array>
 #include <cstdint>
 
@@ -17,3 +18,5 @@ inline constexpr std::array<char32_t, 128> upper{
 [[nodiscard]] constexpr char32_t ToUnicode(std::uint8_t value)
 { return value < 128 ? value : upper[value - 128]; }
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_UKNCCHARSET_H_INCLUDED

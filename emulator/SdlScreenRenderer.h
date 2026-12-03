@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SDLSCREENRENDERER_H_INCLUDED
+#define UKNCBTL_EMULATOR_SDLSCREENRENDERER_H_INCLUDED
 
 #include <SDL3/SDL.h>
 #include <cstdint>
@@ -28,3 +29,5 @@ private:
     int height_ = 0;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_SDLSCREENRENDERER_H_INCLUDED

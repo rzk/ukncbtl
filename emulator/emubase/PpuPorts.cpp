@@ -13,11 +13,36 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "Board.h"
 #include "Processor.h"
 #include "MemoryWord.h"
+#include <array>
+#include <cstdint>
 
+
+namespace
+{
+constexpr unsigned PIXELS_PER_BACKGROUND_WORD = 4;
+constexpr unsigned BITS_PER_BACKGROUND_PIXEL = 4;
+constexpr unsigned BITS_PER_BACKGROUND_WORD = PIXELS_PER_BACKGROUND_WORD * BITS_PER_BACKGROUND_PIXEL;
+
+// Each background word stores four pixels, with one bit per plane in each nibble.
+uint16_t pack_background_word(const std::array<uint8_t, 3>& planes, unsigned first_pixel)
+{
+    unsigned packed = 0;
+    for (unsigned plane = 0; plane < planes.size(); ++plane)
+    {
+        const auto BITS = static_cast<unsigned>(planes.at(plane));
+        for (unsigned pixel = 0; pixel < PIXELS_PER_BACKGROUND_WORD; ++pixel)
+        {
+            const auto BIT = (BITS >> (first_pixel + pixel)) & 1U;
+            packed |= BIT << ((pixel * BITS_PER_BACKGROUND_PIXEL) + plane);
+        }
+    }
+    return static_cast<uint16_t>(packed);
+}
+}
 
 uint16_t CSecondMemoryController::GetPortWord(uint16_t address)
 {
-    uint16_t value;
+    uint16_t value = 0;
     switch (address)
     {
     case 0177010:
@@ -41,40 +66,13 @@ uint16_t CSecondMemoryController::GetPortWord(uint16_t address)
     case 0177024:  // Load background registers
     case 0177025:
         {
-            std::array<uint8_t, 3> planes{};
-            planes[0] = m_pBoard->GetRAMByte(0, m_Port177010);
-            planes[1] = m_pBoard->GetRAMByte(1, m_Port177010);
-            planes[2] = m_pBoard->GetRAMByte(2, m_Port177010);
-
-            m_Port177020 = 0;
-            m_Port177022 = 0;
-
-            m_Port177020 |= ((planes[0] & (1 << 0)) ? 1 : 0) << 0;
-            m_Port177020 |= ((planes[0] & (1 << 1)) ? 1 : 0) << 4;
-            m_Port177020 |= ((planes[0] & (1 << 2)) ? 1 : 0) << 8;
-            m_Port177020 |= ((planes[0] & (1 << 3)) ? 1 : 0) << 12;
-            m_Port177022 |= ((planes[0] & (1 << 4)) ? 1 : 0) << 0;
-            m_Port177022 |= ((planes[0] & (1 << 5)) ? 1 : 0) << 4;
-            m_Port177022 |= ((planes[0] & (1 << 6)) ? 1 : 0) << 8;
-            m_Port177022 |= ((planes[0] & (1 << 7)) ? 1 : 0) << 12;
-
-            m_Port177020 |= ((planes[1] & (1 << 0)) ? 1 : 0) << 1;
-            m_Port177020 |= ((planes[1] & (1 << 1)) ? 1 : 0) << 5;
-            m_Port177020 |= ((planes[1] & (1 << 2)) ? 1 : 0) << 9;
-            m_Port177020 |= ((planes[1] & (1 << 3)) ? 1 : 0) << 13;
-            m_Port177022 |= ((planes[1] & (1 << 4)) ? 1 : 0) << 1;
-            m_Port177022 |= ((planes[1] & (1 << 5)) ? 1 : 0) << 5;
-            m_Port177022 |= ((planes[1] & (1 << 6)) ? 1 : 0) << 9;
-            m_Port177022 |= ((planes[1] & (1 << 7)) ? 1 : 0) << 13;
-
-            m_Port177020 |= ((planes[2] & (1 << 0)) ? 1 : 0) << 2;
-            m_Port177020 |= ((planes[2] & (1 << 1)) ? 1 : 0) << 6;
-            m_Port177020 |= ((planes[2] & (1 << 2)) ? 1 : 0) << 10;
-            m_Port177020 |= ((planes[2] & (1 << 3)) ? 1 : 0) << 14;
-            m_Port177022 |= ((planes[2] & (1 << 4)) ? 1 : 0) << 2;
-            m_Port177022 |= ((planes[2] & (1 << 5)) ? 1 : 0) << 6;
-            m_Port177022 |= ((planes[2] & (1 << 6)) ? 1 : 0) << 10;
-            m_Port177022 |= ((planes[2] & (1 << 7)) ? 1 : 0) << 14;
+            const std::array PLANES{
+                m_pBoard->GetRAMByte(0, m_Port177010),
+                m_pBoard->GetRAMByte(1, m_Port177010),
+                m_pBoard->GetRAMByte(2, m_Port177010),
+            };
+            m_Port177020 = pack_background_word(PLANES, 0);
+            m_Port177022 = pack_background_word(PLANES, PIXELS_PER_BACKGROUND_WORD);
         }
         return 0;
     case 0177026:
@@ -149,7 +147,10 @@ uint16_t CSecondMemoryController::GetPortWord(uint16_t address)
     case 0177703:
         {
             uint16_t a = m_Port177702;
-            if (m_Port177700 & 0200) m_Port177702 = m_pBoard->GetScannedKey();
+            if ((m_Port177700 & 0200) != 0)
+            {
+                m_Port177702 = m_pBoard->GetScannedKey();
+            }
             m_Port177700 &= ~0200;  // Reset bit 7 - "data ready" flag
             m_pProcessor->InterruptVIRQ(3, 0);
             return a;
@@ -204,14 +205,16 @@ uint16_t CSecondMemoryController::GetPortWord(uint16_t address)
 uint8_t CSecondMemoryController::GetPortByte(uint16_t address)
 {
     uint16_t word = GetPortWord(address);
-    return static_cast<uint8_t>(address & 1) ? static_cast<uint8_t>((word >> 8) & 0xff) : static_cast<uint8_t>(word & 0xff);
+    return (static_cast<uint8_t>(address & 1) != 0U) ? static_cast<uint8_t>((word >> 8) & 0xff) : static_cast<uint8_t>(word & 0xff);
 }
 
 void CSecondMemoryController::SetPortByte(uint16_t address, uint8_t byte)
 {
-    uint16_t word = (address & 1) ? (static_cast<uint16_t>(byte)) << 8 : static_cast<uint16_t>(byte);
+    uint16_t word = ((address & 1) != 0) ? (static_cast<uint16_t>(byte)) << 8 : static_cast<uint16_t>(byte);
     if ((address >= 0110000) && (address < 0120000))
+    {
         address &= 0110016;
+    }
     switch (address)
     {
     case 0177010:
@@ -321,7 +324,9 @@ void CSecondMemoryController::SetPortByte(uint16_t address, uint8_t byte)
     case 0177400:
     case 0177401:
         if (!m_okMouse)
+        {
             m_pProcessor->MemoryError();
+        }
         break;
 
     case 0177700:  // Keyboard status
@@ -374,7 +379,9 @@ void CSecondMemoryController::SetPortByte(uint16_t address, uint8_t byte)
 void CSecondMemoryController::SetPortWord(uint16_t address, uint16_t word)
 {
     if ((address >= 0110000) && (address < 0120000))
+    {
         address &= 0110016;
+    }
     switch (address)
     {
     case 0177010:  // Plane address register
@@ -411,52 +418,32 @@ void CSecondMemoryController::SetPortWord(uint16_t address, uint16_t word)
     case 0177024:  // Pixel byte
     case 0177025:
         {
-            m_Port177024 = word & 0xFF;
-            // Convert background into planes... it could've been modified by user
-            std::array<uint8_t, 3> planebyte{};
-            planebyte[0] = ((m_Port177020 & (1 << 0)) ? 1 : 0) << 0;
-            planebyte[0] |= ((m_Port177020 & (1 << 4)) ? 1 : 0) << 1;
-            planebyte[0] |= ((m_Port177020 & (1 << 8)) ? 1 : 0) << 2;
-            planebyte[0] |= ((m_Port177020 & (1 << 12)) ? 1 : 0) << 3;
-            planebyte[0] |= ((m_Port177022 & (1 << 0)) ? 1 : 0) << 4;
-            planebyte[0] |= ((m_Port177022 & (1 << 4)) ? 1 : 0) << 5;
-            planebyte[0] |= ((m_Port177022 & (1 << 8)) ? 1 : 0) << 6;
-            planebyte[0] |= ((m_Port177022 & (1 << 12)) ? 1 : 0) << 7;
-
-            planebyte[1] = ((m_Port177020 & (1 << 1)) ? 1 : 0) << 0;
-            planebyte[1] |= ((m_Port177020 & (1 << 5)) ? 1 : 0) << 1;
-            planebyte[1] |= ((m_Port177020 & (1 << 9)) ? 1 : 0) << 2;
-            planebyte[1] |= ((m_Port177020 & (1 << 13)) ? 1 : 0) << 3;
-            planebyte[1] |= ((m_Port177022 & (1 << 1)) ? 1 : 0) << 4;
-            planebyte[1] |= ((m_Port177022 & (1 << 5)) ? 1 : 0) << 5;
-            planebyte[1] |= ((m_Port177022 & (1 << 9)) ? 1 : 0) << 6;
-            planebyte[1] |= ((m_Port177022 & (1 << 13)) ? 1 : 0) << 7;
-
-            planebyte[2] = ((m_Port177020 & (1 << 2)) ? 1 : 0) << 0;
-            planebyte[2] |= ((m_Port177020 & (1 << 6)) ? 1 : 0) << 1;
-            planebyte[2] |= ((m_Port177020 & (1 << 10)) ? 1 : 0) << 2;
-            planebyte[2] |= ((m_Port177020 & (1 << 14)) ? 1 : 0) << 3;
-            planebyte[2] |= ((m_Port177022 & (1 << 2)) ? 1 : 0) << 4;
-            planebyte[2] |= ((m_Port177022 & (1 << 6)) ? 1 : 0) << 5;
-            planebyte[2] |= ((m_Port177022 & (1 << 10)) ? 1 : 0) << 6;
-            planebyte[2] |= ((m_Port177022 & (1 << 14)) ? 1 : 0) << 7;
-            // Draw sprite
-            planebyte[0] &= ~m_Port177024;
-            if (m_Port177016 & 1)
-                planebyte[0] |= m_Port177024;
-            planebyte[1] &= ~m_Port177024;
-            if (m_Port177016 & 2)
-                planebyte[1] |= m_Port177024;
-            planebyte[2] &= ~m_Port177024;
-            if (m_Port177016 & 4)
-                planebyte[2] |= m_Port177024;
-
-            if ((m_Port177026 & 1) == 0)
-                m_pBoard->SetRAMByte(0, m_Port177010, planebyte[0]);
-            if ((m_Port177026 & 2) == 0)
-                m_pBoard->SetRAMByte(1, m_Port177010, planebyte[1]);
-            if ((m_Port177026 & 4) == 0)
-                m_pBoard->SetRAMByte(2, m_Port177010, planebyte[2]);
+            constexpr unsigned PLANE_COUNT = 3;
+            constexpr unsigned PIXELS_PER_BYTE = 8;
+            constexpr unsigned BYTE_MASK = 0xffU;
+            const auto SPRITE_PIXELS = static_cast<unsigned>(word) & BYTE_MASK;
+            m_Port177024 = static_cast<uint16_t>(SPRITE_PIXELS);
+            const auto BACKGROUND = static_cast<uint32_t>(m_Port177020) |
+                (static_cast<uint32_t>(m_Port177022) << BITS_PER_BACKGROUND_WORD);
+            const auto SPRITE_COLOR = static_cast<unsigned>(m_Port177016);
+            const auto PLANE_MASK = static_cast<unsigned>(m_Port177026);
+            for (unsigned plane = 0; plane < PLANE_COUNT; ++plane)
+            {
+                const auto PLANE_BIT = 1U << plane;
+                if ((PLANE_MASK & PLANE_BIT) != 0U)
+                {
+                    continue;
+                }
+                unsigned pixels = 0;
+                for (unsigned pixel = 0; pixel < PIXELS_PER_BYTE; ++pixel)
+                {
+                    const auto BIT = (BACKGROUND >> ((pixel * BITS_PER_BACKGROUND_PIXEL) + plane)) & 1U;
+                    pixels |= BIT << pixel;
+                }
+                const auto SPRITE = (SPRITE_COLOR & PLANE_BIT) != 0U ? SPRITE_PIXELS : 0U;
+                const auto UPDATED = (pixels & ~SPRITE_PIXELS) | SPRITE;
+                m_pBoard->SetRAMByte(static_cast<int>(plane), m_Port177010, static_cast<uint8_t>(UPDATED));
+            }
         }
         break;
     case 0177026:  // Pixel mask
@@ -469,7 +456,9 @@ void CSecondMemoryController::SetPortWord(uint16_t address, uint16_t word)
             uint16_t oldvalue = m_Port177054;
             m_Port177054 = word & 01777;
             if (oldvalue != m_Port177054)
+            {
                 UpdateMemoryMap();
+            }
         }
         break;
 
@@ -506,7 +495,7 @@ void CSecondMemoryController::SetPortWord(uint16_t address, uint16_t word)
     case 0177101:  // i8255 port B
         break;
     case 0177102:  // i8255 port C
-        m_Port177102 = uint8_t((m_Port177102 & 0x0f) | (word & 0xf0));
+        m_Port177102 = static_cast<uint8_t>((m_Port177102 & 0x0f) | (word & 0xf0));
         break;
     case 0177103:  // i8255 control byte
         m_Port177100 = 0377;  // Writing to control register resets port A
@@ -531,15 +520,21 @@ void CSecondMemoryController::SetPortWord(uint16_t address, uint16_t word)
 
     case 0177400:  // Mouse
         if (!m_okMouse)
+        {
             m_pProcessor->MemoryError();
+        }
         break;
 
     case 0177700:  // Keyboard status
     case 0177701:
-        if (((m_Port177700 & 0100) == 0) && (word & 0100) && (m_Port177700 & 0200))
+        if (((m_Port177700 & 0100) == 0) && ((word & 0100) != 0) && ((m_Port177700 & 0200) != 0))
+        {
             m_pProcessor->InterruptVIRQ(3, 0300);
+        }
         if ((word & 0100) == 0)
+        {
             m_pProcessor->InterruptVIRQ(3, 0);
+        }
         m_Port177700 = (m_Port177700 & 0177677) | (word & 0100);
         break;
     case 0177702:  // Keyboard data register
@@ -564,11 +559,11 @@ void CSecondMemoryController::SetPortWord(uint16_t address, uint16_t word)
     case 0177716:  // System control register
     case 0177717:
         {
-            CProcessor* pCPU = m_pBoard->GetCPU();
+            CProcessor* p_cpu = m_pBoard->GetCPU();
             word &= 0137676;
-            pCPU->SetHALTPin((word & 020) ? true : false);
-            pCPU->SetDCLOPin((word & 040) ? true : false);
-            pCPU->SetACLOPin((word & 0100000) ? false : true);
+            p_cpu->SetHALTPin((word & 020) ? true : false);
+            p_cpu->SetDCLOPin((word & 040) ? true : false);
+            p_cpu->SetACLOPin((word & 0100000) ? false : true);
             m_Port177716 &= 1;
             m_Port177716 |= word;
             m_pBoard->SetSound(word);

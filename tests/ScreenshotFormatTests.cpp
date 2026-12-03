@@ -5,13 +5,17 @@
 TEST(ScreenshotFormat, SelectsBmpIgnoringAsciiCase)
 {
     for (const auto* name : {"screen.bmp", "screen.BMP", "screen.BmP", ".bmp", "dir.name/screen.bmp"})
+    {
         EXPECT_EQ(screenshot_format::FromPath(name), screenshot_format::Format::bmp) << name;
+    }
 }
 
 TEST(ScreenshotFormat, DefaultsToPngForOtherPaths)
 {
     for (const auto* name : {"", "screen", "screen.png", "screen.bmp.png", "screen.bmp/other", "screen.bmpx", "bmp"})
+    {
         EXPECT_EQ(screenshot_format::FromPath(name), screenshot_format::Format::png) << name;
+    }
 }
 
 TEST(ScreenshotFormat, HandlesUnicodeFileNames)

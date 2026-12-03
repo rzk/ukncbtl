@@ -9,6 +9,10 @@
 #include <fstream>
 #include <span>
 #include <vector>
+#include <cstddef>
+#include <ios>
+#include <string>
+#include <system_error>
 
 namespace
 {
@@ -18,8 +22,8 @@ protected:
     std::filesystem::path directory, path;
     void SetUp() override
     {
-        const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-        directory = std::filesystem::temp_directory_path() / ("ukncbtl-rom-" + suffix);
+        const auto SUFFIX = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        directory = std::filesystem::temp_directory_path() / ("ukncbtl-rom-" + SUFFIX);
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.rom");
     }
@@ -33,7 +37,10 @@ protected:
     {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
         ASSERT_TRUE(file);
-        if (!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!bytes.empty())
+        {
+            file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        }
         ASSERT_TRUE(file);
     }
 };
@@ -41,7 +48,10 @@ protected:
 TEST_F(RomFileTest, ReadsSystemAndCartridgePrefixesFromUnicodePath)
 {
     std::vector<std::uint8_t> source(32768);
-    for (std::size_t i = 0; i < source.size(); ++i) source[i] = static_cast<std::uint8_t>(i * 7);
+    for (std::size_t i = 0; i < source.size(); ++i)
+    {
+        source[i] = static_cast<std::uint8_t>(i * 7);
+    }
     Write(source);
     std::array<std::uint8_t, 32768> system{};
     ASSERT_TRUE(rom_file::ReadPrefix(path, std::span{system}.first(32256)));
@@ -54,27 +64,27 @@ TEST_F(RomFileTest, ReadsSystemAndCartridgePrefixesFromUnicodePath)
 
 TEST_F(RomFileTest, AcceptsExactSizeAndRejectsShortFileWithoutChangingOutput)
 {
-    const std::array<std::uint8_t, 4> source{1, 2, 3, 4};
-    Write(source);
+    const std::array<std::uint8_t, 4> SOURCE{1, 2, 3, 4};
+    Write(SOURCE);
     std::array<std::uint8_t, 4> output{};
     ASSERT_TRUE(rom_file::ReadPrefix(path, output));
-    EXPECT_EQ(output, source);
+    EXPECT_EQ(output, SOURCE);
     std::array<std::uint8_t, 6> guarded{9, 9, 9, 9, 9, 9};
-    const auto result = rom_file::ReadPrefix(path, std::span{guarded}.subspan<1, 5>());
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), rom_file::Error::read_failed);
+    const auto RESULT = rom_file::ReadPrefix(path, std::span{guarded}.subspan<1, 5>());
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), rom_file::Error::read_failed);
     EXPECT_EQ(guarded, (std::array<std::uint8_t, 6>{9, 9, 9, 9, 9, 9}));
 }
 
 TEST_F(RomFileTest, MissingAndEmptyPathsReportErrorsWithoutChangingOutput)
 {
     std::array<std::uint8_t, 2> output{0xaa, 0xbb};
-    const auto missing = rom_file::ReadPrefix(path, output);
-    ASSERT_FALSE(missing);
-    EXPECT_EQ(missing.error(), rom_file::Error::open_failed);
-    const auto empty = rom_file::ReadPrefix({}, output);
-    ASSERT_FALSE(empty);
-    EXPECT_EQ(empty.error(), rom_file::Error::invalid_argument);
+    const auto MISSING = rom_file::ReadPrefix(path, output);
+    ASSERT_FALSE(MISSING);
+    EXPECT_EQ(MISSING.error(), rom_file::Error::open_failed);
+    const auto EMPTY = rom_file::ReadPrefix({}, output);
+    ASSERT_FALSE(EMPTY);
+    EXPECT_EQ(EMPTY.error(), rom_file::Error::invalid_argument);
     EXPECT_EQ(output, (std::array<std::uint8_t, 2>{0xaa, 0xbb}));
 }
 }

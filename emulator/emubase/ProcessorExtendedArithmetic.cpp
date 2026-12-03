@@ -9,6 +9,8 @@ See the GNU Lesser General Public License for more details.
 UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Processor.h"
+#include <array>
+#include <cstdint>
 
 namespace
 {
@@ -44,30 +46,51 @@ constexpr std::array<uint16_t, 8> DIV_TIMING =
 
 void CProcessor::ExecuteXOR()  // XOR
 {
-    uint16_t dst;
+    uint16_t dst = 0;
     uint16_t ea = 0;
     uint8_t new_psw = GetLPSW() & 0xF1;
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         ea = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         dst = GetWord(ea);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         dst = GetReg(m_regdest);
+    }
 
     dst = dst ^ GetReg(m_regsrc);
 
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetWord(ea, dst);
+    }
     else
+    {
         SetReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = XOR_TIMING[m_methdest];
 }
@@ -76,22 +99,40 @@ void CProcessor::ExecuteMUL()  // MUL - multiply
 {
     uint16_t dst = GetReg(m_regsrc);
     uint16_t src, ea = 0;
-    int res;
+    int res = 0;
     uint8_t new_psw = GetLPSW() & 0xF0;
 
-    if (m_methdest) ea = GetWordAddr(m_methdest, m_regdest);
-    if (m_RPLYrq) return;
-    src = m_methdest ? GetWord(ea) : GetReg(m_regdest);
-    if (m_RPLYrq) return;
+    if (m_methdest != 0U)
+    {
+        ea = GetWordAddr(m_methdest, m_regdest);
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
+    src = (m_methdest != 0U) ? GetWord(ea) : GetReg(m_regdest);
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
     res = static_cast<signed short>(dst) * static_cast<signed short>(src);
 
     SetReg(m_regsrc, static_cast<uint16_t>((res >> 16) & 0xffff));
     SetReg(m_regsrc | 1, static_cast<uint16_t>(res & 0xffff));
 
-    if (res < 0) new_psw |= PSW_N;
-    if (res == 0) new_psw |= PSW_Z;
-    if ((res > 32767) || (res < -32768)) new_psw |= PSW_C;
+    if (res < 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (res == 0)
+    {
+        new_psw |= PSW_Z;
+    }
+    if ((res > 32767) || (res < -32768))
+    {
+        new_psw |= PSW_C;
+    }
     SetLPSW(new_psw);
     m_internalTick = MUL_TIMING[m_methdest];
 }
@@ -99,14 +140,23 @@ void CProcessor::ExecuteMUL()  // MUL - multiply
 void CProcessor::ExecuteDIV()  // DIV - divide
 {
     uint16_t ea = 0;
-    int32_t longsrc;
+    int32_t longsrc = 0;
     int res, res1, src2;
     uint8_t new_psw = GetLPSW() & 0xF0;
 
-    if (m_methdest) ea = GetWordAddr(m_methdest, m_regdest);
-    if (m_RPLYrq) return;
-    src2 = static_cast<int>(static_cast<signed short>(m_methdest ? GetWord(ea) : GetReg(m_regdest)));
-    if (m_RPLYrq) return;
+    if (m_methdest != 0U)
+    {
+        ea = GetWordAddr(m_methdest, m_regdest);
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
+    src2 = static_cast<int>(static_cast<signed short>((m_methdest != 0U) ? GetWord(ea) : GetReg(m_regdest)));
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
     longsrc = static_cast<int32_t>((static_cast<uint32_t>(GetReg(m_regsrc | 1))) | (static_cast<uint32_t>(GetReg(m_regsrc)) << 16));
 
@@ -138,43 +188,75 @@ void CProcessor::ExecuteDIV()  // DIV - divide
     SetReg(m_regsrc | 1, res1 & 0177777);
     SetReg(m_regsrc, res & 0177777);
 
-    if (res < 0) new_psw |= PSW_N;
-    if (res == 0) new_psw |= PSW_Z;
+    if (res < 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (res == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
 }
 
 void CProcessor::ExecuteASH()  // ASH - arithmetic shift
 {
     uint16_t ea = 0;
-    short src;
-    short dst;
+    short src = 0;
+    short dst = 0;
     uint8_t new_psw = GetLPSW() & 0xF0;
 
-    if (m_methdest) ea = GetWordAddr(m_methdest, m_regdest);
-    if (m_RPLYrq) return;
-    src = static_cast<short>(m_methdest ? GetWord(ea) : GetReg(m_regdest));
-    if (m_RPLYrq) return;
+    if (m_methdest != 0U)
+    {
+        ea = GetWordAddr(m_methdest, m_regdest);
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
+    src = static_cast<short>((m_methdest != 0U) ? GetWord(ea) : GetReg(m_regdest));
+    if (m_RPLYrq)
+    {
+        return;
+    }
     src &= 0x3F;
-    src |= (src & 040) ? 0177700 : 0;
+    src |= ((src & 040) != 0) ? 0177700 : 0;
     dst = static_cast<short>(GetReg(m_regsrc));
 
     m_internalTick = ASH_TIMING[m_methdest];
 
     if (src >= 0)
     {
-        while (src--)
+        while ((src--) != 0)
         {
-            if (dst & 0100000) new_psw |= PSW_C; else new_psw &= ~PSW_C;
+            if ((dst & 0100000) != 0)
+            {
+                new_psw |= PSW_C;
+            }
+            else
+            {
+                new_psw &= ~PSW_C;
+            }
             dst <<= 1;
-            if ((dst < 0) != ((new_psw & PSW_C) != 0)) new_psw |= PSW_V;
+            if ((dst < 0) != ((new_psw & PSW_C) != 0))
+            {
+                new_psw |= PSW_V;
+            }
             m_internalTick = m_internalTick + ASH_S_TIMING;
         }
     }
     else
     {
-        while (src++)
+        while ((src++) != 0)
         {
-            if (dst & 1) new_psw |= PSW_C; else new_psw &= ~PSW_C;
+            if ((dst & 1) != 0)
+            {
+                new_psw |= PSW_C;
+            }
+            else
+            {
+                new_psw &= ~PSW_C;
+            }
             dst >>= 1;
             m_internalTick = m_internalTick + ASH_S_TIMING;
         }
@@ -182,41 +264,73 @@ void CProcessor::ExecuteASH()  // ASH - arithmetic shift
 
     SetReg(m_regsrc, dst);
 
-    if (dst < 0) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if (dst < 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
 }
 
 void CProcessor::ExecuteASHC()  // ASHC - arithmetic shift combined
 {
     uint16_t ea = 0;
-    int16_t src;
-    int32_t dst;
+    int16_t src = 0;
+    int32_t dst = 0;
     uint8_t new_psw = GetLPSW() & 0xF0;
 
-    if (m_methdest) ea = GetWordAddr(m_methdest, m_regdest);
-    if (m_RPLYrq) return;
-    src = static_cast<int16_t>(m_methdest ? GetWord(ea) : GetReg(m_regdest));
-    if (m_RPLYrq) return;
+    if (m_methdest != 0U)
+    {
+        ea = GetWordAddr(m_methdest, m_regdest);
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
+    src = static_cast<int16_t>((m_methdest != 0U) ? GetWord(ea) : GetReg(m_regdest));
+    if (m_RPLYrq)
+    {
+        return;
+    }
     src &= 0x3F;
-    src |= (src & 040) ? 0177700 : 0;
+    src |= ((src & 040) != 0) ? 0177700 : 0;
     dst = (static_cast<uint32_t>(GetReg(m_regsrc | 1))) | (static_cast<uint32_t>(GetReg(m_regsrc)) << 16);
     m_internalTick = ASHC_TIMING[m_methdest];
     if (src >= 0)
     {
-        while (src--)
+        while ((src--) != 0)
         {
-            if (dst & static_cast<int32_t>(0x80000000L)) new_psw |= PSW_C; else new_psw &= ~PSW_C;
+            if ((dst & static_cast<int32_t>(0x80000000L)) != 0)
+            {
+                new_psw |= PSW_C;
+            }
+            else
+            {
+                new_psw &= ~PSW_C;
+            }
             dst <<= 1;
-            if ((dst < 0) != ((new_psw & PSW_C) != 0)) new_psw |= PSW_V;
+            if ((dst < 0) != ((new_psw & PSW_C) != 0))
+            {
+                new_psw |= PSW_V;
+            }
             m_internalTick = m_internalTick + ASHC_S_TIMING;
         }
     }
     else
     {
-        while (src++)
+        while ((src++) != 0)
         {
-            if (dst & 1) new_psw |= PSW_C; else new_psw &= ~PSW_C;
+            if ((dst & 1) != 0)
+            {
+                new_psw |= PSW_C;
+            }
+            else
+            {
+                new_psw &= ~PSW_C;
+            }
             dst >>= 1;
             m_internalTick = m_internalTick + ASHC_S_TIMING;
         }
@@ -227,7 +341,13 @@ void CProcessor::ExecuteASHC()  // ASHC - arithmetic shift combined
 
     SetN(dst < 0);
     SetZ(dst == 0);
-    if (dst < 0) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if (dst < 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
 }

@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_STAGEDFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_STAGEDFILE_H_INCLUDED
 #include <expected>
 #include <filesystem>
 #include <utility>
@@ -19,11 +20,13 @@ public:
     File(File&& other) noexcept;
     File& operator=(File&&) = delete;
     ~File();
-    [[nodiscard]] std::filesystem::path Path() const { return directory_ / "output"; }
+    [[nodiscard]] std::filesystem::path Path() const { return output_; }
     [[nodiscard]] std::expected<void, Error> Commit();
 private:
-    File(std::filesystem::path directory, std::filesystem::path destination)
-        : directory_(std::move(directory)), destination_(std::move(destination)) {}
-    std::filesystem::path directory_, destination_;
+    File(std::filesystem::path directory, std::filesystem::path output, std::filesystem::path destination) noexcept
+        : directory_(std::move(directory)), output_(std::move(output)), destination_(std::move(destination)) {}
+    std::filesystem::path directory_, output_, destination_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_STAGEDFILE_H_INCLUDED

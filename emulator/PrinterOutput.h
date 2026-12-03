@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_PRINTEROUTPUT_H_INCLUDED
+#define UKNCBTL_EMULATOR_PRINTEROUTPUT_H_INCLUDED
 
 #include <cstdint>
 #include <filesystem>
@@ -23,3 +24,5 @@ private:
     std::ofstream file_;
     bool error_ = false;
 };
+
+#endif // UKNCBTL_EMULATOR_PRINTEROUTPUT_H_INCLUDED

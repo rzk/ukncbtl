@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_SOUNDAY_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_SOUNDAY_H_INCLUDED
 #include <array>
 #include <cstdint>
 #include <span>
@@ -19,14 +20,14 @@ protected:
     int8_t CountEnv;
     uint8_t Hold, Alternate, Attack, Holding;
     int32_t RNG;
-protected:
+
     static std::array<unsigned int, 32> VolTable;
 
 public:
     CSoundAY();
     void Reset();
 
-public:
+
     void SetReg(int r, int v);
     void Callback(std::span<uint8_t> stream);
 
@@ -34,3 +35,5 @@ protected:
     static void BuildMixerTable();
     void RenderChunk(std::span<uint8_t> stream);
 };
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_SOUNDAY_H_INCLUDED

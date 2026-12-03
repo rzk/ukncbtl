@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_IMAGESERIALIZATION_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_IMAGESERIALIZATION_H_INCLUDED
 
 #include "util/LittleEndian.h"
 #include <algorithm>
@@ -38,7 +39,12 @@ public:
     }
     void skip(size_t count) { ensure(count); bytes_ = bytes_.subspan(count); }
 private:
-    void ensure(size_t count) const { if (count > bytes_.size()) throw std::out_of_range("snapshot write"); }
+    void ensure(size_t count) const {
+        if (count > bytes_.size())
+        {
+            throw std::out_of_range("snapshot write");
+        }
+    }
     std::span<uint8_t> bytes_;
 };
 class Reader {
@@ -73,7 +79,14 @@ public:
     }
     void skip(size_t count) { ensure(count); bytes_ = bytes_.subspan(count); }
 private:
-    void ensure(size_t count) const { if (count > bytes_.size()) throw std::out_of_range("snapshot read"); }
+    void ensure(size_t count) const {
+        if (count > bytes_.size())
+        {
+            throw std::out_of_range("snapshot read");
+        }
+    }
     std::span<const uint8_t> bytes_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_IMAGESERIALIZATION_H_INCLUDED

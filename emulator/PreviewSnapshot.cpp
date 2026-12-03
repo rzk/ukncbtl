@@ -2,16 +2,23 @@
 #include "PreviewSnapshot.h"
 #include "Snapshot.h"
 #include "emubase/Board.h"
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <span>
+#include <vector>
 
 std::filesystem::path preview_snapshot::WithDefaultExtension(std::filesystem::path path)
 {
-    const auto name = path.filename().native();
-    const auto hiddenUknc = name.size() == 5 && name[0] == '.' &&
-        (name[1] == 'u' || name[1] == 'U') && (name[2] == 'k' || name[2] == 'K') &&
-        (name[3] == 'n' || name[3] == 'N') && (name[4] == 'c' || name[4] == 'C');
+    const auto NAME = path.filename().native();
+    const auto HIDDEN_UKNC = NAME.size() == 5 && NAME[0] == '.' &&
+        (NAME[1] == 'u' || NAME[1] == 'U') && (NAME[2] == 'k' || NAME[2] == 'K') &&
+        (NAME[3] == 'n' || NAME[3] == 'N') && (NAME[4] == 'c' || NAME[4] == 'C');
     if (!path.empty() && path.has_filename() && !path.has_extension() &&
-        !hiddenUknc)
+        !HIDDEN_UKNC)
+    {
         path += ".uknc";
+    }
     return path;
 }
 
@@ -44,14 +51,17 @@ std::vector<std::uint8_t> preview_snapshot::Session::Capture()
 
 bool preview_snapshot::Session::Load(const std::filesystem::path& path, const std::function<void()>& stop)
 {
-    const auto image = snapshot::Read(path);
-    return image && Restore(*image, stop);
+    const auto IMAGE = snapshot::Read(path);
+    return IMAGE && Restore(*IMAGE, stop);
 }
 
 bool preview_snapshot::Session::Restore(std::span<const std::uint8_t> image, const std::function<void()>& stop)
 {
     auto uptime = timing_.Uptime();
-    if (!snapshot::Restore(image, board_, uptime, history_, stop)) return false;
+    if (!snapshot::Restore(image, board_, uptime, history_, stop))
+    {
+        return false;
+    }
     timing_.ResetUptime();
     timing_.SetUptime(uptime);
     timing_.Start(frame_timing::Clock::now());

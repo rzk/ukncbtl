@@ -1,33 +1,52 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "SdlKeyboard.h"
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
 
 std::optional<sdl_keyboard::Event> sdl_keyboard::Merge::Transition(Source source, Event event)
 {
-    if (event.scan == 0 || event.scan >= physical_.size()) return std::nullopt;
+    if (event.scan == 0 || event.scan >= physical_.size())
+    {
+        return std::nullopt;
+    }
     auto& state = source == Source::physical ? physical_[event.scan] :
         source == Source::virtualKey ? virtual_[event.scan] : automatic_[event.scan];
-    const bool before = physical_[event.scan] || virtual_[event.scan] || automatic_[event.scan];
+    const bool BEFORE = physical_[event.scan] || virtual_[event.scan] || automatic_[event.scan];
     state = event.pressed;
-    const bool after = physical_[event.scan] || virtual_[event.scan] || automatic_[event.scan];
-    return before == after ? std::nullopt : std::optional{Event{event.scan, after}};
+    const bool AFTER = physical_[event.scan] || virtual_[event.scan] || automatic_[event.scan];
+    return BEFORE == AFTER ? std::nullopt : std::optional{Event{.scan = event.scan, .pressed = AFTER}};
 }
 
 void sdl_keyboard::Merge::Reset() { physical_.fill(false); virtual_.fill(false); automatic_.fill(false); }
 
 std::uint8_t sdl_keyboard::Map(SDL_Scancode key, bool latin)
 {
-    constexpr std::array<std::uint8_t, 26> lat{0072,0076,0050,0057,0033,0047,0055,0156,0073,0027,0052,0056,0112,
+    constexpr std::array<std::uint8_t, 26> LAT{0072,0076,0050,0057,0033,0047,0055,0156,0073,0027,0052,0056,0112,
         0054,0075,0053,0067,0074,0111,0114,0051,0137,0071,0115,0070,0157};
-    constexpr std::array<std::uint8_t, 26> rus{0047,0073,0111,0071,0051,0072,0053,0074,0036,0075,0056,0057,0115,
+    constexpr std::array<std::uint8_t, 26> RUS{0047,0073,0111,0071,0051,0072,0053,0074,0036,0075,0056,0057,0115,
         0114,0037,0157,0027,0052,0070,0033,0055,0112,0050,0110,0054,0067};
-    constexpr std::array<std::uint8_t, 10> digits{0030,0031,0032,0013,0034,0035,0016,0017,0177,0176};
-    constexpr std::array<std::uint8_t, 9> keypad{0127,0147,0167,0130,0150,0170,0125,0145,0165};
-    constexpr std::array<std::uint8_t, 12> functionKeys{0010,0011,0012,0014,0015,0172,0152,0151,0171,0000,0004,0000};
-    if (key >= SDL_SCANCODE_A && key <= SDL_SCANCODE_Z) return (latin ? lat : rus)[key - SDL_SCANCODE_A];
-    if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_0) return digits[key - SDL_SCANCODE_1];
-    if (key >= SDL_SCANCODE_KP_1 && key <= SDL_SCANCODE_KP_9) return keypad[key - SDL_SCANCODE_KP_1];
+    constexpr std::array<std::uint8_t, 10> DIGITS{0030,0031,0032,0013,0034,0035,0016,0017,0177,0176};
+    constexpr std::array<std::uint8_t, 9> KEYPAD{0127,0147,0167,0130,0150,0170,0125,0145,0165};
+    constexpr std::array<std::uint8_t, 12> FUNCTION_KEYS{0010,0011,0012,0014,0015,0172,0152,0151,0171,0000,0004,0000};
+    if (key >= SDL_SCANCODE_A && key <= SDL_SCANCODE_Z)
+    {
+        return (latin ? LAT : RUS)[key - SDL_SCANCODE_A];
+    }
+    if (key >= SDL_SCANCODE_1 && key <= SDL_SCANCODE_0)
+    {
+        return DIGITS[key - SDL_SCANCODE_1];
+    }
+    if (key >= SDL_SCANCODE_KP_1 && key <= SDL_SCANCODE_KP_9)
+    {
+        return KEYPAD[key - SDL_SCANCODE_KP_1];
+    }
     if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12)
-        return key == SDL_SCANCODE_F12 ? (latin ? 0155 : 0174) : functionKeys[key - SDL_SCANCODE_F1];
+    {
+        return key == SDL_SCANCODE_F12 ? (latin ? 0155 : 0174) : FUNCTION_KEYS[key - SDL_SCANCODE_F1];
+    }
     switch (key)
     {
     case SDL_SCANCODE_RETURN: return 0153;
@@ -74,28 +93,48 @@ std::uint8_t sdl_keyboard::Map(SDL_Scancode key, bool latin)
 std::optional<sdl_keyboard::Event> sdl_keyboard::Keyboard::Transition(
     SDL_Scancode key, bool down, bool repeat, bool captured, bool latin)
 {
-    const int index = static_cast<int>(key);
-    if (index <= 0 || index >= SDL_SCANCODE_COUNT) return std::nullopt;
-    auto& active = active_[static_cast<std::size_t>(index)];
+    const int INDEX = static_cast<int>(key);
+    if (INDEX <= 0 || INDEX >= SDL_SCANCODE_COUNT)
+    {
+        return std::nullopt;
+    }
+    auto& active = active_[static_cast<std::size_t>(INDEX)];
     if (down)
     {
-        if (repeat || captured || active) return std::nullopt;
+        if (repeat || captured || (active != 0U))
+        {
+            return std::nullopt;
+        }
         active = Map(key, latin);
-        if (!active || counts_[active]++ != 0) return std::nullopt;
-        return Event{active, true};
+        if ((active == 0U) || counts_[active]++ != 0)
+        {
+            return std::nullopt;
+        }
+        return Event{.scan = active, .pressed = true};
     }
-    if (!active) return std::nullopt;
-    const auto scan = active;
+    if (active == 0U)
+    {
+        return std::nullopt;
+    }
+    const auto SCAN = active;
     active = 0;
-    if (--counts_[scan] != 0) return std::nullopt;
-    return Event{scan, false};
+    if (--counts_[SCAN] != 0)
+    {
+        return std::nullopt;
+    }
+    return Event{.scan = SCAN, .pressed = false};
 }
 
 std::vector<sdl_keyboard::Event> sdl_keyboard::Keyboard::ReleaseAll()
 {
     std::vector<Event> events;
     for (std::size_t scan = 1; scan < counts_.size(); ++scan)
-        if (counts_[scan]) events.push_back({static_cast<std::uint8_t>(scan), false});
+    {
+        if (counts_[scan] != 0U)
+        {
+            events.push_back({.scan = static_cast<std::uint8_t>(scan), .pressed = false});
+        }
+    }
     active_.fill(0);
     counts_.fill(0);
     return events;
@@ -103,23 +142,34 @@ std::vector<sdl_keyboard::Event> sdl_keyboard::Keyboard::ReleaseAll()
 
 void sdl_keyboard::Delivery::Push(Event event)
 {
-    if (event.scan > 0 && event.scan < delivered_.size()) pending_.push_back(event);
+    if (event.scan > 0 && event.scan < delivered_.size())
+    {
+        pending_.push_back(event);
+    }
 }
 
 std::optional<sdl_keyboard::Event> sdl_keyboard::Delivery::Next()
 {
-    if (pending_.empty()) return std::nullopt;
-    const auto event = pending_.front();
+    if (pending_.empty())
+    {
+        return std::nullopt;
+    }
+    const auto EVENT = pending_.front();
     pending_.pop_front();
-    delivered_[event.scan] = event.pressed;
-    return event;
+    delivered_[EVENT.scan] = EVENT.pressed;
+    return EVENT;
 }
 
 std::vector<sdl_keyboard::Event> sdl_keyboard::Delivery::Reset()
 {
     std::vector<Event> releases;
     for (std::size_t scan = 1; scan < delivered_.size(); ++scan)
-        if (delivered_[scan]) releases.push_back({static_cast<std::uint8_t>(scan), false});
+    {
+        if (delivered_[scan])
+        {
+            releases.push_back({.scan = static_cast<std::uint8_t>(scan), .pressed = false});
+        }
+    }
     delivered_.fill(false);
     pending_.clear();
     return releases;

@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_BACKGROUNDJOB_H_INCLUDED
+#define UKNCBTL_EMULATOR_BACKGROUNDJOB_H_INCLUDED
 #include <chrono>
 #include <functional>
 #include <future>
@@ -14,7 +15,10 @@ using Notify = std::function<void()>;
 
 inline void Signal(const Notify& notify) noexcept
 {
-    if (!notify) return;
+    if (!notify)
+    {
+        return;
+    }
     try { notify(); }
     catch (...) {} // A failed wake leaves the result available for polling.
 }
@@ -30,7 +34,10 @@ public:
     template<class Work>
     void Start(Work&& work)
     {
-        if (Pending()) throw std::logic_error("A background result is pending");
+        if (Pending())
+        {
+            throw std::logic_error("A background result is pending");
+        }
         if (!notify_)
         {
             result_ = std::async(std::launch::async, std::forward<Work>(work));
@@ -64,3 +71,5 @@ private:
     std::future<void> runner_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_BACKGROUNDJOB_H_INCLUDED

@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SDLSHORTCUTS_H_INCLUDED
+#define UKNCBTL_EMULATOR_SDLSHORTCUTS_H_INCLUDED
 #include <SDL3/SDL_events.h>
 #include <optional>
 
@@ -11,3 +12,5 @@ enum class Action { fullscreen, toggleRun, reset, step, stepOver };
 // F8 remains a UKNC key while running; stepping is only available while paused.
 [[nodiscard]] bool Allowed(Action action, bool running, bool captured, bool dialogPending);
 }
+
+#endif // UKNCBTL_EMULATOR_SDLSHORTCUTS_H_INCLUDED

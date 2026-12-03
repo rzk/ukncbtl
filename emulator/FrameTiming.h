@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_FRAMETIMING_H_INCLUDED
+#define UKNCBTL_EMULATOR_FRAMETIMING_H_INCLUDED
 
 #include <chrono>
 #include <cstdint>
@@ -29,6 +30,8 @@ private:
     unsigned uptimeFrames_ = 0;
     uint32_t uptime_ = 0;
     uint64_t measuredFrames_ = 0;
-    Clock::time_point lastMeasurement_{};
+    Clock::time_point lastMeasurement_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_FRAMETIMING_H_INCLUDED

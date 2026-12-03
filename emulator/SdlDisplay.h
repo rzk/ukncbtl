@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SDLDISPLAY_H_INCLUDED
+#define UKNCBTL_EMULATOR_SDLDISPLAY_H_INCLUDED
 #include "FrameWorker.h"
 #include <SDL3/SDL_video.h>
 #include <SDL3/SDL_rect.h>
@@ -49,3 +50,5 @@ void WaitUntilWorkerReady(FrameWorker& worker, CompletionWake& wake, const std::
 [[nodiscard]] SDL_FRect Viewport(float width, float height, float scaleY,
     float topUi, float bottomUi, int screenWidth, int screenHeight);
 }
+
+#endif // UKNCBTL_EMULATOR_SDLDISPLAY_H_INCLUDED

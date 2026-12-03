@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_VIDEODECODER_H_INCLUDED
+#define UKNCBTL_EMULATOR_VIDEODECODER_H_INCLUDED
 #include "util/ScreenScale.h"
 #include <array>
 #include <cstdint>
@@ -41,9 +42,14 @@ struct DisplayTag
     uint16_t pixels = 0, link = 0;
 
     [[nodiscard]] TagKind NextKind() const
-    { return !(link & 2) ? TagKind::Short : (link & 4) ? TagKind::Palette : TagKind::Parameters; }
+    {
+        return ((link & 2) == 0) ? TagKind::Short : ((link & 4) != 0) ? TagKind::Palette
+                                                                      : TagKind::Parameters;
+    }
     [[nodiscard]] uint16_t NextAddress() const
-    { return static_cast<uint16_t>(link & ((link & 2) ? ~7 : ~3)); }
+    {
+        return static_cast<uint16_t>(link & (((link & 2) != 0) ? ~7 : ~3));
+    }
     [[nodiscard]] bool ToggleCursor() const { return (link & 1) != 0; }
     [[nodiscard]] int Scale() const { return 1 << ((tag2 >> 4) & 3); }
 };
@@ -105,3 +111,5 @@ private:
 bool RenderText(const CMotherboard& board, std::span<uint32_t> pixels, std::span<const uint32_t> colors);
 bool RenderText(const MemorySnapshot& snapshot, std::span<uint32_t> pixels, std::span<const uint32_t> colors);
 }
+
+#endif // UKNCBTL_EMULATOR_VIDEODECODER_H_INCLUDED

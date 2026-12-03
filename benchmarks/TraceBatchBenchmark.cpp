@@ -12,8 +12,14 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <cstdint>
+#include <ios>
+#include <ratio>
+#include <system_error>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 namespace
 {
@@ -32,17 +38,26 @@ struct SynchronousTrace
     {
         auto& self = *static_cast<SynchronousTrace*>(context);
         const auto* memory = processor->GetMemoryControllerConst();
-        const bool halt = processor->IsHaltMode();
-        const std::array<std::uint16_t, 3> words{opcode,
-            memory->GetWordView(static_cast<std::uint16_t>(address + 2), halt, true).value,
-            memory->GetWordView(static_cast<std::uint16_t>(address + 4), halt, true).value};
-        if (processor != self.board.GetCPU() || self.failed) return;
-        const auto decoded = DisassembleInstruction(words, address);
-        if (!decoded) return;
-        const auto line = std::format("CPU\t{:06o}\t{}\t{}\n", address,
-            preview_debugger::ToUtf8(decoded->mnemonic).value_or("?"),
-            preview_debugger::ToUtf8(decoded->argument).value_or("?"));
-        if (!self.log.Append(line)) self.failed = true;
+        const bool HALT = processor->IsHaltMode();
+        const std::array<std::uint16_t, 3> WORDS{opcode,
+            memory->GetWordView(static_cast<std::uint16_t>(address + 2), HALT, true).value,
+            memory->GetWordView(static_cast<std::uint16_t>(address + 4), HALT, true).value};
+        if (processor != self.board.GetCPU() || self.failed)
+        {
+            return;
+        }
+        const auto DECODED = DisassembleInstruction(WORDS, address);
+        if (!DECODED)
+        {
+            return;
+        }
+        const auto LINE = std::format("CPU\t{:06o}\t{}\t{}\n", address,
+            preview_debugger::ToUtf8(DECODED->mnemonic).value_or("?"),
+            preview_debugger::ToUtf8(DECODED->argument).value_or("?"));
+        if (!self.log.Append(LINE))
+        {
+            self.failed = true;
+        }
     }
 };
 
@@ -53,26 +68,48 @@ double Measure(const std::filesystem::path& path, bool batched)
     if (batched)
     {
         preview_debugger::Session debugger(board);
-        if (!debugger.StartTrace(path, preview_debugger::TraceInstructionsCpu)) return -1;
+        if (!debugger.StartTrace(path, preview_debugger::TraceInstructionsCpu))
+        {
+            return -1;
+        }
         FrameWorker worker([&] { return debugger.RunFrame(); });
-        const auto start = Clock::now();
+        const auto START = Clock::now();
         for (int i = 0; i < Frames; ++i)
-            if (!worker.Start() || !worker.Wait()) return -1;
+        {
+            if (!worker.Start() || !worker.Wait())
+            {
+                return -1;
+            }
+        }
         debugger.StopTrace();
-        if (debugger.TakeTraceError()) return -1;
-        return std::chrono::duration<double, std::milli>(Clock::now() - start).count() / Frames;
+        if (debugger.TakeTraceError())
+        {
+            return -1;
+        }
+        return std::chrono::duration<double, std::milli>(Clock::now() - START).count() / Frames;
     }
-    SynchronousTrace trace{board, DebugLogFile(path)};
-    if (!trace.log.Open()) return -1;
+    SynchronousTrace trace{.board = board, .log = DebugLogFile(path)};
+    if (!trace.log.Open())
+    {
+        return -1;
+    }
     board.SetInstructionCallbackWithContext(SynchronousTrace::Record, &trace);
     FrameWorker worker([&] { return board.SystemFrame(); });
-    const auto start = Clock::now();
+    const auto START = Clock::now();
     for (int i = 0; i < Frames; ++i)
-        if (!worker.Start() || !worker.Wait()) return -1;
+    {
+        if (!worker.Start() || !worker.Wait())
+        {
+            return -1;
+        }
+    }
     board.SetInstructionCallbackWithContext(nullptr, nullptr);
     trace.log.Close();
-    if (trace.failed) return -1;
-    return std::chrono::duration<double, std::milli>(Clock::now() - start).count() / Frames;
+    if (trace.failed)
+    {
+        return -1;
+    }
+    return std::chrono::duration<double, std::milli>(Clock::now() - START).count() / Frames;
 }
 
 std::string Read(const std::filesystem::path& path)
@@ -84,30 +121,33 @@ std::string Read(const std::filesystem::path& path)
 
 int main()
 {
-    const auto directory = std::filesystem::temp_directory_path() /
+    const auto DIRECTORY = std::filesystem::temp_directory_path() /
         ("ukncbtl-trace-benchmark-" + std::to_string(Clock::now().time_since_epoch().count()));
     std::error_code error;
-    if (!std::filesystem::create_directory(directory, error)) return 1;
-    const auto synchronous = directory / "synchronous.log";
-    const auto batched = directory / "batched.log";
+    if (!std::filesystem::create_directory(DIRECTORY, error))
+    {
+        return 1;
+    }
+    const auto SYNCHRONOUS = DIRECTORY / "synchronous.log";
+    const auto BATCHED = DIRECTORY / "batched.log";
     struct Cleanup
     {
         std::filesystem::path directory, synchronous, batched;
         ~Cleanup() { std::error_code ec; std::filesystem::remove(synchronous, ec); std::filesystem::remove(batched, ec); std::filesystem::remove(directory, ec); }
-    } cleanup{directory, synchronous, batched};
-    std::array<double, Repetitions> serialTimes{}, batchedTimes{};
+    } cleanup{.directory = DIRECTORY, .synchronous = SYNCHRONOUS, .batched = BATCHED};
+    std::array<double, Repetitions> serial_times{}, batched_times{};
     bool success = true;
     for (int i = 0; i < Repetitions; ++i)
     {
-        if (i % 2 == 0) { serialTimes[i] = Measure(synchronous, false); batchedTimes[i] = Measure(batched, true); }
-        else { batchedTimes[i] = Measure(batched, true); serialTimes[i] = Measure(synchronous, false); }
-        const auto expected = Read(synchronous);
-        if (serialTimes[i] < 0 || batchedTimes[i] < 0 || expected.empty() || expected != Read(batched))
+        if (i % 2 == 0) { serial_times[i] = Measure(SYNCHRONOUS, false); batched_times[i] = Measure(BATCHED, true); }
+        else { batched_times[i] = Measure(BATCHED, true); serial_times[i] = Measure(SYNCHRONOUS, false); }
+        const auto EXPECTED = Read(SYNCHRONOUS);
+        if (serial_times[i] < 0 || batched_times[i] < 0 || EXPECTED.empty() || EXPECTED != Read(BATCHED))
         { success = false; break; }
     }
     if (!success) { std::fprintf(stderr, "Trace workload failed or output differed.\n"); return 1; }
-    std::ranges::sort(serialTimes);
-    std::ranges::sort(batchedTimes);
+    std::ranges::sort(serial_times);
+    std::ranges::sort(batched_times);
     std::printf("Median milliseconds per synthetic traced frame: per-record %.3f, batched %.3f\n",
-        serialTimes[Repetitions / 2], batchedTimes[Repetitions / 2]);
+        serial_times[Repetitions / 2], batched_times[Repetitions / 2]);
 }

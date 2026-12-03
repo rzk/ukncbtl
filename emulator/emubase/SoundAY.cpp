@@ -16,8 +16,12 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "SoundAY.h"
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <limits>
+#include <array>
+#include <cstdint>
+#include <span>
 
 static constexpr auto MAX_OUTPUT = 0x0ffff;
 
@@ -74,7 +78,7 @@ void CSoundAY::Reset()
 
 void CSoundAY::SetReg(int r, int v)
 {
-    int old;
+    int old = 0;
 
     this->Regs[r] = v;
 
@@ -94,36 +98,60 @@ void CSoundAY::SetReg(int r, int v)
     case AY_ACOARSE:
         this->Regs[AY_ACOARSE] &= 0x0f;
         old = this->PeriodA;
-        this->PeriodA = (this->Regs[AY_AFINE] + 256 * this->Regs[AY_ACOARSE]) * STEP3;
-        if (this->PeriodA == 0) this->PeriodA = STEP3;
+        this->PeriodA = (this->Regs[AY_AFINE] + (256 * this->Regs[AY_ACOARSE])) * STEP3;
+        if (this->PeriodA == 0)
+        {
+            this->PeriodA = STEP3;
+        }
         this->CountA += this->PeriodA - old;
-        if (this->CountA <= 0) this->CountA = 1;
+        if (this->CountA <= 0)
+        {
+            this->CountA = 1;
+        }
         break;
     case AY_BFINE:
     case AY_BCOARSE:
         this->Regs[AY_BCOARSE] &= 0x0f;
         old = this->PeriodB;
-        this->PeriodB = (this->Regs[AY_BFINE] + 256 * this->Regs[AY_BCOARSE]) * STEP3;
-        if (this->PeriodB == 0) this->PeriodB = STEP3;
+        this->PeriodB = (this->Regs[AY_BFINE] + (256 * this->Regs[AY_BCOARSE])) * STEP3;
+        if (this->PeriodB == 0)
+        {
+            this->PeriodB = STEP3;
+        }
         this->CountB += this->PeriodB - old;
-        if (this->CountB <= 0) this->CountB = 1;
+        if (this->CountB <= 0)
+        {
+            this->CountB = 1;
+        }
         break;
     case AY_CFINE:
     case AY_CCOARSE:
         this->Regs[AY_CCOARSE] &= 0x0f;
         old = this->PeriodC;
-        this->PeriodC = (this->Regs[AY_CFINE] + 256 * this->Regs[AY_CCOARSE]) * STEP3;
-        if (this->PeriodC == 0) this->PeriodC = STEP3;
+        this->PeriodC = (this->Regs[AY_CFINE] + (256 * this->Regs[AY_CCOARSE])) * STEP3;
+        if (this->PeriodC == 0)
+        {
+            this->PeriodC = STEP3;
+        }
         this->CountC += this->PeriodC - old;
-        if (this->CountC <= 0) this->CountC = 1;
+        if (this->CountC <= 0)
+        {
+            this->CountC = 1;
+        }
         break;
     case AY_NOISEPER:
         this->Regs[AY_NOISEPER] &= 0x1f;
         old = this->PeriodN;
         this->PeriodN = this->Regs[AY_NOISEPER] * STEP3;
-        if (this->PeriodN == 0) this->PeriodN = STEP3;
+        if (this->PeriodN == 0)
+        {
+            this->PeriodN = STEP3;
+        }
         this->CountN += this->PeriodN - old;
-        if (this->CountN <= 0) this->CountN = 1;
+        if (this->CountN <= 0)
+        {
+            this->CountN = 1;
+        }
         break;
     case AY_ENABLE:
         this->lastEnable = this->Regs[AY_ENABLE];
@@ -131,26 +159,32 @@ void CSoundAY::SetReg(int r, int v)
     case AY_AVOL:
         this->Regs[AY_AVOL] &= 0x1f;
         this->EnvelopeA = this->Regs[AY_AVOL] & 0x10;
-        this->VolA = this->EnvelopeA ? this->VolE : this->VolTable[this->Regs[AY_AVOL] ? this->Regs[AY_AVOL] * 2 + 1 : 0];
+        this->VolA = (this->EnvelopeA != 0U) ? this->VolE : CSoundAY::VolTable[(this->Regs[AY_AVOL] != 0U) ? (this->Regs[AY_AVOL] * 2) + 1 : 0];
         break;
     case AY_BVOL:
         this->Regs[AY_BVOL] &= 0x1f;
         this->EnvelopeB = this->Regs[AY_BVOL] & 0x10;
-        this->VolB = this->EnvelopeB ? this->VolE : this->VolTable[this->Regs[AY_BVOL] ? this->Regs[AY_BVOL] * 2 + 1 : 0];
+        this->VolB = (this->EnvelopeB != 0U) ? this->VolE : CSoundAY::VolTable[(this->Regs[AY_BVOL] != 0U) ? (this->Regs[AY_BVOL] * 2) + 1 : 0];
         break;
     case AY_CVOL:
         this->Regs[AY_CVOL] &= 0x1f;
         this->EnvelopeC = this->Regs[AY_CVOL] & 0x10;
-        this->VolC = this->EnvelopeC ? this->VolE : this->VolTable[this->Regs[AY_CVOL] ? this->Regs[AY_CVOL] * 2 + 1 : 0];
+        this->VolC = (this->EnvelopeC != 0U) ? this->VolE : CSoundAY::VolTable[(this->Regs[AY_CVOL] != 0U) ? (this->Regs[AY_CVOL] * 2) + 1 : 0];
         break;
     case AY_EFINE:
     case AY_ECOARSE:
         old = this->PeriodE;
-        this->PeriodE = ((this->Regs[AY_EFINE] + 256 * this->Regs[AY_ECOARSE])) * STEP3;
+        this->PeriodE = (this->Regs[AY_EFINE] + (256 * this->Regs[AY_ECOARSE])) * STEP3;
         //if (this->PeriodE == 0) this->PeriodE = STEP3 / 2;
-        if (this->PeriodE == 0) this->PeriodE = STEP3;
+        if (this->PeriodE == 0)
+        {
+            this->PeriodE = STEP3;
+        }
         this->CountE += this->PeriodE - old;
-        if (this->CountE <= 0) this->CountE = 1;
+        if (this->CountE <= 0)
+        {
+            this->CountE = 1;
+        }
         break;
     case AY_ESHAPE:
         /* envelope shapes:
@@ -180,7 +214,7 @@ void CSoundAY::SetReg(int r, int v)
         just a smoother curve, we always use the YM2149 behaviour.
         */
         this->Regs[AY_ESHAPE] &= 0x0f;
-        this->Attack = (this->Regs[AY_ESHAPE] & 0x04) ? 0x1f : 0x00;
+        this->Attack = ((this->Regs[AY_ESHAPE] & 0x04) != 0U) ? 0x1f : 0x00;
         if ((this->Regs[AY_ESHAPE] & 0x08) == 0)
         {
             /* if Continue = 0, map the shape to the equivalent one which has Continue = 1 */
@@ -195,10 +229,19 @@ void CSoundAY::SetReg(int r, int v)
         this->CountE = this->PeriodE;
         this->CountEnv = 0x1f;
         this->Holding = 0;
-        this->VolE = this->VolTable[this->CountEnv ^ this->Attack];
-        if (this->EnvelopeA) this->VolA = this->VolE;
-        if (this->EnvelopeB) this->VolB = this->VolE;
-        if (this->EnvelopeC) this->VolC = this->VolE;
+        this->VolE = CSoundAY::VolTable[this->CountEnv ^ this->Attack];
+        if (this->EnvelopeA != 0U)
+        {
+            this->VolA = this->VolE;
+        }
+        if (this->EnvelopeB != 0U)
+        {
+            this->VolB = this->VolE;
+        }
+        if (this->EnvelopeC != 0U)
+        {
+            this->VolC = this->VolE;
+        }
         break;
     case AY_PORTA:
         break;
@@ -210,22 +253,22 @@ void CSoundAY::SetReg(int r, int v)
 void CSoundAY::Callback(std::span<uint8_t> stream)
 {
     // The mixer uses signed counters; split very large buffers so their updates cannot overflow.
-    constexpr auto maxChunk = static_cast<std::size_t>((std::numeric_limits<int32_t>::max)() / 8);
+    constexpr auto MAX_CHUNK = static_cast<std::size_t>(std::numeric_limits<int32_t>::max() / 8);
     while (!stream.empty())
     {
-        const auto chunk = stream.first((std::min)(stream.size(), maxChunk));
-        RenderChunk(chunk);
-        stream = stream.subspan(chunk.size());
+        const auto CHUNK = stream.first((std::min)(stream.size(), MAX_CHUNK));
+        RenderChunk(CHUNK);
+        stream = stream.subspan(CHUNK.size());
     }
 }
 
 void CSoundAY::RenderChunk(std::span<uint8_t> stream)
 {
-    int outn;
+    int outn = 0;
     uint8_t* buf1 = stream.data();
 
     /* hack to prevent us from hanging when starting filtered outputs */
-    if (!this->ready)
+    if (this->ready == 0)
     {
         std::ranges::fill(stream, 0);
         return;
@@ -233,7 +276,7 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
 
     int length = static_cast<int>(stream.size()) * 2;
     // Each loop iteration advances the oscillators by two ticks.
-    const int updateTicks = length * 2;
+    const int UPDATE_TICKS = length * 2;
 
     /* The 8910 has three outputs, each output is the mix of one of the three */
     /* tone generators and of the (single) noise generator. The two are mixed */
@@ -249,9 +292,9 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
     /* Setting the output to 1 is necessary because a disabled channel is locked */
     /* into the ON state (see above); and it has no effect if the volume is 0. */
     /* If the volume is 0, increase the counter, but don't touch the output. */
-    if (this->Regs[AY_ENABLE] & 0x01)
+    if ((this->Regs[AY_ENABLE] & 0x01) != 0U)
     {
-        this->CountA += updateTicks;
+        this->CountA += UPDATE_TICKS;
         this->OutputA = 1;
     }
     else if (this->Regs[AY_AVOL] == 0)
@@ -259,38 +302,40 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
         /* note that I do count += length, NOT count = length + 1. You might think */
         /* it's the same since the volume is 0, but doing the latter could cause */
         /* interferencies when the program is rapidly modulating the volume. */
-        this->CountA += updateTicks;
+        this->CountA += UPDATE_TICKS;
     }
-    if (this->Regs[AY_ENABLE] & 0x02)
+    if ((this->Regs[AY_ENABLE] & 0x02) != 0U)
     {
-        this->CountB += updateTicks;
+        this->CountB += UPDATE_TICKS;
         this->OutputB = 1;
     }
     else if (this->Regs[AY_BVOL] == 0)
     {
-        this->CountB += updateTicks;
+        this->CountB += UPDATE_TICKS;
     }
-    if (this->Regs[AY_ENABLE] & 0x04)
+    if ((this->Regs[AY_ENABLE] & 0x04) != 0U)
     {
-        this->CountC += updateTicks;
+        this->CountC += UPDATE_TICKS;
         this->OutputC = 1;
     }
     else if (this->Regs[AY_CVOL] == 0)
     {
-        this->CountC += updateTicks;
+        this->CountC += UPDATE_TICKS;
     }
 
     /* for the noise channel we must not touch OutputN - it's also not necessary */
     /* since we use outn. */
-    if ((this->Regs[AY_ENABLE] & 0x38) == 0x38) /* all off */
-        this->CountN += updateTicks;
+    if ((this->Regs[AY_ENABLE] & 0x38) == 0x38)
+    { /* all off */
+        this->CountN += UPDATE_TICKS;
+    }
 
     outn = (this->OutputN | this->Regs[AY_ENABLE]);
 
     /* buffering loop */
     while (length > 0)
     {
-        unsigned vol;
+        unsigned vol = 0;
         int left  = 2;
         /* vola, volb and volc keep track of how long each square wave stays */
         /* in the 1 position during the sample period. */
@@ -300,14 +345,23 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
 
         do
         {
-            int nextevent;
+            int nextevent = 0;
 
-            if (this->CountN < left) nextevent = this->CountN;
-            else nextevent = left;
-
-            if (outn & 0x08)
+            if (this->CountN < left)
             {
-                if (this->OutputA) vola += this->CountA;
+                nextevent = this->CountN;
+            }
+            else
+            {
+                nextevent = left;
+            }
+
+            if ((outn & 0x08) != 0)
+            {
+                if (this->OutputA != 0U)
+                {
+                    vola += this->CountA;
+                }
                 this->CountA -= nextevent;
                 /* PeriodA is the half period of the square wave. Here, in each */
                 /* loop I add PeriodA twice, so that at the end of the loop the */
@@ -323,13 +377,19 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                     if (this->CountA > 0)
                     {
                         this->OutputA ^= 1;
-                        if (this->OutputA) vola += this->PeriodA;
+                        if (this->OutputA != 0U)
+                        {
+                            vola += this->PeriodA;
+                        }
                         break;
                     }
                     this->CountA += this->PeriodA;
                     vola += this->PeriodA;
                 }
-                if (this->OutputA) vola -= this->CountA;
+                if (this->OutputA != 0U)
+                {
+                    vola -= this->CountA;
+                }
             }
             else
             {
@@ -346,9 +406,12 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                 }
             }
 
-            if (outn & 0x10)
+            if ((outn & 0x10) != 0)
             {
-                if (this->OutputB) volb += this->CountB;
+                if (this->OutputB != 0U)
+                {
+                    volb += this->CountB;
+                }
                 this->CountB -= nextevent;
                 while (this->CountB <= 0)
                 {
@@ -356,13 +419,19 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                     if (this->CountB > 0)
                     {
                         this->OutputB ^= 1;
-                        if (this->OutputB) volb += this->PeriodB;
+                        if (this->OutputB != 0U)
+                        {
+                            volb += this->PeriodB;
+                        }
                         break;
                     }
                     this->CountB += this->PeriodB;
                     volb += this->PeriodB;
                 }
-                if (this->OutputB) volb -= this->CountB;
+                if (this->OutputB != 0U)
+                {
+                    volb -= this->CountB;
+                }
             }
             else
             {
@@ -379,9 +448,12 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                 }
             }
 
-            if (outn & 0x20)
+            if ((outn & 0x20) != 0)
             {
-                if (this->OutputC) volc += this->CountC;
+                if (this->OutputC != 0U)
+                {
+                    volc += this->CountC;
+                }
                 this->CountC -= nextevent;
                 while (this->CountC <= 0)
                 {
@@ -389,13 +461,19 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                     if (this->CountC > 0)
                     {
                         this->OutputC ^= 1;
-                        if (this->OutputC) volc += this->PeriodC;
+                        if (this->OutputC != 0U)
+                        {
+                            volc += this->PeriodC;
+                        }
                         break;
                     }
                     this->CountC += this->PeriodC;
                     volc += this->PeriodC;
                 }
-                if (this->OutputC) volc -= this->CountC;
+                if (this->OutputC != 0U)
+                {
+                    volc -= this->CountC;
+                }
             }
             else
             {
@@ -416,7 +494,7 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
             if (this->CountN <= 0)
             {
                 /* Is noise output going to change? */
-                if ((this->RNG + 1) & 2)    /* (bit0^bit1)? */
+                if (((this->RNG + 1) & 2) != 0) /* (bit0^bit1)? */
                 {
                     this->OutputN = ~this->OutputN;
                     outn = (this->OutputN | this->Regs[AY_ENABLE]);
@@ -431,7 +509,10 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                 /* bit0, relying on the fact that after three shifts of the */
                 /* register, what now is bit3 will become bit0, and will */
                 /* invert, if necessary, bit14, which previously was bit17. */
-                if (this->RNG & 1) this->RNG ^= 0x24000; /* This version is called the "Galois configuration". */
+                if ((this->RNG & 1) != 0)
+                {
+                    this->RNG ^= 0x24000; /* This version is called the "Galois configuration". */
+                }
                 this->RNG >>= 1;
                 this->CountN += this->PeriodN;
             }
@@ -456,10 +537,12 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                 /* check envelope current position */
                 if (this->CountEnv < 0)
                 {
-                    if (this->Hold)
+                    if (this->Hold != 0U)
                     {
-                        if (this->Alternate)
+                        if (this->Alternate != 0U)
+                        {
                             this->Attack ^= 0x1f;
+                        }
                         this->Holding = 1;
                         this->CountEnv = 0;
                     }
@@ -467,23 +550,37 @@ void CSoundAY::RenderChunk(std::span<uint8_t> stream)
                     {
                         /* if CountEnv has looped an odd number of times (usually 1), */
                         /* invert the output. */
-                        if (this->Alternate && (this->CountEnv & 0x20))
+                        if ((this->Alternate != 0U) && ((this->CountEnv & 0x20) != 0))
+                        {
                             this->Attack ^= 0x1f;
+                        }
 
                         this->CountEnv &= 0x1f;
                     }
                 }
 
-                this->VolE = this->VolTable[this->CountEnv ^ this->Attack];
+                this->VolE = CSoundAY::VolTable[this->CountEnv ^ this->Attack];
                 /* reload volume */
-                if (this->EnvelopeA) this->VolA = this->VolE;
-                if (this->EnvelopeB) this->VolB = this->VolE;
-                if (this->EnvelopeC) this->VolC = this->VolE;
+                if (this->EnvelopeA != 0U)
+                {
+                    this->VolA = this->VolE;
+                }
+                if (this->EnvelopeB != 0U)
+                {
+                    this->VolB = this->VolE;
+                }
+                if (this->EnvelopeC != 0U)
+                {
+                    this->VolC = this->VolE;
+                }
             }
         }
 
-        vol = (vola * this->VolA + volb * this->VolB + volc * this->VolC) / (3 * STEP);
-        if (--length & 1) *(buf1++) = static_cast<uint8_t>(vol >> 8);
+        vol = ((vola * this->VolA) + (volb * this->VolB) + (volc * this->VolC)) / (3 * STEP);
+        if ((--length & 1) != 0)
+        {
+            *(buf1++) = static_cast<uint8_t>(vol >> 8);
+        }
     }
 }
 
@@ -496,7 +593,7 @@ void CSoundAY::BuildMixerTable()
     double out = MAX_OUTPUT;
     for (int i = 31; i > 0; i--)
     {
-        VolTable[i] = static_cast<unsigned>(out + 0.5);    /* round to nearest */
+        VolTable[i] = static_cast<unsigned>(std::lround(out));
         out /= 1.188502227; /* = 10 ^ (1.5/20) = 1.5dB */
     }
     VolTable[0] = 0;

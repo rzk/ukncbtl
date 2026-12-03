@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_FRAMEWORKER_H_INCLUDED
+#define UKNCBTL_EMULATOR_FRAMEWORKER_H_INCLUDED
 #include <condition_variable>
 #include <chrono>
 #include <exception>
@@ -54,9 +55,16 @@ class FrameFailureLatch
 {
 public:
     void Observe(FrameWorker::Outcome outcome) noexcept
-    { if (outcome == FrameWorker::Outcome::failed) failed_ = true; }
+    {
+        if (outcome == FrameWorker::Outcome::failed)
+        {
+            failed_ = true;
+        }
+    }
     void Recovered() noexcept { failed_ = false; }
     [[nodiscard]] bool Failed() const noexcept { return failed_; }
 private:
     bool failed_ = false;
 };
+
+#endif // UKNCBTL_EMULATOR_FRAMEWORKER_H_INCLUDED

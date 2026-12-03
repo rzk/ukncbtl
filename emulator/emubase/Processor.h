@@ -1,4 +1,4 @@
-﻿/*  This file is part of UKNCBTL.
+/*  This file is part of UKNCBTL.
     UKNCBTL is free software: you can redistribute it and/or modify it under the terms
 of the GNU Lesser General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
@@ -10,7 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 /// \file Processor.h  KM1801VM2 processor class
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_PROCESSOR_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_PROCESSOR_H_INCLUDED
 
 #include <limits>
 
@@ -40,10 +41,10 @@ public:  // Constructor / initialization
 
 protected:  // Statics
     using ExecuteMethodRef = void (CProcessor::*)();
-    using ExecuteMethodMap = std::array<ExecuteMethodRef, 1u << 16>;
+    using ExecuteMethodMap = std::array<ExecuteMethodRef, 1U << 16>;
     static const ExecuteMethodMap& ExecutionMethods();
 
-protected:  // Processor state
+    // Processor state
     std::array<wchar_t, 5> m_name{};        ///< Processor name (DO NOT use it inside the processor code!!!)
     uint16_t    m_internalTick = 0;     ///< How many ticks waiting to the end of current instruction
     uint16_t    m_psw = 0777;              ///< Processor Status Word (PSW)
@@ -58,7 +59,7 @@ protected:  // Processor state
     bool        m_ACLOpin = true;          ///< ACLO pin
     bool        m_waitmode = false;         ///< WAIT
 
-protected:  // Current instruction processing
+    // Current instruction processing
     uint16_t    m_instruction = 0;      ///< Curent instruction
     uint16_t    m_instructionpc = 0;    ///< Address of the current instruction
     uint8_t     m_regsrc = 0;           ///< Source register number
@@ -67,7 +68,7 @@ protected:  // Current instruction processing
     uint8_t     m_regdest = 0;          ///< Destination register number
     uint8_t     m_methdest = 0;         ///< Destination address mode
     uint16_t    m_addrdest = 0;         ///< Destination address
-protected:  // Interrupt processing
+    // Interrupt processing
     bool        m_STRTrq = false;           ///< Start interrupt pending
     bool        m_RPLYrq = false;           ///< Hangup interrupt pending
     bool        m_ILLGrq = false;           ///< Illegal instruction interrupt pending
@@ -85,7 +86,7 @@ protected:  // Interrupt processing
     bool        m_ACLOreset = false;        ///< Power fail interrupt request reset
     bool        m_EVNTreset = false;        ///< EVNT interrupt request reset;
     uint8_t     m_VIRQreset = 0;        ///< VIRQ request reset for given device
-protected:
+
     CMemoryController* m_pMemoryController = nullptr;
     INSTRUCTIONCALLBACK m_pInstructionCallback = nullptr;  ///< Called before each instruction execution, nullptr = off
     INTERRUPTCALLBACK m_pInterruptCallback = nullptr;      ///< Called when an interrupt is taken, nullptr = off
@@ -98,7 +99,7 @@ public:
     CMemoryController* GetMemoryController() { return m_pMemoryController; }
     const CMemoryController* GetMemoryControllerConst() const { return m_pMemoryController; }
 
-public:  // Register control
+    // Register control
     uint16_t    GetPSW() const { return m_psw; }  ///< Get the processor status word register value
     uint16_t    GetCPSW() const { return m_savepsw; }
     uint8_t     GetLPSW() const { return static_cast<uint8_t>(m_psw & 0xff); }  ///< Get PSW lower byte
@@ -116,24 +117,34 @@ public:  // Register control
     void        SetPC(uint16_t word);
     void        SetCPC(uint16_t word) { m_savepc = word; }
 
-public:  // PSW bits control
+    // PSW bits control
     void        SetC(bool bFlag);
-    uint16_t    GetC() const { return (m_psw & PSW_C) != 0; }
+    uint16_t    GetC() const {
+        return static_cast<uint16_t>((m_psw & PSW_C) != 0);
+    }
     void        SetV(bool bFlag);
-    uint16_t    GetV() const { return (m_psw & PSW_V) != 0; }
+    uint16_t    GetV() const {
+        return static_cast<uint16_t>((m_psw & PSW_V) != 0);
+    }
     void        SetN(bool bFlag);
-    uint16_t    GetN() const { return (m_psw & PSW_N) != 0; }
+    uint16_t    GetN() const {
+        return static_cast<uint16_t>((m_psw & PSW_N) != 0);
+    }
     void        SetZ(bool bFlag);
-    uint16_t    GetZ() const { return (m_psw & PSW_Z) != 0; }
+    uint16_t    GetZ() const {
+        return static_cast<uint16_t>((m_psw & PSW_Z) != 0);
+    }
     void        SetHALT(bool bFlag);
-    uint16_t    GetHALT() const { return (m_psw & PSW_HALT) != 0; }
+    uint16_t    GetHALT() const {
+        return static_cast<uint16_t>((m_psw & PSW_HALT) != 0);
+    }
 
-public:  // Processor state
+    // Processor state
     /// \brief "Processor stopped" flag
     bool        IsStopped() const { return m_okStopped; }
     /// \brief HALT flag (true - HALT mode, false - USER mode)
     bool        IsHaltMode() const { return ((m_psw & 0400) != 0); }
-public:  // Processor control
+    // Processor control
     void        TickEVNT();  ///< EVNT signal
     /// \brief External interrupt via VIRQ signal
     void        InterruptVIRQ(int que, uint16_t interrupt);
@@ -150,21 +161,25 @@ public:  // Processor control
     void        SetInstructionCallback(INSTRUCTIONCALLBACK callback)
     { m_pInstructionCallback = callback; m_instructionContextCallback = nullptr; m_instructionContext = nullptr; }
     void        SetInstructionCallbackWithContext(INSTRUCTIONCONTEXTCALLBACK callback, void* context)
-    { m_pInstructionCallback = nullptr; m_instructionContextCallback = callback; m_instructionContext = callback ? context : nullptr; }
+    { m_pInstructionCallback = nullptr; m_instructionContextCallback = callback;
+        m_instructionContext = (callback != nullptr) ? context : nullptr;
+    }
     /// \brief Assign callback for interrupts, nullptr to remove
     void        SetInterruptCallback(INTERRUPTCALLBACK callback)
     { m_pInterruptCallback = callback; m_interruptContextCallback = nullptr; m_interruptContext = nullptr; }
     void        SetInterruptCallbackWithContext(INTERRUPTCONTEXTCALLBACK callback, void* context)
-    { m_pInterruptCallback = nullptr; m_interruptContextCallback = callback; m_interruptContext = callback ? context : nullptr; }
+    { m_pInterruptCallback = nullptr; m_interruptContextCallback = callback;
+        m_interruptContext = (callback != nullptr) ? context : nullptr;
+    }
 
-public:  // Saving/loading emulator status (pImage addresses up to 32 bytes)
+    // Saving/loading emulator status (pImage addresses up to 32 bytes)
     void        SaveToImage(std::span<uint8_t, 64> image) const;
     void        LoadFromImage(std::span<const uint8_t, 64> image);
 
 protected:  // Implementation
     void        FetchInstruction();      ///< Read next instruction
     void        TranslateInstruction();  ///< Execute the instruction
-protected:  // Implementation - memory access
+    // Implementation - memory access
     /// \brief Read word from the bus for execution
     uint16_t    GetWordExec(uint16_t address) { return m_pMemoryController->GetWord(address, IsHaltMode(), true); }
     /// \brief Read word from the bus
@@ -173,7 +188,7 @@ protected:  // Implementation - memory access
     uint8_t     GetByte(uint16_t address) { return m_pMemoryController->GetByte(address, IsHaltMode()); }
     void        SetByte(uint16_t address, uint8_t byte) { m_pMemoryController->SetByte(address, IsHaltMode(), byte); }
 
-protected:  // PSW bits calculations
+    // PSW bits calculations
     bool static CheckForNegative(uint8_t byte) { return (byte & 0200) != 0; }
     bool static CheckForNegative(uint16_t word) { return (word & 0100000) != 0; }
     bool static CheckForZero(uint8_t byte) { return byte == 0; }
@@ -187,7 +202,7 @@ protected:  // PSW bits calculations
     bool static CheckSubForCarry(uint8_t a, uint8_t b);
     bool static CheckSubForCarry(uint16_t a, uint16_t b);
 
-protected:  // Implementation - instruction execution
+    // Implementation - instruction execution
     // No fields
     uint16_t    GetWordAddr (uint8_t meth, uint8_t reg);
     uint16_t    GetByteAddr (uint8_t meth, uint8_t reg);
@@ -297,59 +312,124 @@ protected:  // Implementation - instruction execution
 inline void CProcessor::SetPSW(uint16_t word)
 {
     m_psw = word & 0777;
-    if ((m_psw & 0600) != 0600) m_savepsw = m_psw;
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepsw = m_psw;
+    }
 }
 inline void CProcessor::SetLPSW(uint8_t byte)
 {
     m_psw = (m_psw & 0xFF00) | static_cast<uint16_t>(byte);
-    if ((m_psw & 0600) != 0600) m_savepsw = m_psw;
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepsw = m_psw;
+    }
 }
 inline void CProcessor::SetReg(int regno, uint16_t word)
 {
     m_R[regno] = word;
-    if ((regno == 7) && ((m_psw & 0600) != 0600)) m_savepc = word;
+    if ((regno == 7) && ((m_psw & 0600) != 0600))
+    {
+        m_savepc = word;
+    }
 }
 inline void CProcessor::SetLReg(int regno, uint8_t byte)
 {
     m_R[regno] = (m_R[regno] & 0xFF00) | static_cast<uint16_t>(byte);
-    if ((regno == 7) && ((m_psw & 0600) != 0600)) m_savepc = m_R[7];
+    if ((regno == 7) && ((m_psw & 0600) != 0600))
+    {
+        m_savepc = m_R[7];
+    }
 }
 inline void CProcessor::SetPC(uint16_t word)
 {
     m_R[7] = word;
-    if ((m_psw & 0600) != 0600) m_savepc = word;
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepc = word;
+    }
 }
 
 // PSW bits control - implementation
 inline void CProcessor::SetC (bool bFlag)
 {
-    if (bFlag) m_psw |= PSW_C; else m_psw &= ~PSW_C;
-    if ((m_psw & 0600) != 0600) m_savepsw = m_psw;
+    if (bFlag)
+    {
+        m_psw |= PSW_C;
+    }
+    else
+    {
+        m_psw &= ~PSW_C;
+    }
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepsw = m_psw;
+    }
 }
 inline void CProcessor::SetV (bool bFlag)
 {
-    if (bFlag) m_psw |= PSW_V; else m_psw &= ~PSW_V;
-    if ((m_psw & 0600) != 0600) m_savepsw = m_psw;
+    if (bFlag)
+    {
+        m_psw |= PSW_V;
+    }
+    else
+    {
+        m_psw &= ~PSW_V;
+    }
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepsw = m_psw;
+    }
 }
 inline void CProcessor::SetN (bool bFlag)
 {
-    if (bFlag) m_psw |= PSW_N; else m_psw &= ~PSW_N;
-    if ((m_psw & 0600) != 0600) m_savepsw = m_psw;
+    if (bFlag)
+    {
+        m_psw |= PSW_N;
+    }
+    else
+    {
+        m_psw &= ~PSW_N;
+    }
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepsw = m_psw;
+    }
 }
 inline void CProcessor::SetZ (bool bFlag)
 {
-    if (bFlag) m_psw |= PSW_Z; else m_psw &= ~PSW_Z;
-    if ((m_psw & 0600) != 0600) m_savepsw = m_psw;
+    if (bFlag)
+    {
+        m_psw |= PSW_Z;
+    }
+    else
+    {
+        m_psw &= ~PSW_Z;
+    }
+    if ((m_psw & 0600) != 0600)
+    {
+        m_savepsw = m_psw;
+    }
 }
 
 inline void CProcessor::SetHALT (bool bFlag)
 {
-    if (bFlag) m_psw |= PSW_HALT; else m_psw &= ~PSW_HALT;
+    if (bFlag)
+    {
+        m_psw |= PSW_HALT;
+    }
+    else
+    {
+        m_psw &= ~PSW_HALT;
+    }
 }
 
 inline void CProcessor::InterruptVIRQ(int que, uint16_t interrupt)
 {
-    if (m_okStopped) return;  // Processor is stopped - nothing to do
+    if (m_okStopped)
+    {
+        return; // Processor is stopped - nothing to do
+    }
     m_virq[que] = interrupt;
 }
 
@@ -400,3 +480,5 @@ inline bool CProcessor::CheckSubForCarry (uint16_t a, uint16_t b)
 
 
 //////////////////////////////////////////////////////////////////////
+
+#endif // UKNCBTL_EMULATOR_EMUBASE_PROCESSOR_H_INCLUDED

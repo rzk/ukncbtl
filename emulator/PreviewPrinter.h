@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_PREVIEWPRINTER_H_INCLUDED
+#define UKNCBTL_EMULATOR_PREVIEWPRINTER_H_INCLUDED
 #include "PrinterOutput.h"
 #include <array>
 #include <filesystem>
@@ -43,3 +44,5 @@ private:
     std::unique_ptr<FrameWorker> writer_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_PREVIEWPRINTER_H_INCLUDED

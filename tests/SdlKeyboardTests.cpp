@@ -5,15 +5,23 @@
 #include "emubase/Emubase.h"
 #include <gtest/gtest.h>
 #include <array>
+#include <algorithm>
+#include <cstdint>
+#include <string_view>
+#include <utility>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 TEST(SdlKeyboard, MatchesLegacyAlphabetDigitsAndKeypadInBothModes)
 {
     for (bool latin : {false, true})
     {
         for (int i = 0; i < 26; ++i)
+        {
             EXPECT_EQ(sdl_keyboard::Map(static_cast<SDL_Scancode>(SDL_SCANCODE_A + i), latin), input::MapKey('A' + i, latin));
+        }
         for (int i = 0; i < 9; ++i)
         {
             EXPECT_EQ(sdl_keyboard::Map(static_cast<SDL_Scancode>(SDL_SCANCODE_1 + i), latin), input::MapKey('1' + i, latin));
@@ -31,7 +39,7 @@ TEST(SdlKeyboard, MatchesLegacyAlphabetDigitsAndKeypadInBothModes)
 
 TEST(SdlKeyboard, MatchesLegacyFunctionNavigationAndPunctuationMappings)
 {
-    constexpr std::array cases{
+    constexpr std::array CASES{
         std::pair{SDL_SCANCODE_BACKSPACE, 0x08}, std::pair{SDL_SCANCODE_TAB, 0x09},
         std::pair{SDL_SCANCODE_ESCAPE, 0x1b}, std::pair{SDL_SCANCODE_SPACE, 0x20},
         std::pair{SDL_SCANCODE_CAPSLOCK, 0x14}, std::pair{SDL_SCANCODE_APPLICATION, 0x5d},
@@ -50,10 +58,14 @@ TEST(SdlKeyboard, MatchesLegacyFunctionNavigationAndPunctuationMappings)
         std::pair{SDL_SCANCODE_APOSTROPHE, 0xde}};
     for (bool latin : {false, true})
     {
-        for (const auto [key, legacy] : cases)
-            EXPECT_EQ(sdl_keyboard::Map(key, latin), input::MapKey(legacy, latin)) << static_cast<int>(key);
+        for (const auto [KEY, LEGACY] : CASES)
+        {
+            EXPECT_EQ(sdl_keyboard::Map(KEY, latin), input::MapKey(LEGACY, latin)) << static_cast<int>(KEY);
+        }
         for (int i = 0; i < 12; ++i)
+        {
             EXPECT_EQ(sdl_keyboard::Map(static_cast<SDL_Scancode>(SDL_SCANCODE_F1 + i), latin), input::MapKey(0x70 + i, latin));
+        }
     }
 }
 
@@ -74,36 +86,36 @@ TEST(SdlKeyboard, TracksLayoutAtKeyDownAndIgnoresRepeatsAndCapture)
 
 TEST(SdlKeyboard, RussianLegendsMatchPhysicalKeyboardMapping)
 {
-    constexpr std::array<std::u8string_view, 26> russian{
+    constexpr std::array<std::u8string_view, 26> RUSSIAN{
         u8"\u0424",u8"\u0418",u8"\u0421",u8"\u0412",u8"\u0423",u8"\u0410",u8"\u041f",u8"\u0420",
         u8"\u0428",u8"\u041e",u8"\u041b",u8"\u0414",u8"\u042c",u8"\u0422",u8"\u0429",u8"\u0417",
         u8"\u0419",u8"\u041a",u8"\u042b",u8"\u0415",u8"\u0413",u8"\u041c",u8"\u0426",u8"\u0427",
         u8"\u041d",u8"\u042f"};
-    for (int index = 0; index < static_cast<int>(russian.size()); ++index)
+    for (int index = 0; index < static_cast<int>(RUSSIAN.size()); ++index)
     {
-        const auto scan = sdl_keyboard::Map(static_cast<SDL_Scancode>(SDL_SCANCODE_A + index), false);
-        const auto keys = virtual_keyboard::Keys();
-        const auto found = std::ranges::find_if(keys, [scan](const auto& key) { return key.scan == scan; });
-        ASSERT_NE(found, keys.end()) << index;
-        const auto expected = russian[index];
-        EXPECT_EQ(virtual_keyboard::Label(*found, virtual_keyboard::Legend::cyrillic),
-            std::string(reinterpret_cast<const char*>(expected.data()), expected.size())) << index;
+        const auto SCAN = sdl_keyboard::Map(static_cast<SDL_Scancode>(SDL_SCANCODE_A + index), false);
+        const auto KEYS = virtual_keyboard::Keys();
+        const auto FOUND = std::ranges::find_if(KEYS, [SCAN](const auto& key) { return key.scan == SCAN; });
+        ASSERT_NE(FOUND, KEYS.end()) << index;
+        const auto EXPECTED = RUSSIAN[index];
+        EXPECT_EQ(virtual_keyboard::Label(*FOUND, virtual_keyboard::Legend::cyrillic),
+            std::string(reinterpret_cast<const char*>(EXPECTED.data()), EXPECTED.size())) << index;
     }
-    constexpr std::array punctuation{
+    constexpr std::array PUNCTUATION{
         std::pair{SDL_SCANCODE_LEFTBRACKET, std::u8string_view{u8"\u0425"}},
         std::pair{SDL_SCANCODE_RIGHTBRACKET, std::u8string_view{u8"\u042a"}},
         std::pair{SDL_SCANCODE_SEMICOLON, std::u8string_view{u8"\u0416"}},
         std::pair{SDL_SCANCODE_APOSTROPHE, std::u8string_view{u8"\u042d"}},
         std::pair{SDL_SCANCODE_COMMA, std::u8string_view{u8"\u0411"}},
         std::pair{SDL_SCANCODE_PERIOD, std::u8string_view{u8"\u042e"}}};
-    for (const auto& [key, expected] : punctuation)
+    for (const auto& [KEY, EXPECTED] : PUNCTUATION)
     {
-        const auto scan = sdl_keyboard::Map(key, false);
-        const auto keys = virtual_keyboard::Keys();
-        const auto found = std::ranges::find_if(keys, [scan](const auto& candidate) { return candidate.scan == scan; });
-        ASSERT_NE(found, keys.end());
-        EXPECT_EQ(virtual_keyboard::Label(*found, virtual_keyboard::Legend::cyrillic),
-            std::string(reinterpret_cast<const char*>(expected.data()), expected.size()));
+        const auto SCAN = sdl_keyboard::Map(KEY, false);
+        const auto KEYS = virtual_keyboard::Keys();
+        const auto FOUND = std::ranges::find_if(KEYS, [SCAN](const auto& candidate) { return candidate.scan == SCAN; });
+        ASSERT_NE(FOUND, KEYS.end());
+        EXPECT_EQ(virtual_keyboard::Label(*FOUND, virtual_keyboard::Legend::cyrillic),
+            std::string(reinterpret_cast<const char*>(EXPECTED.data()), EXPECTED.size()));
     }
 }
 
@@ -122,11 +134,11 @@ TEST(SdlKeyboard, MergesVirtualAndPhysicalKeyOwnership)
 {
     using sdl_keyboard::Source;
     sdl_keyboard::Merge merge;
-    auto event = merge.Transition(Source::physical, {0105, true});
+    auto event = merge.Transition(Source::physical, {.scan = 0105, .pressed = true});
     ASSERT_TRUE(event); EXPECT_TRUE(event->pressed);
     EXPECT_FALSE(merge.Transition(Source::virtualKey, {0105, true}));
     EXPECT_FALSE(merge.Transition(Source::physical, {0105, false}));
-    event = merge.Transition(Source::virtualKey, {0105, false});
+    event = merge.Transition(Source::virtualKey, {.scan = 0105, .pressed = false});
     ASSERT_TRUE(event); EXPECT_FALSE(event->pressed);
     EXPECT_FALSE(merge.Transition(Source::virtualKey, {0105, false}));
     ASSERT_TRUE(merge.Transition(Source::virtualKey, {0072, true}));
@@ -143,14 +155,16 @@ TEST(SdlKeyboard, VirtualTransitionsAreDeliveredAcrossEmulatedFrames)
     CMotherboard board;
     board.Reset();
     for (int column = 0; column < 8; ++column)
+    {
         board.KeyboardEvent(static_cast<std::uint8_t>((column << 4) | 3), false);
+    }
     board.GetCPU()->SetDCLOPin(true); board.GetPPU()->SetDCLOPin(true);
     sdl_keyboard::Merge merge;
     sdl_keyboard::Delivery delivery;
-    const auto press = merge.Transition(sdl_keyboard::Source::virtualKey, {0072, true});
-    const auto release = merge.Transition(sdl_keyboard::Source::virtualKey, {0072, false});
-    ASSERT_TRUE(press); ASSERT_TRUE(release);
-    delivery.Push(*press); delivery.Push(*release);
+    const auto PRESS = merge.Transition(sdl_keyboard::Source::virtualKey, {.scan = 0072, .pressed = true});
+    const auto RELEASE = merge.Transition(sdl_keyboard::Source::virtualKey, {.scan = 0072, .pressed = false});
+    ASSERT_TRUE(PRESS); ASSERT_TRUE(RELEASE);
+    delivery.Push(*PRESS); delivery.Push(*RELEASE);
     auto next = delivery.Next();
     ASSERT_TRUE(next); board.KeyboardEvent(next->scan, next->pressed);
     ASSERT_TRUE(board.SystemFrame());
@@ -167,10 +181,10 @@ TEST(SdlKeyboard, ReleasesAllOnFocusLossAndCanRestart)
     ASSERT_TRUE(keyboard.Transition(SDL_SCANCODE_A, true, false, false, true));
     ASSERT_TRUE(keyboard.Transition(SDL_SCANCODE_LSHIFT, true, false, false, true));
     EXPECT_FALSE(keyboard.Transition(SDL_SCANCODE_RSHIFT, true, false, false, true));
-    const auto releases = keyboard.ReleaseAll();
-    ASSERT_EQ(releases.size(), 2u);
-    EXPECT_EQ(releases[0].scan, 0072); EXPECT_FALSE(releases[0].pressed);
-    EXPECT_EQ(releases[1].scan, 0105); EXPECT_FALSE(releases[1].pressed);
+    const auto RELEASES = keyboard.ReleaseAll();
+    ASSERT_EQ(RELEASES.size(), 2U);
+    EXPECT_EQ(RELEASES[0].scan, 0072); EXPECT_FALSE(RELEASES[0].pressed);
+    EXPECT_EQ(RELEASES[1].scan, 0105); EXPECT_FALSE(RELEASES[1].pressed);
     EXPECT_TRUE(keyboard.ReleaseAll().empty());
     EXPECT_FALSE(keyboard.Transition(SDL_SCANCODE_RSHIFT, false, false, false, false));
     EXPECT_TRUE(keyboard.Transition(SDL_SCANCODE_A, true, false, false, false));
@@ -184,18 +198,20 @@ TEST(SdlKeyboard, MappedTransitionsReachMotherboardKeyboard)
         CMotherboard board;
         board.Reset();
         for (int column = 0; column < 8; ++column)
+        {
             board.KeyboardEvent(static_cast<std::uint8_t>((column << 4) | 3), false);
+        }
         board.GetCPU()->SetDCLOPin(true);
         board.GetPPU()->SetDCLOPin(true);
         sdl_keyboard::Keyboard keyboard;
-        const auto press = keyboard.Transition(SDL_SCANCODE_A, true, false, false, true);
-        ASSERT_TRUE(press);
-        board.KeyboardEvent(press->scan, press->pressed);
+        const auto PRESS = keyboard.Transition(SDL_SCANCODE_A, true, false, false, true);
+        ASSERT_TRUE(PRESS);
+        board.KeyboardEvent(PRESS->scan, PRESS->pressed);
         ASSERT_TRUE(board.SystemFrame());
         EXPECT_EQ(board.GetPPUMemoryController()->GetWord(0177702, false, false), 0072);
-        const auto release = keyboard.Transition(SDL_SCANCODE_A, false, false, false, false);
-        ASSERT_TRUE(release);
-        board.KeyboardEvent(release->scan, release->pressed);
+        const auto RELEASE = keyboard.Transition(SDL_SCANCODE_A, false, false, false, false);
+        ASSERT_TRUE(RELEASE);
+        board.KeyboardEvent(RELEASE->scan, RELEASE->pressed);
         ASSERT_TRUE(board.SystemFrame());
         EXPECT_EQ(board.GetPPUMemoryController()->GetWord(0177702, false, false), 0212);
     }
@@ -205,22 +221,22 @@ TEST(SdlKeyboard, DeliveryPreservesShortPressesAndReleasesOnlyDeliveredKeysOnRes
 {
     sdl_keyboard::Keyboard keyboard;
     sdl_keyboard::Delivery delivery;
-    const auto press = keyboard.Transition(SDL_SCANCODE_A, true, false, false, true);
-    const auto release = keyboard.Transition(SDL_SCANCODE_A, false, false, false, true);
-    ASSERT_TRUE(press); ASSERT_TRUE(release);
-    delivery.Push(*press);
-    delivery.Push(*release);
+    const auto PRESS = keyboard.Transition(SDL_SCANCODE_A, true, false, false, true);
+    const auto RELEASE = keyboard.Transition(SDL_SCANCODE_A, false, false, false, true);
+    ASSERT_TRUE(PRESS); ASSERT_TRUE(RELEASE);
+    delivery.Push(*PRESS);
+    delivery.Push(*RELEASE);
     auto event = delivery.Next();
     ASSERT_TRUE(event); EXPECT_TRUE(event->pressed); EXPECT_EQ(event->scan, 0072);
     event = delivery.Next();
     ASSERT_TRUE(event); EXPECT_FALSE(event->pressed); EXPECT_EQ(event->scan, 0072);
     EXPECT_FALSE(delivery.Next());
-    delivery.Push({0105, true});
-    delivery.Push({0072, true});
+    delivery.Push({.scan = 0105, .pressed = true});
+    delivery.Push({.scan = 0072, .pressed = true});
     ASSERT_TRUE(delivery.Next());
-    const auto releases = delivery.Reset();
-    ASSERT_EQ(releases.size(), 1u);
-    EXPECT_EQ(releases[0].scan, 0105); EXPECT_FALSE(releases[0].pressed);
+    const auto RELEASES = delivery.Reset();
+    ASSERT_EQ(RELEASES.size(), 1U);
+    EXPECT_EQ(RELEASES[0].scan, 0105); EXPECT_FALSE(RELEASES[0].pressed);
     EXPECT_FALSE(delivery.Next());
     EXPECT_TRUE(delivery.Reset().empty());
 }

@@ -5,28 +5,38 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 
 
 static uint64_t DisassemblyHash()
 {
-    uint64_t hash = 14695981039346656037ull;
-    const auto add = [&hash](uint16_t value) {
-        hash = (hash ^ (value & 0xff)) * 1099511628211ull;
-        hash = (hash ^ (value >> 8)) * 1099511628211ull;
+    uint64_t hash = 14695981039346656037ULL;
+    const auto ADD = [&hash](uint16_t value) {
+        hash = (hash ^ (value & 0xff)) * 1099511628211ULL;
+        hash = (hash ^ (value >> 8)) * 1099511628211ULL;
     };
     for (const auto& fixture : std::array<std::array<uint16_t, 3>, 2>{{
             {01000, 012345, 065432}, {0177776, 0177777, 0100000}}})
     {
         for (uint32_t opcode = 0; opcode <= 0xffff; ++opcode)
         {
-            const std::array<uint16_t, 3> words{static_cast<uint16_t>(opcode), fixture[1], fixture[2]};
-            const auto decoded = DisassembleInstruction(words, fixture[0]);
-            if (!decoded) std::abort();
-            add(decoded->length);
-            for (const auto ch : decoded->mnemonic) add(static_cast<uint16_t>(ch));
-            add(0);
-            for (const auto ch : decoded->argument) add(static_cast<uint16_t>(ch));
-            add(0);
+            const std::array<uint16_t, 3> WORDS{static_cast<uint16_t>(opcode), fixture[1], fixture[2]};
+            const auto DECODED = DisassembleInstruction(WORDS, fixture[0]);
+            if (!DECODED)
+            {
+                std::abort();
+            }
+            ADD(DECODED->length);
+            for (const auto CH : DECODED->mnemonic)
+            {
+                ADD(static_cast<uint16_t>(CH));
+            }
+            ADD(0);
+            for (const auto CH : DECODED->argument)
+            {
+                ADD(static_cast<uint16_t>(CH));
+            }
+            ADD(0);
         }
     }
     return hash;
@@ -34,51 +44,68 @@ static uint64_t DisassemblyHash()
 
 static uint64_t HintHash()
 {
-    uint64_t hash = 14695981039346656037ull;
-    const auto add = [&hash](uint16_t value) {
-        hash = (hash ^ (value & 0xff)) * 1099511628211ull;
-        hash = (hash ^ (value >> 8)) * 1099511628211ull;
+    uint64_t hash = 14695981039346656037ULL;
+    const auto ADD = [&hash](uint16_t value) {
+        hash = (hash ^ (value & 0xff)) * 1099511628211ULL;
+        hash = (hash ^ (value >> 8)) * 1099511628211ULL;
     };
-    const auto addText = [&add](const std::wstring& value) {
-        for (const auto ch : value) add(static_cast<uint16_t>(ch));
-        add(0);
+    const auto ADD_TEXT = [&ADD](const std::wstring& value) {
+        for (const auto CH : value)
+        {
+            ADD(static_cast<uint16_t>(CH));
+        }
+        ADD(0);
     };
     CMotherboard board;
     board.Reset();
     CProcessor& cpu = *board.GetCPU();
     auto& memory = *board.GetCPUMemoryController();
-    for (int i = 0; i < 6; ++i) cpu.SetReg(i, static_cast<uint16_t>(0400 + i * 0100));
+    for (int i = 0; i < 6; ++i)
+    {
+        cpu.SetReg(i, static_cast<uint16_t>(0400 + (i * 0100)));
+    }
     cpu.SetSP(02000);
     cpu.SetPC(01000);
     cpu.SetCPC(01234);
     cpu.SetCPSW(07654);
     for (uint16_t address = 0400; address < 03000; address += 2)
-        board.SetRAMWord(0, address, static_cast<uint16_t>(address ^ 012345));
-
-    for (const auto psw : std::array<uint16_t, 2>{0, 0417})
     {
-        cpu.SetPSW(psw);
+        board.SetRAMWord(0, address, static_cast<uint16_t>(address ^ 012345));
+    }
+
+    for (const auto PSW : std::array<uint16_t, 2>{0, 0417})
+    {
+        cpu.SetPSW(PSW);
         for (uint32_t opcode = 0; opcode <= 0xffff; ++opcode)
         {
-            const std::array<uint16_t, 3> words{static_cast<uint16_t>(opcode), 01234, 05670};
-            const auto hint = Disasm_GetHint(words, cpu, memory);
-            add(static_cast<uint16_t>(hint.count)); add(hint.isJump); add(hint.jumpPredict);
-            for (const auto& line : hint.lines) addText(line);
-            const auto instruction = Disasm_GetInstructionHint(words, cpu, memory);
-            add(static_cast<uint16_t>(instruction.count));
-            for (const auto& line : instruction.lines) addText(line);
-            const auto jump = Disasm_GetJumpConditionHint(words, cpu, memory);
-            add(jump.predict); addText(jump.text);
+            const std::array<uint16_t, 3> WORDS{static_cast<uint16_t>(opcode), 01234, 05670};
+            const auto HINT = Disasm_GetHint(WORDS, cpu, memory);
+            ADD(static_cast<uint16_t>(HINT.count));
+            ADD(static_cast<uint16_t>(HINT.isJump));
+            ADD(static_cast<uint16_t>(HINT.jumpPredict));
+            for (const auto& line : HINT.lines)
+            {
+                ADD_TEXT(line);
+            }
+            const auto INSTRUCTION = Disasm_GetInstructionHint(WORDS, cpu, memory);
+            ADD(static_cast<uint16_t>(INSTRUCTION.count));
+            for (const auto& line : INSTRUCTION.lines)
+            {
+                ADD_TEXT(line);
+            }
+            const auto JUMP = Disasm_GetJumpConditionHint(WORDS, cpu, memory);
+            ADD(static_cast<uint16_t>(JUMP.predict));
+            ADD_TEXT(JUMP.text);
         }
     }
     return hash;
 }
 TEST(DisasmCorpusTests, EveryOpcodeMatchesDisassemblyBaseline)
 {
-    EXPECT_EQ(0x1d71c2c39c45930cull,DisassemblyHash());
+    EXPECT_EQ(0x1d71c2c39c45930cULL, DisassemblyHash());
 }
 TEST(DisasmCorpusTests, EveryOpcodeMatchesHintBaseline)
 {
-    const auto hash=HintHash();
-    EXPECT_EQ(0xe2a07d058b2a589dull,hash);
+    const auto HASH=HintHash();
+    EXPECT_EQ(0xe2a07d058b2a589dULL, HASH);
 }

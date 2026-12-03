@@ -1,10 +1,16 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "AsyncSubtitles.h"
 #include <utility>
+#include <expected>
+#include <filesystem>
+#include <optional>
 
 bool subtitles::AsyncLoad::Start(std::filesystem::path path)
 {
-    if (Pending() || path.empty()) return false;
+    if (Pending() || path.empty())
+    {
+        return false;
+    }
     try
     {
         path_ = std::move(path);
@@ -21,16 +27,21 @@ bool subtitles::AsyncLoad::Start(std::filesystem::path path)
 std::optional<subtitles::AsyncLoad::Result> subtitles::AsyncLoad::Poll()
 {
     if (!result_.Ready())
+    {
         return std::nullopt;
+    }
     return Finish();
 }
 
 std::optional<subtitles::AsyncLoad::Result> subtitles::AsyncLoad::Finish()
 {
-    if (!Pending()) return std::nullopt;
+    if (!Pending())
+    {
+        return std::nullopt;
+    }
     auto items = result_.Take();
     auto path = std::move(path_);
     path_.clear();
-    const bool cancelled = std::exchange(cancelled_, false);
-    return Result{std::move(path), cancelled, std::move(items)};
+    const bool CANCELLED = std::exchange(cancelled_, false);
+    return Result{.path = std::move(path), .cancelled = CANCELLED, .items = std::move(items)};
 }

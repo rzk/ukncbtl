@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include <cstdint>
+#include <span>
 
 
 namespace {
@@ -12,30 +14,30 @@ using CoreSmokeTests = testing::Test;
 
 TEST_F(CoreSmokeTests, DisassemblesThreeWordInstruction)
 {
-    const std::array<uint16_t, 3> instruction{0012761, 1, 2};
-    const auto decoded = DisassembleInstruction(instruction, 01000);
-    ASSERT_TRUE(decoded);
-    EXPECT_EQ(decoded->length, 3);
-    EXPECT_EQ(decoded->mnemonic, L"MOV");
-    EXPECT_EQ(decoded->argument, L"#000001, 000002(R1)");
+    const std::array<uint16_t, 3> INSTRUCTION{0012761, 1, 2};
+    const auto DECODED = DisassembleInstruction(INSTRUCTION, 01000);
+    ASSERT_TRUE(DECODED);
+    EXPECT_EQ(DECODED->length, 3);
+    EXPECT_EQ(DECODED->mnemonic, L"MOV");
+    EXPECT_EQ(DECODED->argument, L"#000001, 000002(R1)");
 }
 
 TEST_F(CoreSmokeTests, DisassemblerRejectsEmptyAndPadsTruncatedSpans)
 {
     EXPECT_FALSE(DisassembleInstruction({}, 01000));
-    const std::array<uint16_t, 1> instruction{0012761};
-    const auto decoded = DisassembleInstruction(instruction, 01000);
-    ASSERT_TRUE(decoded);
-    EXPECT_EQ(decoded->length, 3);
-    EXPECT_EQ(decoded->argument, L"#000000, 000000(R1)");
+    const std::array<uint16_t, 1> INSTRUCTION{0012761};
+    const auto DECODED = DisassembleInstruction(INSTRUCTION, 01000);
+    ASSERT_TRUE(DECODED);
+    EXPECT_EQ(DECODED->length, 3);
+    EXPECT_EQ(DECODED->argument, L"#000000, 000000(R1)");
 }
 
 TEST_F(CoreSmokeTests, JumpRequiresOperandAndRecognizesSelfTarget)
 {
-    const std::array<uint16_t, 1> incomplete{0000137};
-    EXPECT_FALSE(Disasm_CheckForJump(incomplete, 01000));
-    const std::array<uint16_t, 2> complete{0000137, 01000};
-    EXPECT_EQ(Disasm_CheckForJump(complete, 01000), 0);
+    const std::array<uint16_t, 1> INCOMPLETE{0000137};
+    EXPECT_FALSE(Disasm_CheckForJump(INCOMPLETE, 01000));
+    const std::array<uint16_t, 2> COMPLETE{0000137, 01000};
+    EXPECT_EQ(Disasm_CheckForJump(COMPLETE, 01000), 0);
 }
 
 TEST_F(CoreSmokeTests, LastRamWordAlignsAndStoresLittleEndianBytes)
@@ -66,7 +68,10 @@ TEST_F(CoreSmokeTests, UnalignedSnapshotPreservesHeaderGuardsAndRoundTrips)
     EXPECT_EQ(snapshot[1 + 224 + 5], 0xab);
     EXPECT_EQ(snapshot[1 + 288], 0123);
     EXPECT_EQ(snapshot[1 + 289], 0);
-    for (size_t i = 1; i <= 32; ++i) EXPECT_EQ(snapshot[i], 0xcc) << i;
+    for (size_t i = 1; i <= 32; ++i)
+    {
+        EXPECT_EQ(snapshot[i], 0xcc) << i;
+    }
     CMotherboard restored;
     restored.Reset();
     restored.LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE>{snapshot.data() + 1, UKNCIMAGE_SIZE});
@@ -74,9 +79,9 @@ TEST_F(CoreSmokeTests, UnalignedSnapshotPreservesHeaderGuardsAndRoundTrips)
     EXPECT_EQ(restored.GetPPU()->GetReg(1), 0xabcd);
     EXPECT_EQ(restored.GetCPUMemoryController()->GetWord(0176640, false, false), 0123);
     EXPECT_EQ(restored.GetRAMWord(0, 0xfffe), 0x1234);
-    std::vector<uint8_t> savedAgain(UKNCIMAGE_SIZE + 2, 0xcc);
-    restored.SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE>{savedAgain.data() + 1, UKNCIMAGE_SIZE});
-    EXPECT_EQ(savedAgain, snapshot);
+    std::vector<uint8_t> saved_again(UKNCIMAGE_SIZE + 2, 0xcc);
+    restored.SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE>{saved_again.data() + 1, UKNCIMAGE_SIZE});
+    EXPECT_EQ(saved_again, snapshot);
 }
 
 TEST_F(CoreSmokeTests, FailedHardDriveAttachLeavesSlotEmpty)
@@ -91,12 +96,18 @@ TEST_F(CoreSmokeTests, BusDeviceListsAreCompleteAndNonNull)
 {
     CMotherboard board;
     board.Reset();
-    const auto cpu = board.GetCPUBusDevices();
-    const auto ppu = board.GetPPUBusDevices();
-    EXPECT_EQ(cpu.size(), 5u);
-    EXPECT_EQ(ppu.size(), 7u);
-    for (const auto* device : cpu) EXPECT_NE(device, nullptr);
-    for (const auto* device : ppu) EXPECT_NE(device, nullptr);
+    const auto CPU = board.GetCPUBusDevices();
+    const auto PPU = board.GetPPUBusDevices();
+    EXPECT_EQ(CPU.size(), 5U);
+    EXPECT_EQ(PPU.size(), 7U);
+    for (const auto* device : CPU)
+    {
+        EXPECT_NE(device, nullptr);
+    }
+    for (const auto* device : PPU)
+    {
+        EXPECT_NE(device, nullptr);
+    }
 }
 
 TEST_F(CoreSmokeTests, DebugTicksCanRunAfterReset)
@@ -128,17 +139,26 @@ TEST_F(CoreDiskSmokeTests, HardDriveReadsSectorAndRejectsSectorZero)
     drive.WritePort(0x1f2, 1);
     drive.WritePort(0x1f3, 1);
     drive.WritePort(0x1f7, 0x20);
-    for (int i = 0; i < 5000 && (drive.ReadPort(0x1f7) & 0x80); ++i) drive.Periodic();
+    for (int i = 0; i < 5000 && ((drive.ReadPort(0x1f7) & 0x80) != 0); ++i)
+    {
+        drive.Periodic();
+    }
     ASSERT_EQ(drive.ReadPort(0x1f7) & 0x09, 0x08);
-    EXPECT_EQ(drive.ReadPort(0x1f0), static_cast<uint16_t>(~0x0208u));
-    for (int i = 1; i < 256; ++i) drive.ReadPort(0x1f0);
+    EXPECT_EQ(drive.ReadPort(0x1f0), static_cast<uint16_t>(~0x0208U));
+    for (int i = 1; i < 256; ++i)
+    {
+        drive.ReadPort(0x1f0);
+    }
     drive.WritePort(0x1f2, 1);
     drive.WritePort(0x1f3, 0);
     drive.WritePort(0x1f7, 0x20);
-    for (int i = 0; i < 5000 && (drive.ReadPort(0x1f7) & 0x80); ++i) drive.Periodic();
-    const auto status = drive.ReadPort(0x1f7);
-    EXPECT_NE(status & 0x01, 0);
-    EXPECT_EQ(status & 0x08, 0);
+    for (int i = 0; i < 5000 && ((drive.ReadPort(0x1f7) & 0x80) != 0); ++i)
+    {
+        drive.Periodic();
+    }
+    const auto STATUS = drive.ReadPort(0x1f7);
+    EXPECT_NE(STATUS & 0x01, 0);
+    EXPECT_EQ(STATUS & 0x08, 0);
 }
 
 TEST_F(CoreDiskSmokeTests, ReadOnlyFloppyCanDetachAfterWriteAttempt)
@@ -148,7 +168,10 @@ TEST_F(CoreDiskSmokeTests, ReadOnlyFloppyCanDetachAfterWriteAttempt)
     ASSERT_TRUE(floppy.AttachImage(0, imageFile.Path()));
     ASSERT_TRUE(floppy.IsReadOnly(0));
     floppy.SetCommand(FLOPPY_CMD_ENGINESTART | 02000 | 3);
-    for (int i = 0; i < 47; ++i) floppy.Periodic();
+    for (int i = 0; i < 47; ++i)
+    {
+        floppy.Periodic();
+    }
     floppy.WriteData(0x1234);
     floppy.Periodic();
     floppy.DetachImage(0);

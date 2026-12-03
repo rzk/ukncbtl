@@ -6,6 +6,9 @@
 #include <climits>
 #include <memory>
 #include <vector>
+#include <cstdint>
+#include <span>
+#include <utility>
 
 namespace {
 struct Capture
@@ -23,14 +26,20 @@ Capture* capture;
 bool TapeRead(unsigned samples)
 {
     capture->samples+=samples; ++capture->tapeCalls; capture->maxBatch=std::max(capture->maxBatch,samples);
-    if (capture->stopRead) capture->board->SetTapeReadCallback(nullptr,0);
+    if (capture->stopRead)
+    {
+        capture->board->SetTapeReadCallback(nullptr, 0);
+    }
     return capture->readBit;
 }
 void TapeWrite(int value,unsigned samples)
 {
     capture->samples+=samples; ++capture->tapeCalls; capture->maxBatch=std::max(capture->maxBatch,samples);
     capture->tapeValues.push_back(static_cast<uint32_t>(value));
-    if (capture->stopWrite) capture->board->SetTapeWriteCallback(nullptr,0);
+    if (capture->stopWrite)
+    {
+        capture->board->SetTapeWriteCallback(nullptr, 0);
+    }
 }
 void Sound(unsigned short left,unsigned short right) { capture->sound.emplace_back(left,right); }
 bool SerialIn(uint8_t* byte) { ++capture->serialPolls; *byte=capture->inputByte; return capture->input; }
@@ -51,8 +60,10 @@ protected:
     {
         board=std::make_unique<CMotherboard>(); board->Reset();
         // Reset presses the reserved keyboard row; isolate synthetic key events.
-        for (int column=0;column<8;++column)
-            board->KeyboardEvent(static_cast<uint8_t>((column<<4)|3),false);
+        for (int column = 0; column < 8; ++column)
+        {
+            board->KeyboardEvent(static_cast<uint8_t>((column << 4) | 3), false);
+        }
         board->GetCPU()->SetDCLOPin(true); board->GetPPU()->SetDCLOPin(true);
         cpuMem=board->GetCPUMemoryController(); ppuMem=board->GetPPUMemoryController();
         data.board=board.get(); capture=&data;
@@ -94,13 +105,13 @@ TEST_F(BoardFrames, CovoxInvertsPrinterByteAndMixesBothChannels)
 class TapeRates : public BoardFrames,public testing::WithParamInterface<int> {};
 TEST_P(TapeRates, WriteSamplingPreservesFractionAcrossFramesAndBatchesHighRates)
 {
-    const int rate=GetParam(); board->SetTapeWriteCallback(TapeWrite,rate);
+    const int RATE=GetParam(); board->SetTapeWriteCallback(TapeWrite,RATE);
     for (int frame=1;frame<=FRAMERATE;++frame)
     {
-        ASSERT_TRUE(board->SystemFrame()); EXPECT_EQ(static_cast<uint64_t>(rate)*frame/FRAMERATE,data.samples);
+        ASSERT_TRUE(board->SystemFrame()); EXPECT_EQ(static_cast<uint64_t>(RATE)*frame/FRAMERATE,data.samples);
     }
-    EXPECT_EQ(static_cast<uint64_t>(rate),data.samples);
-    EXPECT_EQ(static_cast<unsigned>((static_cast<uint64_t>(rate)+500000-1)/500000),data.maxBatch);
+    EXPECT_EQ(static_cast<uint64_t>(RATE),data.samples);
+    EXPECT_EQ(static_cast<unsigned>((static_cast<uint64_t>(RATE)+500000-1)/500000),data.maxBatch);
 }
 INSTANTIATE_TEST_SUITE_P(BoundaryRates,TapeRates,testing::Values(1,44101,500000,1000000,INT_MAX));
 TEST_F(BoardFrames, TapeWriteOutputLevelsAndSwitchToRead)
@@ -127,10 +138,18 @@ TEST_F(BoardFrames, InvalidRatesDisableCallbacksAndReplacementResetsPhase)
         board->SetTapeWriteCallback(TapeWrite,rate); ASSERT_TRUE(board->SystemFrame());
     }
     EXPECT_EQ(0,data.tapeCalls);
-    board->SetTapeReadCallback(TapeRead,1); for(int i=0;i<49;++i) ASSERT_TRUE(board->SystemFrame());
+    board->SetTapeReadCallback(TapeRead,1);
+    for (int i = 0; i < 49; ++i)
+    {
+        ASSERT_TRUE(board->SystemFrame());
+    }
     EXPECT_EQ(0,data.samples); board->SetTapeWriteCallback(TapeWrite,1);
     ASSERT_TRUE(board->SystemFrame()); EXPECT_EQ(0,data.samples);
-    for(int i=0;i<49;++i) ASSERT_TRUE(board->SystemFrame()); EXPECT_EQ(1,data.samples);
+    for (int i = 0; i < 49; ++i)
+    {
+        ASSERT_TRUE(board->SystemFrame());
+    }
+    EXPECT_EQ(1, data.samples);
 }
 TEST_F(BoardFrames, TapeReadTransitionSetsExternalTimerEvent)
 {
@@ -200,7 +219,7 @@ TEST_F(BoardFrames, TerminalCallbackObservesOnlyCpuChannelZero)
 TEST_F(BoardFrames, KeyboardScanWaitsForAcknowledgeThenReportsRowRelease)
 {
     board->KeyboardEvent(0x2a,true); ASSERT_TRUE(board->SystemFrame()); EXPECT_NE(0,P(0177700)&0200);
-    const auto scanned=board->GetScannedKey(); ASSERT_TRUE(board->SystemFrame()); EXPECT_EQ(scanned,board->GetScannedKey());
+    const auto SCANNED=board->GetScannedKey(); ASSERT_TRUE(board->SystemFrame()); EXPECT_EQ(SCANNED,board->GetScannedKey());
     EXPECT_EQ(0x2a,P(0177702)); board->KeyboardEvent(0x2a,false);
     ASSERT_TRUE(board->SystemFrame()); EXPECT_NE(0,P(0177700)&0200); EXPECT_EQ(0x8a,P(0177702));
 }
@@ -220,7 +239,7 @@ TEST_F(BoardFrames, KeyboardScanRaisesEnabledInterrupt)
 TEST_F(BoardFrames, CpuBreakpointStopsBeforePpuOrCallbacksRun)
 {
     Start(board->GetCPU(),0005200); Start(board->GetPPU(),0005200);
-    const std::array<uint16_t,1> bp{01002}; board->SetCPUBreakpoints(bp);
+    const std::array<uint16_t,1> BP{01002}; board->SetCPUBreakpoints(BP);
     board->SetSoundGenCallback(Sound); board->SetTapeReadCallback(TapeRead,500000);
     ASSERT_FALSE(board->SystemFrame()); EXPECT_EQ(1,board->GetCPU()->GetReg(0)); EXPECT_EQ(0,board->GetPPU()->GetReg(0));
     EXPECT_TRUE(data.sound.empty()); EXPECT_EQ(0,data.tapeCalls);
@@ -228,7 +247,7 @@ TEST_F(BoardFrames, CpuBreakpointStopsBeforePpuOrCallbacksRun)
 TEST_F(BoardFrames, PpuBreakpointStopsAfterBothFirstInstructions)
 {
     Start(board->GetCPU(),0005200); Start(board->GetPPU(),0005200);
-    const std::array<uint16_t,1> bp{01002}; board->SetPPUBreakpoints(bp);
+    const std::array<uint16_t,1> BP{01002}; board->SetPPUBreakpoints(BP);
     ASSERT_FALSE(board->SystemFrame()); EXPECT_EQ(1,board->GetCPU()->GetReg(0)); EXPECT_EQ(1,board->GetPPU()->GetReg(0));
 }
 TEST_F(BoardFrames, NonmatchingBreakpointsPreserveFrameExecution)
@@ -239,7 +258,7 @@ TEST_F(BoardFrames, NonmatchingBreakpointsPreserveFrameExecution)
     board->SaveToImage(std::span<uint8_t,UKNCIMAGE_SIZE>(initial.data(),initial.size())); ASSERT_TRUE(board->SystemFrame());
     board->SaveToImage(std::span<uint8_t,UKNCIMAGE_SIZE>(fast.data(),fast.size()));
     board->LoadFromImage(std::span<const uint8_t,UKNCIMAGE_SIZE>(initial.data(),initial.size()));
-    const std::array<uint16_t,1> bp{04000}; board->SetCPUBreakpoints(bp); board->SetPPUBreakpoints(bp);
+    const std::array<uint16_t,1> BP{04000}; board->SetCPUBreakpoints(BP); board->SetPPUBreakpoints(BP);
     ASSERT_TRUE(board->SystemFrame()); board->SaveToImage(std::span<uint8_t,UKNCIMAGE_SIZE>(checked.data(),checked.size()));
     EXPECT_EQ(fast,checked); EXPECT_GT(board->GetCPU()->GetReg(0),0); EXPECT_GT(board->GetPPU()->GetReg(0),0);
 }

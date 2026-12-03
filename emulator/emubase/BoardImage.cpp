@@ -14,6 +14,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "ImageSerialization.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <span>
+#include <tuple>
 
 // Emulator image format:
 //  Offset Size
@@ -37,7 +40,7 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
 {
     image::Writer writer(image.subspan<32, 128>());
     timer_.SaveRegisters(writer);
-    const auto writeChannels = [&writer](auto& channels) {
+    const auto WRITE_CHANNELS = [&writer](auto& channels) {
         for (const auto& channel : channels)
         {
             writer.byte(channel.data);
@@ -46,18 +49,27 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
             writer.byte(channel.rdwr);
         }
     };
-    writeChannels(m_chancputx);
-    writeChannels(m_chancpurx);
-    writeChannels(m_chanpputx);
-    writeChannels(m_chanppurx);
+    WRITE_CHANNELS(m_chancputx);
+    WRITE_CHANNELS(m_chancpurx);
+    WRITE_CHANNELS(m_chanpputx);
+    WRITE_CHANNELS(m_chanppurx);
     writer.byte(m_chan0disabled);
     writer.byte(m_irq_cpureset);
     writer.byte(0);
     keyboard_.Save(writer);
     writer.word(timer_.SoundMultiplier());
-    for (auto value : freq_per) writer.word(value);
-    for (auto value : freq_out) writer.word(value);
-    for (auto value : freq_enable) writer.word(value);
+    for (auto value : freq_per)
+    {
+        writer.word(value);
+    }
+    for (auto value : freq_out)
+    {
+        writer.word(value);
+    }
+    for (auto value : freq_enable)
+    {
+        writer.word(value);
+    }
     // CPU status
     m_pCPU->SaveToImage(image.subspan<160, 64>());
     // PPU status
@@ -67,20 +79,20 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
     // PPU memory/IO controller status
     m_pSecondMemCtl->SaveToImage(image.subspan<352, 64>());
 
-    constexpr auto romSize = std::tuple_size_v<SystemRom>;
-    std::ranges::copy(*m_pROM, image.subspan<UKNCIMAGE_HEADER_SIZE, romSize>().begin());
-    std::span<uint8_t> ramImage = image.subspan<UKNCIMAGE_HEADER_SIZE + romSize>();
+    constexpr auto ROM_SIZE = std::tuple_size_v<SystemRom>;
+    std::ranges::copy(*m_pROM, image.subspan<UKNCIMAGE_HEADER_SIZE, ROM_SIZE>().begin());
+    std::span<uint8_t> ram_image = image.subspan<UKNCIMAGE_HEADER_SIZE + ROM_SIZE>();
     for (const auto& plane : m_pRAM)
     {
-        std::ranges::copy(*plane, ramImage.begin());
-        ramImage = ramImage.subspan(plane->size());
+        std::ranges::copy(*plane, ram_image.begin());
+        ram_image = ram_image.subspan(plane->size());
     }
 }
 void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
 {
     image::Reader reader(image.subspan<32, 128>());
     timer_.LoadRegisters(reader);
-    const auto readChannels = [&reader](auto& channels) {
+    const auto READ_CHANNELS = [&reader](auto& channels) {
         for (auto& channel : channels)
         {
             channel.data = reader.byte();
@@ -89,18 +101,27 @@ void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
             channel.rdwr = reader.byte();
         }
     };
-    readChannels(m_chancputx);
-    readChannels(m_chancpurx);
-    readChannels(m_chanpputx);
-    readChannels(m_chanppurx);
+    READ_CHANNELS(m_chancputx);
+    READ_CHANNELS(m_chancpurx);
+    READ_CHANNELS(m_chanpputx);
+    READ_CHANNELS(m_chanppurx);
     m_chan0disabled = reader.byte();
     m_irq_cpureset = reader.byte();
     reader.skip(1);
     keyboard_.Load(reader);
     timer_.RestoreSoundMultiplier(reader.word());
-    for (auto& value : freq_per) value = reader.word();
-    for (auto& value : freq_out) value = reader.word();
-    for (auto& value : freq_enable) value = reader.word();
+    for (auto& value : freq_per)
+    {
+        value = reader.word();
+    }
+    for (auto& value : freq_out)
+    {
+        value = reader.word();
+    }
+    for (auto& value : freq_enable)
+    {
+        value = reader.word();
+    }
     // CPU status
     m_pCPU->LoadFromImage(image.subspan<160, 64>());
     // PPU status
@@ -110,12 +131,12 @@ void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
     // PPU memory/IO controller status
     m_pSecondMemCtl->LoadFromImage(image.subspan<352, 64>());
 
-    constexpr auto romSize = std::tuple_size_v<SystemRom>;
-    std::ranges::copy(image.subspan<UKNCIMAGE_HEADER_SIZE, romSize>(), m_pROM->begin());
-    std::span<const uint8_t> ramImage = image.subspan<UKNCIMAGE_HEADER_SIZE + romSize>();
+    constexpr auto ROM_SIZE = std::tuple_size_v<SystemRom>;
+    std::ranges::copy(image.subspan<UKNCIMAGE_HEADER_SIZE, ROM_SIZE>(), m_pROM->begin());
+    std::span<const uint8_t> ram_image = image.subspan<UKNCIMAGE_HEADER_SIZE + ROM_SIZE>();
     for (auto& plane : m_pRAM)
     {
-        std::ranges::copy(ramImage.first(plane->size()), plane->begin());
-        ramImage = ramImage.subspan(plane->size());
+        std::ranges::copy(ram_image.first(plane->size()), plane->begin());
+        ram_image = ram_image.subspan(plane->size());
     }
 }

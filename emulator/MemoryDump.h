@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_MEMORYDUMP_H_INCLUDED
+#define UKNCBTL_EMULATOR_MEMORYDUMP_H_INCLUDED
 
 #include <cstddef>
 #include <cstdint>
@@ -27,3 +28,5 @@ enum class FileError { invalid_path, open_failed, write_failed, close_failed };
 // Existing files are truncated; an I/O failure may leave a partial dump.
 [[nodiscard]] std::expected<void, FileError> Save(const std::filesystem::path& path, std::span<const std::uint16_t> words);
 }
+
+#endif // UKNCBTL_EMULATOR_MEMORYDUMP_H_INCLUDED

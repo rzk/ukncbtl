@@ -1,4 +1,5 @@
-#pragma once
+#ifndef UKNCBTL_EMULATOR_INPUT_H_INCLUDED
+#define UKNCBTL_EMULATOR_INPUT_H_INCLUDED
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -23,3 +24,5 @@ uint8_t HitTest(std::span<const uint16_t> rectangles, int x, int y, int originX,
 int16_t MouseAxis(int position, int previous, int low, int high, int displayedSize, int nativeSize);
 bool MouseButton(int16_t state, bool focused);
 }
+
+#endif // UKNCBTL_EMULATOR_INPUT_H_INCLUDED

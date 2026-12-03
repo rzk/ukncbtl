@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SDL_SESSION_H_INCLUDED
+#define UKNCBTL_EMULATOR_SDL_SESSION_H_INCLUDED
 
 #include "AsyncClipboard.h"
 #include "AsyncDebuggerExport.h"
@@ -137,7 +138,9 @@ class Session
                 command();
                 return true;
             }))
+        {
             return true;
+        }
         frameFailure.Observe(FrameWorker::Outcome::failed);
         PauseMachine();
         ReportActionError("Debugger command failed. Reset the machine before running again.");
@@ -348,7 +351,7 @@ class Session
         const bool tapeCreateExit = tapeCreate && SDL_getenv("UKNCBTL_TEST_TAPE_CREATE_EXIT") != nullptr;
         const char* hardMountPath = options.enabled ? SDL_getenv("UKNCBTL_TEST_HARD_MOUNT_PATH") : nullptr;
         const char* floppyMountPath = options.enabled ? SDL_getenv("UKNCBTL_TEST_FLOPPY_MOUNT_PATH") : nullptr;
-        const char* diskMountPath = floppyMountPath ? floppyMountPath : hardMountPath;
+        const char* diskMountPath = (floppyMountPath != nullptr) ? floppyMountPath : hardMountPath;
         const bool hardMountFailure = options.enabled && SDL_getenv("UKNCBTL_TEST_HARD_MOUNT_FAILURE") != nullptr;
         const bool romCartridge = options.enabled && SDL_getenv("UKNCBTL_TEST_ROM_CARTRIDGE") != nullptr;
         const char* tracePath = options.enabled ? SDL_getenv("UKNCBTL_TEST_TRACE_PATH") : nullptr;
@@ -382,7 +385,7 @@ class Session
         static constexpr auto traceMask =
             preview_debugger::TraceInstructionsCpu | preview_debugger::TraceInstructionsPpu;
     };
-    SmokeTest smoke{smokeOptions};
+    SmokeTest smoke{.options = smokeOptions};
 #endif
     background::Job<std::vector<sdl_audio::DeviceInfo>> audioDeviceScan{notifyUi};
     std::vector<sdl_audio::DeviceInfo> audioDevices;
@@ -490,3 +493,5 @@ class Session
     std::optional<BoardExecution> boardExecution;
 };
 } // namespace sdl_frontend
+
+#endif // UKNCBTL_EMULATOR_SDL_SESSION_H_INCLUDED

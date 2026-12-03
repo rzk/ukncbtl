@@ -14,6 +14,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "util/Profiler.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <span>
 
 void CMotherboard::Tick8000 ()
 {
@@ -26,9 +28,13 @@ void CMotherboard::Tick6250 ()
 void CMotherboard::Tick50 ()
 {
     if ((m_pPPU->GetMemoryController()->GetPortView(0177054) & 0400) == 0)
+    {
         m_pPPU->TickEVNT();
+    }
     if ((m_pPPU->GetMemoryController()->GetPortView(0177054) & 01000) == 0)
+    {
         m_pCPU->TickEVNT();
+    }
 }
 
 void CMotherboard::ExecuteCPU ()
@@ -55,7 +61,12 @@ void CMotherboard::DebugTicks()
         m_pCPU->CommandExecution();
         while (m_pCPU->InterruptProcessing()) {}
     }
-    if (!m_pPPU->IsStopped()) while (m_pPPU->InterruptProcessing()) {}
+    if (!m_pPPU->IsStopped())
+    {
+        while (m_pPPU->InterruptProcessing())
+        {
+        }
+    }
 }
 
 /*
@@ -74,31 +85,33 @@ static constexpr auto FRAMETICKS = 10000;  // Number of ticks in one frame
 bool CMotherboard::SystemFrame()
 {
     UKNC_PROFILE_SCOPE("Core frame");
-    const auto executeWithBreakpoints = [](CProcessor& processor, std::span<const uint16_t> breakpoints)
+    const auto EXECUTE_WITH_BREAKPOINTS = [](CProcessor& processor, std::span<const uint16_t> breakpoints)
     {
         processor.Execute();
         return !std::ranges::contains(breakpoints, processor.GetPC());
     };
-    const auto executeCPU = [&] { return executeWithBreakpoints(*m_pCPU, m_CPUbps); };
-    const auto executePPU = [&] { return executeWithBreakpoints(*m_pPPU, m_PPUbps); };
+    const auto EXECUTE_CPU = [&] { return EXECUTE_WITH_BREAKPOINTS(*m_pCPU, m_CPUbps); };
+    const auto EXECUTE_PPU = [&] { return EXECUTE_WITH_BREAKPOINTS(*m_pPPU, m_PPUbps); };
     int frameticks = 0;  // count 10000 ticks
 
     m_SoundChanges = 0;
-    int soundSamplesPerFrame = SAMPLERATE / FRAMERATE, soundBrasErr = 0;
+    int sound_samples_per_frame = SAMPLERATE / FRAMERATE, sound_bras_err = 0;
 
-    const int serialOutTicks = FRAMETICKS / (9600 / FRAMERATE);
-    int serialTxCount = 0;
-    const int networkOutTicks = 7; // FRAMETICKS / (57600 / FRAMERATE);
-    int networkTxCount = 0;
+    const int SERIAL_OUT_TICKS = FRAMETICKS / (9600 / FRAMERATE);
+    int serial_tx_count = 0;
+    const int NETWORK_OUT_TICKS = 7; // FRAMETICKS / (57600 / FRAMERATE);
+    int network_tx_count = 0;
 
-    constexpr uint64_t tapeTicksPerSecond = FRAMETICKS * FRAMERATE;
+    constexpr uint64_t TAPE_TICKS_PER_SECOND = FRAMETICKS * FRAMERATE;
 
     do
     {
         TimerTick();  // System timer tick
 
         if (frameticks == 0)
-            Tick50();  // 1/50 timer event
+        {
+            Tick50(); // 1/50 timer event
+        }
 
         // CPU - 16 times, PPU - 12.5 times
         if (m_CPUbps.empty() && m_PPUbps.empty())  // No breakpoints, no need to check
@@ -122,21 +135,57 @@ bool CMotherboard::SystemFrame()
         }
         else  // Have breakpoint, need to check
         {
-            /*  0 */  if (!executeCPU() || !executePPU()) return false;
-            /*  1 */  if (!executeCPU() || !executePPU()) return false;
-            /*  2 */  if (!executeCPU() || !executePPU() || !executeCPU()) return false;
-            /*  3 */  if (!executeCPU() || !executePPU()) return false;
-            /*  4 */  if (!executeCPU() || !executePPU()) return false;
-            /*  5 */  if (!executeCPU() || !executePPU() || !executeCPU()) return false;
-            /*  6 */  if (!executeCPU() || !executePPU()) return false;
-            /*  7 */  if (!executeCPU() || !executePPU()) return false;
-            /*  8 */  if (!executeCPU() || !executePPU() || !executeCPU()) return false;
-            /*  9 */  if (!executeCPU() || !executePPU()) return false;
-            /* 10 */  if (!executeCPU() || !executePPU()) return false;
-            /* 11 */  if (!executeCPU() || !executePPU() || !executeCPU()) return false;
+            /*  0 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /*  1 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /*  2 */ if (!EXECUTE_CPU() || !EXECUTE_PPU() || !EXECUTE_CPU())
+            {
+                return false;
+            }
+            /*  3 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /*  4 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /*  5 */ if (!EXECUTE_CPU() || !EXECUTE_PPU() || !EXECUTE_CPU())
+            {
+                return false;
+            }
+            /*  6 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /*  7 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /*  8 */ if (!EXECUTE_CPU() || !EXECUTE_PPU() || !EXECUTE_CPU())
+            {
+                return false;
+            }
+            /*  9 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /* 10 */ if (!EXECUTE_CPU() || !EXECUTE_PPU())
+            {
+                return false;
+            }
+            /* 11 */ if (!EXECUTE_CPU() || !EXECUTE_PPU() || !EXECUTE_CPU())
+            {
+                return false;
+            }
             if ((frameticks & 1) == 0)  // (frameticks % 2 == 0) PPU extra ticks
             {
-                if (!executePPU()) return false;
+                if (!EXECUTE_PPU()) return false;
             }
         }
 
@@ -146,140 +195,163 @@ bool CMotherboard::SystemFrame()
 
             if (m_pSecondMemCtl->ReadyForKeyboardScan())
             {
-                const auto scan = keyboard_.ScanNext();
-                m_pSecondMemCtl->ApplyKeyboardScan(scan.code, scan.notify);
+                const auto SCAN = keyboard_.ScanNext();
+                m_pSecondMemCtl->ApplyKeyboardScan(SCAN.code, SCAN.notify);
             }
         }
 
         if (m_pHardDrives[0] != nullptr)
-            m_pHardDrives[0]->Periodic();
-        if (m_pHardDrives[1] != nullptr)
-            m_pHardDrives[1]->Periodic();
-
-        soundBrasErr += soundSamplesPerFrame;
-        if (2 * soundBrasErr >= FRAMETICKS)
         {
-            soundBrasErr -= FRAMETICKS;
+            m_pHardDrives[0]->Periodic();
+        }
+        if (m_pHardDrives[1] != nullptr)
+        {
+            m_pHardDrives[1]->Periodic();
+        }
+
+        sound_bras_err += sound_samples_per_frame;
+        if (2 * sound_bras_err >= FRAMETICKS)
+        {
+            sound_bras_err -= FRAMETICKS;
             DoSound();
         }
 
-        if (m_TapeReadCallback || m_TapeWriteCallback || m_TapeReadContextCallback || m_TapeWriteContextCallback)
+        if ((m_TapeReadCallback != nullptr) || (m_TapeWriteCallback != nullptr) || (m_TapeReadContextCallback != nullptr) || (m_TapeWriteContextCallback != nullptr))
         {
             m_tapeSamplePhase += static_cast<uint64_t>(m_nTapeSampleRate);
-            const auto samples = static_cast<unsigned int>(m_tapeSamplePhase / tapeTicksPerSecond);
-            m_tapeSamplePhase %= tapeTicksPerSecond;
-            if (samples != 0)
+            const auto SAMPLES = static_cast<unsigned int>(m_tapeSamplePhase / TAPE_TICKS_PER_SECOND);
+            m_tapeSamplePhase %= TAPE_TICKS_PER_SECOND;
+            if (SAMPLES != 0)
             {
-                if (m_TapeReadCallback || m_TapeReadContextCallback)  // Tape reading
+                if ((m_TapeReadCallback != nullptr) || (m_TapeReadContextCallback != nullptr)) // Tape reading
                 {
-                    bool tapeBit = m_TapeReadContextCallback ? m_TapeReadContextCallback(m_TapeContext, samples) :
-                        m_TapeReadCallback(samples);
-                    CSecondMemoryController* pMemCtl = m_pSecondMemCtl.get();
-                    if (pMemCtl->TapeInput(tapeBit))
+                    bool tape_bit = (m_TapeReadContextCallback != nullptr) ? m_TapeReadContextCallback(m_TapeContext, SAMPLES) : m_TapeReadCallback(SAMPLES);
+                    CSecondMemoryController* p_mem_ctl = m_pSecondMemCtl.get();
+                    if (p_mem_ctl->TapeInput(tape_bit))
                     {
                         timer_.LatchExternalEvent();
                     }
                 }
-                else if (m_TapeWriteCallback || m_TapeWriteContextCallback)  // Tape writing
+                else if ((m_TapeWriteCallback != nullptr) || (m_TapeWriteContextCallback != nullptr)) // Tape writing
                 {
-                    CSecondMemoryController* pMemCtl = m_pSecondMemCtl.get();
-                    unsigned int value = pMemCtl->TapeOutput() ? 0xffffffff : 0;
-                    if (m_TapeWriteContextCallback) m_TapeWriteContextCallback(m_TapeContext, value, samples);
-                    else m_TapeWriteCallback(value, samples);
+                    CSecondMemoryController* p_mem_ctl = m_pSecondMemCtl.get();
+                    unsigned int value = p_mem_ctl->TapeOutput() ? 0xffffffff : 0;
+                    if (m_TapeWriteContextCallback != nullptr)
+                    {
+                        m_TapeWriteContextCallback(m_TapeContext, value, SAMPLES);
+                    }
+                    else
+                    {
+                        m_TapeWriteCallback(value, SAMPLES);
+                    }
                 }
             }
         }
 
         if (m_SerialInCallback != nullptr && frameticks % 416 == 0)
         {
-            CFirstMemoryController* pMemCtl = m_pFirstMemCtl.get();
-            if ((pMemCtl->m_Port176574 & 004) == 0)  // Not loopback?
+            CFirstMemoryController* p_mem_ctl = m_pFirstMemCtl.get();
+            if ((p_mem_ctl->m_Port176574 & 004) == 0)  // Not loopback?
             {
-                uint8_t b;
+                uint8_t b = 0;
                 if (m_SerialInCallback(&b))
                 {
-                    if (pMemCtl->SerialInput(b) && (pMemCtl->m_Port176570 & 0100))
+                    if (p_mem_ctl->SerialInput(b) && (p_mem_ctl->m_Port176570 & 0100))
                         m_pCPU->InterruptVIRQ(7, 0370);
                 }
             }
         }
-        if (m_SerialOutCallback != nullptr && frameticks % serialOutTicks == 0)
+        if (m_SerialOutCallback != nullptr && frameticks % SERIAL_OUT_TICKS == 0)
         {
-            CFirstMemoryController* pMemCtl = m_pFirstMemCtl.get();
-            if (serialTxCount > 0)
+            CFirstMemoryController* p_mem_ctl = m_pFirstMemCtl.get();
+            if (serial_tx_count > 0)
             {
-                serialTxCount--;
-                if (serialTxCount == 0)  // Translation countdown finished - the byte translated
+                serial_tx_count--;
+                if (serial_tx_count == 0)  // Translation countdown finished - the byte translated
                 {
-                    if ((pMemCtl->m_Port176574 & 004) == 0)  // Not loopback?
-                        (*m_SerialOutCallback)(static_cast<uint8_t>(pMemCtl->m_Port176576 & 0xff));
-                    else  // Loopback
-                    {
-                        if (pMemCtl->SerialInput(static_cast<uint8_t>(pMemCtl->m_Port176576 & 0xff)) && (pMemCtl->m_Port176570 & 0100))
-                            m_pCPU->InterruptVIRQ(7, 0370);
+                    if ((p_mem_ctl->m_Port176574 & 004) == 0)
+                    { // Not loopback?
+                        (*m_SerialOutCallback)(static_cast<uint8_t>(p_mem_ctl->m_Port176576 & 0xff));
                     }
-                    pMemCtl->m_Port176574 |= 0200;  // Set Ready flag
-                    if (pMemCtl->m_Port176574 & 0100)  // Interrupt?
+                    else // Loopback
+                    {
+                        if (p_mem_ctl->SerialInput(static_cast<uint8_t>(p_mem_ctl->m_Port176576 & 0xff)) && ((p_mem_ctl->m_Port176570 & 0100) != 0))
+                        {
+                            m_pCPU->InterruptVIRQ(7, 0370);
+                        }
+                    }
+                    p_mem_ctl->m_Port176574 |= 0200;  // Set Ready flag
+                    if ((p_mem_ctl->m_Port176574 & 0100) != 0)
+                    { // Interrupt?
                         m_pCPU->InterruptVIRQ(8, 0374);
+                    }
                 }
             }
-            else if ((pMemCtl->m_Port176574 & 0200) == 0)  // Ready is 0?
+            else if ((p_mem_ctl->m_Port176574 & 0200) == 0)  // Ready is 0?
             {
-                serialTxCount = 8;  // Start translation countdown
+                serial_tx_count = 8;  // Start translation countdown
             }
         }
 
         if (m_NetworkInCallback != nullptr && frameticks % 64 == 0)
         {
-            CFirstMemoryController* pMemCtl = m_pFirstMemCtl.get();
-            if ((pMemCtl->m_Port176564 & 004) == 0)  // Not loopback?
+            CFirstMemoryController* p_mem_ctl = m_pFirstMemCtl.get();
+            if ((p_mem_ctl->m_Port176564 & 004) == 0)  // Not loopback?
             {
-                uint8_t b;
+                uint8_t b = 0;
                 if (m_NetworkInCallback(&b))
                 {
-                    if (pMemCtl->NetworkInput(b) && (pMemCtl->m_Port176560 & 0100))
+                    if (p_mem_ctl->NetworkInput(b) && (p_mem_ctl->m_Port176560 & 0100))
                     {
                         m_pCPU->InterruptVIRQ(9, 0360);
                     }
                 }
             }
         }
-        if (m_NetworkOutCallback != nullptr && frameticks % networkOutTicks == 0)
+        if (m_NetworkOutCallback != nullptr && frameticks % NETWORK_OUT_TICKS == 0)
         {
-            CFirstMemoryController* pMemCtl = m_pFirstMemCtl.get();
-            if (networkTxCount > 0)
+            CFirstMemoryController* p_mem_ctl = m_pFirstMemCtl.get();
+            if (network_tx_count > 0)
             {
-                networkTxCount--;
-                if (networkTxCount == 0)  // Translation countdown finished - the byte translated
+                network_tx_count--;
+                if (network_tx_count == 0)  // Translation countdown finished - the byte translated
                 {
-                    if ((pMemCtl->m_Port176564 & 004) == 0)  // Not loopback?
-                        (*m_NetworkOutCallback)(static_cast<uint8_t>(pMemCtl->m_Port176566 & 0xff));
-                    else  // Loopback
-                    {
-                        if (pMemCtl->NetworkInput(static_cast<uint8_t>(pMemCtl->m_Port176566 & 0xff)) && (pMemCtl->m_Port176560 & 0100))
-                            m_pCPU->InterruptVIRQ(9, 0360);
+                    if ((p_mem_ctl->m_Port176564 & 004) == 0)
+                    { // Not loopback?
+                        (*m_NetworkOutCallback)(static_cast<uint8_t>(p_mem_ctl->m_Port176566 & 0xff));
                     }
-                    pMemCtl->m_Port176564 |= 0200;  // Set Ready flag
-                    if (pMemCtl->m_Port176564 & 0100)  // Interrupt?
+                    else // Loopback
+                    {
+                        if (p_mem_ctl->NetworkInput(static_cast<uint8_t>(p_mem_ctl->m_Port176566 & 0xff)) && ((p_mem_ctl->m_Port176560 & 0100) != 0))
+                        {
+                            m_pCPU->InterruptVIRQ(9, 0360);
+                        }
+                    }
+                    p_mem_ctl->m_Port176564 |= 0200;  // Set Ready flag
+                    if ((p_mem_ctl->m_Port176564 & 0100) != 0) // Interrupt?
                     {
                         m_pCPU->InterruptVIRQ(10, 0364);
                     }
                 }
             }
-            else if ((pMemCtl->m_Port176564 & 0200) == 0)  // Ready is 0?
+            else if ((p_mem_ctl->m_Port176564 & 0200) == 0)  // Ready is 0?
             {
-                networkTxCount = 4;  // Start translation countdown
+                network_tx_count = 4;  // Start translation countdown
             }
         }
 
         if ((m_ParallelOutCallback != nullptr || m_ParallelOutContextCallback != nullptr) && !m_okSoundCovox)
         {
-            if (const auto byte = m_pSecondMemCtl->PollPrinterOutput())
+            if (const auto BYTE = m_pSecondMemCtl->PollPrinterOutput())
             {
-                if (m_ParallelOutContextCallback)
-                    m_ParallelOutContextCallback(m_ParallelOutContext, *byte);
+                if (m_ParallelOutContextCallback != nullptr)
+                {
+                    m_ParallelOutContextCallback(m_ParallelOutContext, *BYTE);
+                }
                 else
-                    m_ParallelOutCallback(*byte);
+                {
+                    m_ParallelOutCallback(*BYTE);
+                }
                 m_pSecondMemCtl->AcknowledgePrinterOutput();
             }
         }

@@ -10,6 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Processor.h"
 #include "ProcessorTiming.h"
+#include <array>
+#include <cstdint>
 
 using namespace processor_timing;
 
@@ -44,30 +46,52 @@ void CProcessor::ExecuteMOV()  // MOV - move
 {
     uint16_t src_addr, dst_addr;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint16_t dst;
+    uint16_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         dst = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         dst = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         SetWord(dst_addr, dst);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         SetReg(m_regdest, dst);
+    }
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOV_TIMING[m_methsrc][m_methdest];
 }
@@ -76,32 +100,57 @@ void CProcessor::ExecuteMOVB()  // MOVB - move byte
 {
     uint16_t src_addr, dst_addr;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint8_t dst;
+    uint8_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetByteAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         dst = GetByte(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         dst = GetLReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetByteAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         GetByte(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         SetByte(dst_addr, dst);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         SetReg(m_regdest, static_cast<uint16_t>(static_cast<int8_t>(dst)));
+    }
 
-    if (dst & 0200) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0200) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOVB_TIMING[m_methsrc][m_methdest];
 }
@@ -111,36 +160,64 @@ void CProcessor::ExecuteCMP()  // CMP - compare
     uint16_t src_addr, dst_addr;
     uint8_t new_psw = GetLPSW() & 0xF0;
 
-    uint16_t src;
-    uint16_t src2;
-    uint16_t dst;
+    uint16_t src = 0;
+    uint16_t src2 = 0;
+    uint16_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetWord(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetReg(m_regdest);
+    }
 
     dst = src - src2;
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
-    if (((src ^ src2) & ~(dst ^ src2)) & 0100000) new_psw |= PSW_V;
-    if (((~src & src2) | (~(src ^ src2) & dst)) & 0100000) new_psw |= PSW_C;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
+    if ((((src ^ src2) & ~(dst ^ src2)) & 0100000) != 0)
+    {
+        new_psw |= PSW_V;
+    }
+    if ((((~src & src2) | (~(src ^ src2) & dst)) & 0100000) != 0)
+    {
+        new_psw |= PSW_C;
+    }
     SetLPSW(new_psw);
     m_internalTick = CMP_TIMING[m_methsrc][m_methdest];
 }
@@ -150,36 +227,64 @@ void CProcessor::ExecuteCMPB()  // CMPB - compare byte
     uint16_t src_addr, dst_addr;
     uint8_t new_psw = GetLPSW() & 0xF0;
 
-    uint8_t src;
-    uint8_t src2;
-    uint8_t dst;
+    uint8_t src = 0;
+    uint8_t src2 = 0;
+    uint8_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetByteAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetByte(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetLReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetByteAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetByte(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetLReg(m_regdest);
+    }
 
     dst = src - src2;
 
-    if (dst & 0200) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
-    if (((src ^ src2) & ~(dst ^ src2)) & 0200) new_psw |= PSW_V;
-    if (((~src & src2) | (~(src ^ src2) & dst)) & 0200) new_psw |= PSW_C;
+    if ((dst & 0200) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
+    if ((((src ^ src2) & ~(dst ^ src2)) & 0200) != 0)
+    {
+        new_psw |= PSW_V;
+    }
+    if ((((~src & src2) | (~(src ^ src2) & dst)) & 0200) != 0)
+    {
+        new_psw |= PSW_C;
+    }
     SetLPSW(new_psw);
     m_internalTick = CMP_TIMING[m_methsrc][m_methdest];
 }
@@ -188,34 +293,56 @@ void CProcessor::ExecuteBIT()  // BIT - bit test
 {
     uint16_t src_addr, dst_addr;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint16_t src;
-    uint16_t src2;
-    uint16_t dst;
+    uint16_t src = 0;
+    uint16_t src2 = 0;
+    uint16_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
-        src  = GetReg(m_regsrc);
+    {
+        src = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetWord(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetReg(m_regdest);
+    }
 
     dst = src2 & src;
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = CMP_TIMING[m_methsrc][m_methdest];
 }
@@ -224,34 +351,56 @@ void CProcessor::ExecuteBITB()  // BITB - bit test on byte
 {
     uint16_t src_addr, dst_addr;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint8_t src;
-    uint8_t src2;
-    uint8_t dst;
+    uint8_t src = 0;
+    uint8_t src2 = 0;
+    uint8_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetByteAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetByte(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetLReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetByteAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetByte(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetLReg(m_regdest);
+    }
 
     dst = src2 & src;
 
-    if (dst & 0200) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0200) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = CMP_TIMING[m_methsrc][m_methdest];
 }
@@ -260,40 +409,69 @@ void CProcessor::ExecuteBIC()  // BIC - bit clear
 {
     uint16_t src_addr, dst_addr = 0;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint16_t src;
-    uint16_t src2;
-    uint16_t dst;
+    uint16_t src = 0;
+    uint16_t src2 = 0;
+    uint16_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
-        src  = GetReg(m_regsrc);
+    {
+        src = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetWord(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetReg(m_regdest);
+    }
 
     dst = src2 & (~src);
 
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetWord(dst_addr, dst);
+    }
     else
+    {
         SetReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOV_TIMING[m_methsrc][m_methdest];
 }
@@ -302,41 +480,69 @@ void CProcessor::ExecuteBICB()  // BICB - bit clear
 {
     uint16_t src_addr, dst_addr = 0;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint8_t src;
-    uint8_t src2;
-    uint8_t dst;
+    uint8_t src = 0;
+    uint8_t src2 = 0;
+    uint8_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetByteAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetByte(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetLReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetByteAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetByte(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetLReg(m_regdest);
+    }
 
     dst = src2 & (~src);
 
-
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetByte(dst_addr, dst);
+    }
     else
+    {
         SetLReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0200) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0200) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOVB_TIMING[m_methsrc][m_methdest];
 }
@@ -345,40 +551,69 @@ void CProcessor::ExecuteBIS()  // BIS - bit set
 {
     uint16_t src_addr, dst_addr = 0;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint16_t src;
-    uint16_t src2;
-    uint16_t dst;
+    uint16_t src = 0;
+    uint16_t src2 = 0;
+    uint16_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
-        src  = GetReg(m_regsrc);
+    {
+        src = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetWord(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetReg(m_regdest);
+    }
 
     dst = src2 | src;
 
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetWord(dst_addr, dst);
+    }
     else
+    {
         SetReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOV_TIMING[m_methsrc][m_methdest];
 }
@@ -387,40 +622,69 @@ void CProcessor::ExecuteBISB()  // BISB - bit set on byte
 {
     uint16_t src_addr, dst_addr = 0;
     uint8_t new_psw = GetLPSW() & 0xF1;
-    uint8_t src;
-    uint8_t src2;
-    uint8_t dst;
+    uint8_t src = 0;
+    uint8_t src2 = 0;
+    uint8_t dst = 0;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetByteAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetByte(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetLReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetByteAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetByte(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetLReg(m_regdest);
+    }
 
     dst = src2 | src;
 
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetByte(dst_addr, dst);
+    }
     else
+    {
         SetLReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0200) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
+    if ((dst & 0200) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOVB_TIMING[m_methsrc][m_methdest];
 }
@@ -431,38 +695,73 @@ void CProcessor::ExecuteADD()  // ADD
     uint8_t new_psw = GetLPSW() & 0xF0;
     uint16_t src, src2, dst;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetWord(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetReg(m_regdest);
+    }
 
     dst = src2 + src;
 
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetWord(dst_addr, dst);
+    }
     else
+    {
         SetReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
-    if ((~(src ^ src2) & (dst ^ src2)) & 0100000) new_psw |= PSW_V;
-    if (((src & src2) | ((src ^ src2) & ~dst)) & 0100000) new_psw |= PSW_C;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
+    if (((~(src ^ src2) & (dst ^ src2)) & 0100000) != 0)
+    {
+        new_psw |= PSW_V;
+    }
+    if ((((src & src2) | ((src ^ src2) & ~dst)) & 0100000) != 0)
+    {
+        new_psw |= PSW_C;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOVB_TIMING[m_methsrc][m_methdest];
 }
@@ -473,38 +772,73 @@ void CProcessor::ExecuteSUB()  // SUB
     uint8_t new_psw = GetLPSW() & 0xF0;
     uint16_t src, src2, dst;
 
-    if (m_methsrc)
+    if (m_methsrc != 0U)
     {
         src_addr = GetWordAddr(m_methsrc, m_regsrc);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src = GetWord(src_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src = GetReg(m_regsrc);
+    }
 
-    if (m_methdest)
+    if (m_methdest != 0U)
     {
         dst_addr = GetWordAddr(m_methdest, m_regdest);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
         src2 = GetWord(dst_addr);
-        if (m_RPLYrq) return;
+        if (m_RPLYrq)
+        {
+            return;
+        }
     }
     else
+    {
         src2 = GetReg(m_regdest);
+    }
 
     dst = src2 - src;
 
-    if (m_methdest)
+    if (m_methdest != 0U)
+    {
         SetWord(dst_addr, dst);
+    }
     else
+    {
         SetReg(m_regdest, dst);
-    if (m_RPLYrq) return;
+    }
+    if (m_RPLYrq)
+    {
+        return;
+    }
 
-    if (dst & 0100000) new_psw |= PSW_N;
-    if (dst == 0) new_psw |= PSW_Z;
-    if (((src ^ src2) & ~(dst ^ src)) & 0100000) new_psw |= PSW_V;
-    if (((src & ~src2) | (~(src ^ src2) & dst)) & 0100000) new_psw |= PSW_C;
+    if ((dst & 0100000) != 0)
+    {
+        new_psw |= PSW_N;
+    }
+    if (dst == 0)
+    {
+        new_psw |= PSW_Z;
+    }
+    if ((((src ^ src2) & ~(dst ^ src)) & 0100000) != 0)
+    {
+        new_psw |= PSW_V;
+    }
+    if ((((src & ~src2) | (~(src ^ src2) & dst)) & 0100000) != 0)
+    {
+        new_psw |= PSW_C;
+    }
     SetLPSW(new_psw);
     m_internalTick = MOVB_TIMING[m_methsrc][m_methdest];
 }

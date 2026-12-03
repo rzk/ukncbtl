@@ -14,6 +14,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include "Defines.h"
 #include "Disasm.h"
+
+#include <math.h>
 #include "Processor.h"
 #include <algorithm>
 #include <array>
@@ -24,6 +26,10 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
 
 
 namespace {
@@ -38,33 +44,49 @@ struct OperandText
 // addr is the address of the operand word, if one is present.
 OperandText FormatOperand(uint8_t reg, uint8_t mode, uint16_t addr, uint16_t word)
 {
-    const auto name = registerNames[reg];
+    const auto *const NAME = registerNames[reg];
     if (reg != 7)
     {
         switch (mode)
         {
-        case 0: return {name, 0};
-        case 1: return {std::format(L"({})", name), 0};
-        case 2: return {std::format(L"({})+", name), 0};
-        case 3: return {std::format(L"@({})+", name), 0};
-        case 4: return {std::format(L"-({})", name), 0};
-        case 5: return {std::format(L"@-({})", name), 0};
-        case 6: return {std::format(L"{:06o}({})", word, name), 1};
-        case 7: return {std::format(L"@{:06o}({})", word, name), 1};
+        case 0:
+            return {.text = NAME, .extraWords = 0};
+        case 1:
+            return {.text = std::format(L"({})", NAME), .extraWords = 0};
+        case 2:
+            return {.text = std::format(L"({})+", NAME), .extraWords = 0};
+        case 3:
+            return {.text = std::format(L"@({})+", NAME), .extraWords = 0};
+        case 4:
+            return {.text = std::format(L"-({})", NAME), .extraWords = 0};
+        case 5:
+            return {.text = std::format(L"@-({})", NAME), .extraWords = 0};
+        case 6:
+            return {.text = std::format(L"{:06o}({})", word, NAME), .extraWords = 1};
+        case 7:
+            return {.text = std::format(L"@{:06o}({})", word, NAME), .extraWords = 1};
         }
     }
     else
     {
         switch (mode)
         {
-        case 0: return {L"PC", 0};
-        case 1: return {L"(PC)", 0};
-        case 2: return {std::format(L"#{:06o}", word), 1};
-        case 3: return {std::format(L"@#{:06o}", word), 1};
-        case 4: return {L"-(PC)", 0};
-        case 5: return {L"@-(PC)", 0};
-        case 6: return {std::format(L"{:06o}", static_cast<uint16_t>(addr + word + 2)), 1};
-        case 7: return {std::format(L"@{:06o}", static_cast<uint16_t>(addr + word + 2)), 1};
+        case 0:
+            return {.text = L"PC", .extraWords = 0};
+        case 1:
+            return {.text = L"(PC)", .extraWords = 0};
+        case 2:
+            return {.text = std::format(L"#{:06o}", word), .extraWords = 1};
+        case 3:
+            return {.text = std::format(L"@#{:06o}", word), .extraWords = 1};
+        case 4:
+            return {.text = L"-(PC)", .extraWords = 0};
+        case 5:
+            return {.text = L"@-(PC)", .extraWords = 0};
+        case 6:
+            return {.text = std::format(L"{:06o}", static_cast<uint16_t>(addr + word + 2)), .extraWords = 1};
+        case 7:
+            return {.text = std::format(L"@{:06o}", static_cast<uint16_t>(addr + word + 2)), .extraWords = 1};
         }
     }
     return {}; // mode comes from a three-bit instruction field.
@@ -73,210 +95,227 @@ OperandText FormatOperand(uint8_t reg, uint8_t mode, uint16_t addr, uint16_t wor
 
 std::optional<DisassembledInstruction> DisassembleInstruction(std::span<const uint16_t> memory, uint16_t addr)
 {
-    if (memory.empty()) return std::nullopt;
+    if (memory.empty())
+    {
+        return std::nullopt;
+    }
     std::array<uint16_t, 3> words{};
     std::ranges::copy(memory.first((std::min)(memory.size(), words.size())), words.begin());
-    const uint16_t instr = words[0];
-    const auto make = [](std::wstring mnemonic, std::wstring argument = {}, uint16_t length = 1) {
-        return DisassembledInstruction{std::move(mnemonic), std::move(argument), length};
+    const uint16_t INSTR = words[0];
+    const auto MAKE = [](std::wstring mnemonic, std::wstring argument = {}, uint16_t length = 1) {
+        return DisassembledInstruction{.mnemonic = std::move(mnemonic), .argument = std::move(argument), .length = length};
     };
 
-    switch (instr)
+    switch (INSTR)
     {
-    case PI_HALT: return make(L"HALT");
-    case PI_WAIT: return make(L"WAIT");
-    case PI_RTI: return make(L"RTI");
-    case PI_BPT: return make(L"BPT");
-    case PI_IOT: return make(L"IOT");
-    case PI_RESET: return make(L"RESET");
-    case PI_RTT: return make(L"RTT");
-    case PI_NOP: return make(L"NOP");
-    case PI_CLC: return make(L"CLC");
-    case PI_CLV: return make(L"CLV");
-    case PI_CLVC: return make(L"CLVC");
-    case PI_CLZ: return make(L"CLZ");
-    case PI_CLZC: return make(L"CLZC");
-    case PI_CLZV: return make(L"CLZV");
-    case PI_CLZVC: return make(L"CLZVC");
-    case PI_CLN: return make(L"CLN");
-    case PI_CLNC: return make(L"CLNC");
-    case PI_CLNV: return make(L"CLNV");
-    case PI_CLNVC: return make(L"CLNVC");
-    case PI_CLNZ: return make(L"CLNZ");
-    case PI_CLNZC: return make(L"CLNZC");
-    case PI_CLNZV: return make(L"CLNZV");
-    case PI_CCC: return make(L"CCC");
-    case PI_NOP260: return make(L"NOP260");
-    case PI_SEC: return make(L"SEC");
-    case PI_SEV: return make(L"SEV");
-    case PI_SEVC: return make(L"SEVC");
-    case PI_SEZ: return make(L"SEZ");
-    case PI_SEZC: return make(L"SEZC");
-    case PI_SEZV: return make(L"SEZV");
-    case PI_SEZVC: return make(L"SEZVC");
-    case PI_SEN: return make(L"SEN");
-    case PI_SENC: return make(L"SENC");
-    case PI_SENV: return make(L"SENV");
-    case PI_SENVC: return make(L"SENVC");
-    case PI_SENZ: return make(L"SENZ");
-    case PI_SENZC: return make(L"SENZC");
-    case PI_SENZV: return make(L"SENZV");
-    case PI_SCC: return make(L"SCC");
-    case PI_START: return make(L"START");
-    case PI_STEP: return make(L"STEP");
-    case PI_RSEL: return make(L"RSEL");
-    case PI_MFUS: return make(L"MFUS");
-    case PI_RCPC: return make(L"RCPC");
-    case PI_RCPS: return make(L"RCPS");
-    case PI_MTUS: return make(L"MTUS");
-    case PI_WCPC: return make(L"WCPC");
-    case PI_WCPS: return make(L"WCPS");
+    case PI_HALT: return MAKE(L"HALT");
+    case PI_WAIT: return MAKE(L"WAIT");
+    case PI_RTI: return MAKE(L"RTI");
+    case PI_BPT: return MAKE(L"BPT");
+    case PI_IOT: return MAKE(L"IOT");
+    case PI_RESET: return MAKE(L"RESET");
+    case PI_RTT: return MAKE(L"RTT");
+    case PI_NOP: return MAKE(L"NOP");
+    case PI_CLC: return MAKE(L"CLC");
+    case PI_CLV: return MAKE(L"CLV");
+    case PI_CLVC: return MAKE(L"CLVC");
+    case PI_CLZ: return MAKE(L"CLZ");
+    case PI_CLZC: return MAKE(L"CLZC");
+    case PI_CLZV: return MAKE(L"CLZV");
+    case PI_CLZVC: return MAKE(L"CLZVC");
+    case PI_CLN: return MAKE(L"CLN");
+    case PI_CLNC: return MAKE(L"CLNC");
+    case PI_CLNV: return MAKE(L"CLNV");
+    case PI_CLNVC: return MAKE(L"CLNVC");
+    case PI_CLNZ: return MAKE(L"CLNZ");
+    case PI_CLNZC: return MAKE(L"CLNZC");
+    case PI_CLNZV: return MAKE(L"CLNZV");
+    case PI_CCC: return MAKE(L"CCC");
+    case PI_NOP260: return MAKE(L"NOP260");
+    case PI_SEC: return MAKE(L"SEC");
+    case PI_SEV: return MAKE(L"SEV");
+    case PI_SEVC: return MAKE(L"SEVC");
+    case PI_SEZ: return MAKE(L"SEZ");
+    case PI_SEZC: return MAKE(L"SEZC");
+    case PI_SEZV: return MAKE(L"SEZV");
+    case PI_SEZVC: return MAKE(L"SEZVC");
+    case PI_SEN: return MAKE(L"SEN");
+    case PI_SENC: return MAKE(L"SENC");
+    case PI_SENV: return MAKE(L"SENV");
+    case PI_SENVC: return MAKE(L"SENVC");
+    case PI_SENZ: return MAKE(L"SENZ");
+    case PI_SENZC: return MAKE(L"SENZC");
+    case PI_SENZV: return MAKE(L"SENZV");
+    case PI_SCC: return MAKE(L"SCC");
+    case PI_START: return MAKE(L"START");
+    case PI_STEP: return MAKE(L"STEP");
+    case PI_RSEL: return MAKE(L"RSEL");
+    case PI_MFUS: return MAKE(L"MFUS");
+    case PI_RCPC: return MAKE(L"RCPC");
+    case PI_RCPS: return MAKE(L"RCPS");
+    case PI_MTUS: return MAKE(L"MTUS");
+    case PI_WCPC: return MAKE(L"WCPC");
+    case PI_WCPS: return MAKE(L"WCPS");
     }
 
-    if ((instr & ~static_cast<uint16_t>(7)) == PI_RTS)
-        return GetDigit(instr, 0) == 7 ? make(L"RETURN") : make(L"RTS", registerNames[GetDigit(instr, 0)]);
-
-    switch (instr & ~static_cast<uint16_t>(7))
+    if ((INSTR & ~static_cast<uint16_t>(7)) == PI_RTS)
     {
-    case PI_FADD: return make(L"FADD", registerNames[GetDigit(instr, 0)]);
-    case PI_FSUB: return make(L"FSUB", registerNames[GetDigit(instr, 0)]);
-    case PI_FMUL: return make(L"FMUL", registerNames[GetDigit(instr, 0)]);
-    case PI_FDIV: return make(L"FDIV", registerNames[GetDigit(instr, 0)]);
+        return GetDigit(INSTR, 0) == 7 ? MAKE(L"RETURN") : MAKE(L"RTS", registerNames[GetDigit(INSTR, 0)]);
     }
-    if ((instr & ~static_cast<uint16_t>(077)) == PI_MARK)
-        return make(L"MARK", std::format(L"{:o}", instr & 077));
 
-    const auto destination = FormatOperand(GetDigit(instr, 0), GetDigit(instr, 1), static_cast<uint16_t>(addr + 2), words[1]);
-    const auto oneOperand = [&](std::wstring mnemonic) {
-        return make(std::move(mnemonic), destination.text, static_cast<uint16_t>(1 + destination.extraWords));
+    switch (INSTR & ~static_cast<uint16_t>(7))
+    {
+    case PI_FADD: return MAKE(L"FADD", registerNames[GetDigit(INSTR, 0)]);
+    case PI_FSUB: return MAKE(L"FSUB", registerNames[GetDigit(INSTR, 0)]);
+    case PI_FMUL: return MAKE(L"FMUL", registerNames[GetDigit(INSTR, 0)]);
+    case PI_FDIV: return MAKE(L"FDIV", registerNames[GetDigit(INSTR, 0)]);
+    }
+    if ((INSTR & ~static_cast<uint16_t>(077)) == PI_MARK)
+    {
+        return MAKE(L"MARK", std::format(L"{:o}", INSTR & 077));
+    }
+
+    const auto DESTINATION = FormatOperand(GetDigit(INSTR, 0), GetDigit(INSTR, 1), static_cast<uint16_t>(addr + 2), words[1]);
+    const auto ONE_OPERAND = [&](std::wstring mnemonic) {
+        return MAKE(std::move(mnemonic), DESTINATION.text, static_cast<uint16_t>(1 + DESTINATION.extraWords));
     };
-    switch (instr & ~static_cast<uint16_t>(077))
+    switch (INSTR & ~static_cast<uint16_t>(077))
     {
-    case PI_JMP: return oneOperand(L"JMP");
-    case PI_SWAB: return oneOperand(L"SWAB");
-    case PI_SXT: return oneOperand(L"SXT");
-    case PI_MTPS: return oneOperand(L"MTPS");
-    case PI_MFPS: return oneOperand(L"MFPS");
+    case PI_JMP: return ONE_OPERAND(L"JMP");
+    case PI_SWAB: return ONE_OPERAND(L"SWAB");
+    case PI_SXT: return ONE_OPERAND(L"SXT");
+    case PI_MTPS: return ONE_OPERAND(L"MTPS");
+    case PI_MFPS: return ONE_OPERAND(L"MFPS");
     }
-    const bool byte = (instr & 0100000) != 0;
-    switch (instr & ~static_cast<uint16_t>(0100077))
+    const bool BYTE = (INSTR & 0100000) != 0;
+    switch (INSTR & ~static_cast<uint16_t>(0100077))
     {
-    case PI_CLR: return oneOperand(byte ? L"CLRB" : L"CLR");
-    case PI_COM: return oneOperand(byte ? L"COMB" : L"COM");
-    case PI_INC: return oneOperand(byte ? L"INCB" : L"INC");
-    case PI_DEC: return oneOperand(byte ? L"DECB" : L"DEC");
-    case PI_NEG: return oneOperand(byte ? L"NEGB" : L"NEG");
-    case PI_ADC: return oneOperand(byte ? L"ADCB" : L"ADC");
-    case PI_SBC: return oneOperand(byte ? L"SBCB" : L"SBC");
-    case PI_TST: return oneOperand(byte ? L"TSTB" : L"TST");
-    case PI_ROR: return oneOperand(byte ? L"RORB" : L"ROR");
-    case PI_ROL: return oneOperand(byte ? L"ROLB" : L"ROL");
-    case PI_ASR: return oneOperand(byte ? L"ASRB" : L"ASR");
-    case PI_ASL: return oneOperand(byte ? L"ASLB" : L"ASL");
-    }
-
-    const auto branchTarget = static_cast<uint16_t>(addr + static_cast<int8_t>(instr & 0xff) * 2 + 2);
-    const auto branch = [&](std::wstring mnemonic) {
-        return make(std::move(mnemonic), std::format(L"{:06o}", branchTarget));
-    };
-    switch (instr & ~static_cast<uint16_t>(0377))
-    {
-    case PI_BR: return branch(L"BR");
-    case PI_BNE: return branch(L"BNE");
-    case PI_BEQ: return branch(L"BEQ");
-    case PI_BGE: return branch(L"BGE");
-    case PI_BLT: return branch(L"BLT");
-    case PI_BGT: return branch(L"BGT");
-    case PI_BLE: return branch(L"BLE");
-    case PI_BPL: return branch(L"BPL");
-    case PI_BMI: return branch(L"BMI");
-    case PI_BHI: return branch(L"BHI");
-    case PI_BLOS: return branch(L"BLOS");
-    case PI_BVC: return branch(L"BVC");
-    case PI_BVS: return branch(L"BVS");
-    case PI_BHIS: return branch(L"BHIS");
-    case PI_BLO: return branch(L"BLO");
-    case PI_EMT: return make(L"EMT", std::format(L"{:03o}", instr & 0xff));
-    case PI_TRAP: return make(L"TRAP", std::format(L"{:03o}", instr & 0xff));
+    case PI_CLR: return ONE_OPERAND(BYTE ? L"CLRB" : L"CLR");
+    case PI_COM: return ONE_OPERAND(BYTE ? L"COMB" : L"COM");
+    case PI_INC: return ONE_OPERAND(BYTE ? L"INCB" : L"INC");
+    case PI_DEC: return ONE_OPERAND(BYTE ? L"DECB" : L"DEC");
+    case PI_NEG: return ONE_OPERAND(BYTE ? L"NEGB" : L"NEG");
+    case PI_ADC: return ONE_OPERAND(BYTE ? L"ADCB" : L"ADC");
+    case PI_SBC: return ONE_OPERAND(BYTE ? L"SBCB" : L"SBC");
+    case PI_TST: return ONE_OPERAND(BYTE ? L"TSTB" : L"TST");
+    case PI_ROR: return ONE_OPERAND(BYTE ? L"RORB" : L"ROR");
+    case PI_ROL: return ONE_OPERAND(BYTE ? L"ROLB" : L"ROL");
+    case PI_ASR: return ONE_OPERAND(BYTE ? L"ASRB" : L"ASR");
+    case PI_ASL: return ONE_OPERAND(BYTE ? L"ASLB" : L"ASL");
     }
 
-    const auto reg = registerNames[GetDigit(instr, 2)];
-    const auto arithmetic = [&](std::wstring mnemonic, bool registerFirst) {
-        return make(std::move(mnemonic), registerFirst ? std::format(L"{}, {}", reg, destination.text)
-                    : std::format(L"{}, {}", destination.text, reg), static_cast<uint16_t>(1 + destination.extraWords));
+    const auto BRANCH_TARGET = static_cast<uint16_t>(addr + (static_cast<int8_t>(INSTR & 0xff) * 2) + 2);
+    const auto BRANCH = [&](std::wstring mnemonic) {
+        return MAKE(std::move(mnemonic), std::format(L"{:06o}", BRANCH_TARGET));
     };
-    switch (instr & ~static_cast<uint16_t>(0777))
+    switch (INSTR & ~static_cast<uint16_t>(0377))
+    {
+    case PI_BR: return BRANCH(L"BR");
+    case PI_BNE: return BRANCH(L"BNE");
+    case PI_BEQ: return BRANCH(L"BEQ");
+    case PI_BGE: return BRANCH(L"BGE");
+    case PI_BLT: return BRANCH(L"BLT");
+    case PI_BGT: return BRANCH(L"BGT");
+    case PI_BLE: return BRANCH(L"BLE");
+    case PI_BPL: return BRANCH(L"BPL");
+    case PI_BMI: return BRANCH(L"BMI");
+    case PI_BHI: return BRANCH(L"BHI");
+    case PI_BLOS: return BRANCH(L"BLOS");
+    case PI_BVC: return BRANCH(L"BVC");
+    case PI_BVS: return BRANCH(L"BVS");
+    case PI_BHIS: return BRANCH(L"BHIS");
+    case PI_BLO: return BRANCH(L"BLO");
+    case PI_EMT: return MAKE(L"EMT", std::format(L"{:03o}", INSTR & 0xff));
+    case PI_TRAP: return MAKE(L"TRAP", std::format(L"{:03o}", INSTR & 0xff));
+    }
+
+    const auto *const REG = registerNames[GetDigit(INSTR, 2)];
+    const auto ARITHMETIC = [&](std::wstring mnemonic, bool registerFirst) {
+        return MAKE(std::move(mnemonic), registerFirst ? std::format(L"{}, {}", REG, DESTINATION.text)
+                    : std::format(L"{}, {}", DESTINATION.text, REG), static_cast<uint16_t>(1 + DESTINATION.extraWords));
+    };
+    switch (INSTR & ~static_cast<uint16_t>(0777))
     {
     case PI_JSR:
-        return GetDigit(instr, 2) == 7 ? oneOperand(L"CALL") : arithmetic(L"JSR", true);
-    case PI_MUL: return arithmetic(L"MUL", false);
-    case PI_DIV: return arithmetic(L"DIV", false);
-    case PI_ASH: return arithmetic(L"ASH", false);
-    case PI_ASHC: return arithmetic(L"ASHC", false);
-    case PI_XOR: return arithmetic(L"XOR", true);
+        return GetDigit(INSTR, 2) == 7 ? ONE_OPERAND(L"CALL") : ARITHMETIC(L"JSR", true);
+    case PI_MUL: return ARITHMETIC(L"MUL", false);
+    case PI_DIV: return ARITHMETIC(L"DIV", false);
+    case PI_ASH: return ARITHMETIC(L"ASH", false);
+    case PI_ASHC: return ARITHMETIC(L"ASHC", false);
+    case PI_XOR: return ARITHMETIC(L"XOR", true);
     case PI_SOB:
-        return make(L"SOB", std::format(L"{}, {:06o}", reg,
-            static_cast<uint16_t>(addr - (GetDigit(instr, 1) * 8 + GetDigit(instr, 0)) * 2 + 2)));
+        return MAKE(L"SOB", std::format(L"{}, {:06o}", REG,
+                                static_cast<uint16_t>(addr - (((GetDigit(INSTR, 1) * 8) + GetDigit(INSTR, 0)) * 2) + 2)));
     }
 
-    const auto source = FormatOperand(GetDigit(instr, 2), GetDigit(instr, 3), static_cast<uint16_t>(addr + 2), words[1]);
-    const auto target = FormatOperand(GetDigit(instr, 0), GetDigit(instr, 1),
-        static_cast<uint16_t>(addr + 2 + source.extraWords * 2), words[1 + source.extraWords]);
-    const auto twoOperands = [&](std::wstring mnemonic) {
-        return make(std::move(mnemonic), std::format(L"{}, {}", source.text, target.text),
-                    static_cast<uint16_t>(1 + source.extraWords + target.extraWords));
+    const auto SOURCE = FormatOperand(GetDigit(INSTR, 2), GetDigit(INSTR, 3), static_cast<uint16_t>(addr + 2), words[1]);
+    const auto TARGET = FormatOperand(GetDigit(INSTR, 0), GetDigit(INSTR, 1),
+        static_cast<uint16_t>(addr + 2 + (SOURCE.extraWords * 2)), words[1 + SOURCE.extraWords]);
+    const auto TWO_OPERANDS = [&](std::wstring mnemonic) {
+        return MAKE(std::move(mnemonic), std::format(L"{}, {}", SOURCE.text, TARGET.text),
+                    static_cast<uint16_t>(1 + SOURCE.extraWords + TARGET.extraWords));
     };
-    switch (instr & ~static_cast<uint16_t>(0107777))
+    switch (INSTR & ~static_cast<uint16_t>(0107777))
     {
-    case PI_MOV: return twoOperands(byte ? L"MOVB" : L"MOV");
-    case PI_CMP: return twoOperands(byte ? L"CMPB" : L"CMP");
-    case PI_BIT: return twoOperands(byte ? L"BITB" : L"BIT");
-    case PI_BIC: return twoOperands(byte ? L"BICB" : L"BIC");
-    case PI_BIS: return twoOperands(byte ? L"BISB" : L"BIS");
+    case PI_MOV: return TWO_OPERANDS(BYTE ? L"MOVB" : L"MOV");
+    case PI_CMP: return TWO_OPERANDS(BYTE ? L"CMPB" : L"CMP");
+    case PI_BIT: return TWO_OPERANDS(BYTE ? L"BITB" : L"BIT");
+    case PI_BIC: return TWO_OPERANDS(BYTE ? L"BICB" : L"BIC");
+    case PI_BIS: return TWO_OPERANDS(BYTE ? L"BISB" : L"BIS");
     }
-    switch (instr & ~static_cast<uint16_t>(0007777))
+    switch (INSTR & ~static_cast<uint16_t>(0007777))
     {
-    case PI_ADD: return twoOperands(L"ADD");
-    case PI_SUB: return twoOperands(L"SUB");
+    case PI_ADD: return TWO_OPERANDS(L"ADD");
+    case PI_SUB: return TWO_OPERANDS(L"SUB");
     }
-    return make(L"unknown", std::format(L"{:06o}", instr));
+    return MAKE(L"unknown", std::format(L"{:06o}", INSTR));
 }
 
 std::optional<int> Disasm_CheckForJump(std::span<const uint16_t> memory, uint16_t address)
 {
-    if (memory.empty()) return std::nullopt;
-    const uint16_t instr = memory.front();
+    if (memory.empty())
+    {
+        return std::nullopt;
+    }
+    const uint16_t INSTR = memory.front();
 
     // BR, BNE, BEQ, BGE, BLT, BGT, BLE
     // BPL, BMI, BHI, BLOS, BVC, BVS, BHIS, BLO
-    if (((instr & 0177400) >= 0000400 && (instr & 0177400) < 0004000) ||
-        ((instr & 0177400) >= 0100000 && (instr & 0177400) < 0104000))
+    if (((INSTR & 0177400) >= 0000400 && (INSTR & 0177400) < 0004000) ||
+        ((INSTR & 0177400) >= 0100000 && (INSTR & 0177400) < 0104000))
     {
-        return static_cast<int>(static_cast<int8_t>(instr & 0xff)) + 1;
+        return static_cast<int>(static_cast<int8_t>(INSTR & 0xff)) + 1;
     }
 
     // SOB
-    if ((instr & ~static_cast<uint16_t>(0777)) == PI_SOB)
+    if ((INSTR & ~static_cast<uint16_t>(0777)) == PI_SOB)
     {
-        return -(GetDigit(instr, 1) * 8 + GetDigit(instr, 0)) + 1;
+        return -((GetDigit(INSTR, 1) * 8) + GetDigit(INSTR, 0)) + 1;
     }
 
     // JMP and JSR (with any link register, CALL is JSR PC) with a target that is known without the registers:
     // the relative X(PC) and the absolute @#addr addressing; the word after the instruction is the offset or the address
-    if ((instr & ~static_cast<uint16_t>(077)) == PI_JMP || (instr & ~static_cast<uint16_t>(0777)) == PI_JSR)
+    if ((INSTR & ~static_cast<uint16_t>(077)) == PI_JMP || (INSTR & ~static_cast<uint16_t>(0777)) == PI_JSR)
     {
-        if (memory.size() < 2) return std::nullopt;
-        if ((instr & 077) == 067)  // X(PC): the target is the address after the offset word plus the offset
+        if (memory.size() < 2)
+        {
+            return std::nullopt;
+        }
+        if ((INSTR & 077) == 067)  // X(PC): the target is the address after the offset word plus the offset
         {
             if ((memory[1] & 1) != 0)
-                return std::nullopt;  // an odd offset gives an odd target
+            {
+                return std::nullopt; // an odd offset gives an odd target
+            }
             return (static_cast<int16_t>(memory[1]) + 4) / 2;
         }
-        if ((instr & 077) == 037)  // @#addr
+        if ((INSTR & 077) == 037)  // @#addr
         {
             uint16_t target = memory[1];
             if ((target & 1) != 0)
-                return std::nullopt;  // an odd address is not a target of a jump
+            {
+                return std::nullopt; // an odd address is not a target of a jump
+            }
             return static_cast<int>(static_cast<int16_t>(static_cast<uint16_t>(target - address))) / 2;
         }
     }
@@ -306,7 +345,9 @@ std::array<uint16_t, 3> PadHintWords(std::span<const uint16_t> memory)
 static bool Disasm_HasExtraWord(int regnum, int regmod)
 {
     if (regnum == 7)
-        return regmod == 2 || regmod == 3 || regmod == 6 || regmod == 7;  // #n, @#addr, addr, @addr
+    {
+        return regmod == 2 || regmod == 3 || regmod == 6 || regmod == 7; // #n, @#addr, addr, @addr
+    }
     return regmod == 6 || regmod == 7;  // the index
 }
 
@@ -322,9 +363,13 @@ static void Disasm_ApplySideEffect(HintRegs& regs, int regnum, int regmod, bool 
 {
     int step = Disasm_GetStep(regnum, regmod, byteword);
     if (regmod == 2 || regmod == 3)
+    {
         regs.r[regnum] = static_cast<uint16_t>(regs.r[regnum] + step);
+    }
     else if (regmod == 4 || regmod == 5)
+    {
         regs.r[regnum] = static_cast<uint16_t>(regs.r[regnum] - step);
+    }
 }
 
 struct HintValue
@@ -342,23 +387,27 @@ static HintValue Disasm_ReadHintValue(const CMemoryController& memoryController,
     // ADDRTYPE_NONE (128) and ADDRTYPE_DENY (255) have no value. ADDRTYPE_DENY has the I/O bit set too,
     // so everything from ADDRTYPE_NONE up is tested before the range of the I/O ports.
     if (addrtype >= ADDRTYPE_NONE)
-        return {std::nullopt, L"N/A"};
+    {
+        return {.value = std::nullopt, .text = L"N/A"};
+    }
     if (addrtype >= ADDRTYPE_IO)
-        return {std::nullopt, L"I/O"};
+    {
+        return {.value = std::nullopt, .text = L"I/O"};
+    }
     if (byteword)
     {
-        word = (address & 1) ? (word >> 8) : (word & 0xff);
-        return {word, std::format(L"{:03o}", word)};
+        word = ((address & 1) != 0) ? (word >> 8) : (word & 0xff);
+        return {.value = word, .text = std::format(L"{:03o}", word)};
     }
-    return {word, std::format(L"{:06o}", word)};
+    return {.value = word, .text = std::format(L"{:06o}", word)};
 }
 
 // "(label)=value", the value is read at the address
 static std::wstring Disasm_MemoryHint(const CMemoryController& memoryController, bool haltMode,
         std::wstring_view label, uint16_t address, bool byteword)
 {
-    const auto value = Disasm_ReadHintValue(memoryController, haltMode, address, byteword);
-    return std::format(L"{}={}", label, value.text);
+    const auto VALUE = Disasm_ReadHintValue(memoryController, haltMode, address, byteword);
+    return std::format(L"{}={}", label, VALUE.text);
 }
 
 // "(label)=HHHHHH:LLLLLL = value": a 32-bit FIS value, two words at the address and at address + 2.
@@ -366,32 +415,48 @@ static std::wstring Disasm_MemoryHint(const CMemoryController& memoryController,
 static std::wstring Disasm_PairHint(const CMemoryController& memoryController, bool haltMode,
         std::wstring_view label, uint16_t address)
 {
-    if (address & 1)
+    if ((address & 1) != 0)
+    {
         return std::format(L"{}=N/A", label);
-    const auto high = Disasm_ReadHintValue(memoryController, haltMode, address, false);
-    const auto low = Disasm_ReadHintValue(memoryController, haltMode, static_cast<uint16_t>(address + 2), false);
-    if (high.value && low.value)
-        return std::format(L"{}={}:{} = {}", label, high.text, low.text,
-            Disasm_FloatToString(*high.value, *low.value));
-    return std::format(L"{}={}", label, high.value ? low.text : high.text);
+    }
+    const auto HIGH = Disasm_ReadHintValue(memoryController, haltMode, address, false);
+    const auto LOW = Disasm_ReadHintValue(memoryController, haltMode, static_cast<uint16_t>(address + 2), false);
+    if (HIGH.value && LOW.value)
+    {
+        return std::format(L"{}={}:{} = {}", label, HIGH.text, LOW.text,
+            Disasm_FloatToString(*HIGH.value, *LOW.value));
+    }
+    return std::format(L"{}={}", label, HIGH.value ? LOW.text : HIGH.text);
 }
 
 // Is the instruction a jump or a return, so that its hint has the color of the jump hints
 static bool Disasm_IsJumpInstruction(uint16_t instr)
 {
     if (((instr & 0177400) >= 0000400 && (instr & 0177400) < 0004000) ||
-        ((instr & 0177400) >= 0100000 && (instr & 0177400) < 0104000))  // BR, BNE...BLE, BPL...BLO
+        ((instr & 0177400) >= 0100000 && (instr & 0177400) < 0104000))
+    { // BR, BNE...BLE, BPL...BLO
         return true;
+    }
     if ((instr & ~static_cast<uint16_t>(0777)) == PI_SOB)
+    {
         return true;
-    if ((instr & ~static_cast<uint16_t>(077)) == PI_JMP || (instr & ~static_cast<uint16_t>(0777)) == PI_JSR)  // JMP, JSR, CALL
+    }
+    if ((instr & ~static_cast<uint16_t>(077)) == PI_JMP || (instr & ~static_cast<uint16_t>(0777)) == PI_JSR)
+    { // JMP, JSR, CALL
         return true;
-    if (instr >= 0000200 && instr <= 0000207)  // RTS, RETURN
+    }
+    if (instr >= 0000200 && instr <= 0000207)
+    { // RTS, RETURN
         return true;
+    }
     if (instr == PI_RTI || instr == PI_RTT || instr == PI_BPT || instr == PI_IOT)
+    {
         return true;
-    if (instr >= PI_EMT && instr <= 0104777)  // EMT, TRAP
+    }
+    if (instr >= PI_EMT && instr <= 0104777)
+    { // EMT, TRAP
         return true;
+    }
     return false;
 }
 
@@ -414,7 +479,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
 
     if (instr >= 0001000 && instr <= 0001777)  // BNE, BEQ
     {
-        buffer = std::format(L"Z={}", (psw & PSW_Z) ? L'1' : L'0');
+        buffer = std::format(L"Z={}", ((psw & PSW_Z) != 0) ? L'1' : L'0');
         // BNE: IF (Z == 0)
         // BEQ: IF (Z == 1)
         bool value = ((psw & PSW_Z) != 0);
@@ -423,7 +488,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     }
     if (instr >= 0002000 && instr <= 0002777)  // BGE, BLT
     {
-        buffer = std::format(L"N={}, V={}", (psw & PSW_N) ? L'1' : L'0', (psw & PSW_V) ? L'1' : L'0');
+        buffer = std::format(L"N={}, V={}", ((psw & PSW_N) != 0) ? L'1' : L'0', ((psw & PSW_V) != 0) ? L'1' : L'0');
         // BGE: IF ((N xor V) == 0)
         // BLT: IF ((N xor V) == 1)
         bool value = (((psw & PSW_N) != 0) != ((psw & PSW_V) != 0));
@@ -432,7 +497,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     }
     if (instr >= 0003000 && instr <= 0003777)  // BGT, BLE
     {
-        buffer = std::format(L"N={}, V={}, Z={}", (psw & PSW_N) ? L'1' : L'0', (psw & PSW_V) ? L'1' : L'0', (psw & PSW_Z) ? L'1' : L'0');
+        buffer = std::format(L"N={}, V={}, Z={}", ((psw & PSW_N) != 0) ? L'1' : L'0', ((psw & PSW_V) != 0) ? L'1' : L'0', ((psw & PSW_Z) != 0) ? L'1' : L'0');
         // BGT: IF (((N xor V) or Z) == 0)
         // BLE: IF (((N xor V) or Z) == 1)
         bool value = ((((psw & PSW_N) != 0) != ((psw & PSW_V) != 0)) || ((psw & PSW_Z) != 0));
@@ -441,7 +506,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     }
     if (instr >= 0100000 && instr <= 0100777)  // BPL, BMI
     {
-        buffer = std::format(L"N={}", (psw & PSW_N) ? L'1' : L'0');
+        buffer = std::format(L"N={}", ((psw & PSW_N) != 0) ? L'1' : L'0');
         // BPL: IF (N == 0)
         // BMI: IF (N == 1)
         bool value = ((psw & PSW_N) != 0);
@@ -450,7 +515,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     }
     if (instr >= 0101000 && instr <= 0101777)  // BHI, BLOS
     {
-        buffer = std::format(L"C={}, Z={}", (psw & PSW_C) ? L'1' : L'0', (psw & PSW_Z) ? L'1' : L'0');
+        buffer = std::format(L"C={}, Z={}", ((psw & PSW_C) != 0) ? L'1' : L'0', ((psw & PSW_Z) != 0) ? L'1' : L'0');
         // BHI:  IF ((C or Z) == 0)
         // BLOS: IF ((C or Z) == 1)
         bool value = (((psw & PSW_C) != 0) || ((psw & PSW_Z) != 0));
@@ -459,7 +524,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     }
     if (instr >= 0102000 && instr <= 0102777)  // BVC, BVS
     {
-        buffer = std::format(L"V={}", (psw & PSW_V) ? L'1' : L'0');
+        buffer = std::format(L"V={}", ((psw & PSW_V) != 0) ? L'1' : L'0');
         // BVC: IF (V == 0)
         // BVS: IF (V == 1)
         bool value = ((psw & PSW_V) != 0);
@@ -468,7 +533,7 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     }
     if (instr >= 0103000 && instr <= 0103777)  // BCC/BHIS, BCS/BLO
     {
-        buffer = std::format(L"C={}", (psw & PSW_C) ? L'1' : L'0');
+        buffer = std::format(L"C={}", ((psw & PSW_C) != 0) ? L'1' : L'0');
         // BCC/BHIS: IF (C == 0)
         // BCS/BLO:  IF (C == 1)
         bool value = ((psw & PSW_C) != 0);
@@ -487,13 +552,15 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     // JSR has no jump hint: its link register and its destination are shown by the instruction hint
     if (instr >= 000200 && instr <= 000207)  // RTS / RETURN
     {
-        const auto hintSp = Disasm_MemoryHint(memoryController, processor.IsHaltMode(), L"(SP)", processor.GetSP(), false);
-        if (instr == 000207)  // RETURN
-            buffer = hintSp;
-        else  // RTS
+        const auto HINT_SP = Disasm_MemoryHint(memoryController, processor.IsHaltMode(), L"(SP)", processor.GetSP(), false);
+        if (instr == 000207)
+        { // RETURN
+            buffer = HINT_SP;
+        }
+        else // RTS
         {
             int reg = instr & 7;
-            buffer = std::format(L"{}={:06o}, {}", registerNames[reg], processor.GetReg(reg), hintSp);
+            buffer = std::format(L"{}={:06o}, {}", registerNames[reg], processor.GetReg(reg), HINT_SP);
         }
         return result;
     }
@@ -508,11 +575,23 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
     if (instr == 000003 || instr == 000004 ||  // IOT, BPT
         (instr >= 0104000 && instr <= 0104777))  // TRAP, EMT
     {
-        uint16_t intvec;
-        if (instr == 000003) intvec = 000014;
-        else if (instr == 000004) intvec = 000020;
-        else if (instr < 0104400) intvec = 000030;
-        else intvec = 000034;
+        uint16_t intvec = 0;
+        if (instr == 000003)
+        {
+            intvec = 000014;
+        }
+        else if (instr == 000004)
+        {
+            intvec = 000020;
+        }
+        else if (instr < 0104400)
+        {
+            intvec = 000030;
+        }
+        else
+        {
+            intvec = 000034;
+        }
 
         // The trap is a USER mode interrupt: the new PC and PSW are read from the vector in USER mode
         buffer = Disasm_MemoryHint(memoryController, false, std::format(L"({:06o})", intvec), intvec, false);
@@ -526,10 +605,13 @@ static JumpHintLines Disasm_JumpHintLines(std::span<const uint16_t, 3> memory,
 DisasmJumpHint Disasm_GetJumpConditionHint(std::span<const uint16_t> memory,
     const CProcessor& processor, const CMemoryController& memoryController)
 {
-    if (memory.empty()) return {};
-    const auto words = PadHintWords(memory);
-    auto hint = Disasm_JumpHintLines(words, processor, memoryController);
-    return {std::move(hint.first), hint.predict};
+    if (memory.empty())
+    {
+        return {};
+    }
+    const auto WORDS = PadHintWords(memory);
+    auto hint = Disasm_JumpHintLines(WORDS, processor, memoryController);
+    return {.text = std::move(hint.first), .predict = hint.predict};
 }
 
 using OperandHints = std::array<std::wstring, DISASM_HINT_LINES>;
@@ -539,52 +621,54 @@ static std::pair<std::wstring, std::wstring> Disasm_PointerHint(
         const CProcessor& processor, const CMemoryController& memoryController,
         std::wstring_view label, uint16_t pointerAddress, bool byteword)
 {
-    const auto pointer = Disasm_ReadHintValue(memoryController, processor.IsHaltMode(), pointerAddress, false);
-    auto pointerHint = std::format(L"{}={}", label, pointer.text);
-    std::wstring operandHint;
-    if (pointer.value)
-        operandHint = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
-            std::format(L"({:06o})", *pointer.value), *pointer.value, byteword);
-    return {std::move(pointerHint), std::move(operandHint)};
+    const auto POINTER = Disasm_ReadHintValue(memoryController, processor.IsHaltMode(), pointerAddress, false);
+    auto pointer_hint = std::format(L"{}={}", label, POINTER.text);
+    std::wstring operand_hint;
+    if (POINTER.value)
+    {
+        operand_hint = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
+            std::format(L"({:06o})", *POINTER.value), *POINTER.value, byteword);
+    }
+    return {std::move(pointer_hint), std::move(operand_hint)};
 }
 
 static OperandHints Disasm_RegisterHint(const CProcessor& processor, const CMemoryController& memoryController,
         const HintRegs& regs, int regnum, int regmod, bool byteword, uint16_t indexval)
 {
     OperandHints hints;
-    const uint16_t regval = regs.r[regnum];
-    const auto regname = registerNames[regnum];
-    hints[0] = std::format(L"{}={:06o}", regname, regval);
+    const uint16_t REGVAL = regs.r[regnum];
+    const auto *const REGNAME = registerNames[regnum];
+    hints[0] = std::format(L"{}={:06o}", REGNAME, REGVAL);
 
     switch (regmod)
     {
     case 1:
     case 2:
         hints[1] = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
-            std::format(L"({})", regname), regval, byteword);
+            std::format(L"({})", REGNAME), REGVAL, byteword);
         break;
     case 3:
         std::tie(hints[1], hints[2]) = Disasm_PointerHint(processor, memoryController,
-            std::format(L"({})", regname), regval, byteword);
+            std::format(L"({})", REGNAME), REGVAL, byteword);
         break;
     case 4:
         {
             const int step = Disasm_GetStep(regnum, regmod, byteword);
             hints[1] = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
-                std::format(L"({}-{})", regname, step), static_cast<uint16_t>(regval - step), byteword);
+                std::format(L"({}-{})", REGNAME, step), static_cast<uint16_t>(REGVAL - step), byteword);
         }
         break;
     case 5:
         std::tie(hints[1], hints[2]) = Disasm_PointerHint(processor, memoryController,
-            std::format(L"({}-2)", regname), static_cast<uint16_t>(regval - 2), byteword);
+            std::format(L"({}-2)", REGNAME), static_cast<uint16_t>(REGVAL - 2), byteword);
         break;
     case 6:
         hints[1] = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
-            std::format(L"({}+{:06o})", regname, indexval), static_cast<uint16_t>(regval + indexval), byteword);
+            std::format(L"({}+{:06o})", REGNAME, indexval), static_cast<uint16_t>(REGVAL + indexval), byteword);
         break;
     case 7:
         std::tie(hints[1], hints[2]) = Disasm_PointerHint(processor, memoryController,
-            std::format(L"({}+{:06o})", regname, indexval), static_cast<uint16_t>(regval + indexval), byteword);
+            std::format(L"({}+{:06o})", REGNAME, indexval), static_cast<uint16_t>(REGVAL + indexval), byteword);
         break;
     }
     return hints;
@@ -594,20 +678,22 @@ static OperandHints Disasm_RegisterHintPC(const CProcessor& processor, const CMe
         int regmod, bool byteword, uint16_t curaddr, uint16_t value)
 {
     OperandHints hints;
-    if (regmod == 3)  // @#addr: the value is at the address in the instruction
+    if (regmod == 3)
+    { // @#addr: the value is at the address in the instruction
         hints[0] = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
             std::format(L"({:06o})", value), value, byteword);
-    else if (regmod == 6)  // PC-relative, after the offset word
+    }
+    else if (regmod == 6) // PC-relative, after the offset word
     {
-        const auto address = static_cast<uint16_t>(curaddr + value);
+        const auto ADDRESS = static_cast<uint16_t>(curaddr + value);
         hints[0] = Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
-            std::format(L"({:06o})", address), address, byteword);
+            std::format(L"({:06o})", ADDRESS), ADDRESS, byteword);
     }
     else if (regmod == 7)  // PC-relative pointer and operand
     {
-        const auto address = static_cast<uint16_t>(curaddr + value);
+        const auto ADDRESS = static_cast<uint16_t>(curaddr + value);
         std::tie(hints[0], hints[1]) = Disasm_PointerHint(processor, memoryController,
-            std::format(L"({:06o})", address), address, byteword);
+            std::format(L"({:06o})", ADDRESS), ADDRESS, byteword);
     }
     return hints;
 }
@@ -617,12 +703,20 @@ static std::wstring Disasm_JoinHints(std::wstring_view src,
         std::wstring_view dst, size_t dstColumn)
 {
     if (!src.empty() && !dst.empty())
+    {
         return src == dst ? std::wstring(src) : std::format(L"{}, {}", src, dst);
-    if (!src.empty()) return std::wstring(src);
-    if (dst.empty()) return {};
-    constexpr size_t alignmentLimit = 63;
-    const size_t column = dstColumn + dst.size() < alignmentLimit ? dstColumn : 0;
-    return std::wstring(column, L' ') + std::wstring(dst);
+    }
+    if (!src.empty())
+    {
+        return std::wstring(src);
+    }
+    if (dst.empty())
+    {
+        return {};
+    }
+    constexpr size_t ALIGNMENT_LIMIT = 63;
+    const size_t COLUMN = dstColumn + dst.size() < ALIGNMENT_LIMIT ? dstColumn : 0;
+    return std::wstring(COLUMN, L' ') + std::wstring(dst);
 }
 
 static OperandHints Disasm_InstructionHint(std::span<const uint16_t, 3> memory, const CProcessor& processor,
@@ -631,45 +725,53 @@ static OperandHints Disasm_InstructionHint(std::span<const uint16_t, 3> memory, 
     OperandHints source, destination;
     HintRegs regs;
     for (int i = 0; i < 8; ++i)
+    {
         regs.r[i] = processor.GetReg(i);
-    size_t nextWord = 1;
+    }
+    size_t next_word = 1;
     uint16_t curaddr = processor.GetPC() + 2;
 
     if (srcreg >= 0)
     {
-        uint16_t extraWord = 0;
+        uint16_t extra_word = 0;
         if (Disasm_HasExtraWord(srcreg, srcmod))
         {
-            extraWord = memory[nextWord++];
+            extra_word = memory[next_word++];
             curaddr += 2;
         }
         if (srcreg == 7)
-            source = Disasm_RegisterHintPC(processor, memoryController, srcmod, byteword, curaddr, extraWord);
+        {
+            source = Disasm_RegisterHintPC(processor, memoryController, srcmod, byteword, curaddr, extra_word);
+        }
         else
         {
-            source = Disasm_RegisterHint(processor, memoryController, regs, srcreg, srcmod, byteword, extraWord);
+            source = Disasm_RegisterHint(processor, memoryController, regs, srcreg, srcmod, byteword, extra_word);
             Disasm_ApplySideEffect(regs, srcreg, srcmod, byteword);
         }
     }
     if (dstreg >= 0)
     {
-        uint16_t extraWord = 0;
+        uint16_t extra_word = 0;
         if (Disasm_HasExtraWord(dstreg, dstmod))
         {
-            extraWord = memory[nextWord++];
+            extra_word = memory[next_word++];
             curaddr += 2;
         }
         if (dstreg == 7)
-            destination = Disasm_RegisterHintPC(processor, memoryController, dstmod, byteword, curaddr, extraWord);
+        {
+            destination = Disasm_RegisterHintPC(processor, memoryController, dstmod, byteword, curaddr, extra_word);
+        }
         else
-            destination = Disasm_RegisterHint(processor, memoryController, regs, dstreg, dstmod, byteword, extraWord);
+        {
+            destination = Disasm_RegisterHint(processor, memoryController, regs, dstreg, dstmod, byteword, extra_word);
+        }
     }
 
-    const size_t dstColumn = !source[0].empty() && !destination[0].empty() && source[0] != destination[0]
+    const size_t DST_COLUMN = !source[0].empty() && !destination[0].empty() && source[0] != destination[0]
         ? source[0].size() + 2 : 0;
     return {Disasm_JoinHints(source[0], destination[0], 0),
-            Disasm_JoinHints(source[1], destination[1], dstColumn),
-            Disasm_JoinHints(source[2], destination[2], dstColumn)};
+            Disasm_JoinHints(source[1], destination[1], DST_COLUMN),
+            Disasm_JoinHints(source[2], destination[2], DST_COLUMN)};
 }
 // Prepare the lines of the instruction hint for a regular instruction.
 static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memory, const CProcessor& processor,
@@ -691,8 +793,8 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
         int dstreg = instr & 7;
         int dstmod = (instr >> 3) & 7;
         // The bit 15 is the byte flag, except for SUB (0160000), which is a word operation
-        bool okByte = (instr & 0100000) != 0 && (instr & ~static_cast<uint16_t>(0007777)) != PI_SUB;
-        hint.lines = Disasm_InstructionHint(memory, processor, memoryController, srcreg, srcmod, dstreg, dstmod, okByte);
+        bool ok_byte = (instr & 0100000) != 0 && (instr & ~static_cast<uint16_t>(0007777)) != PI_SUB;
+        hint.lines = Disasm_InstructionHint(memory, processor, memoryController, srcreg, srcmod, dstreg, dstmod, ok_byte);
     }
 
     // Register and Destination
@@ -708,18 +810,22 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
             // MUL, DIV, ASH, ASHC are written "operand, register": line 1 is the operand piece, then the register.
             // DIV and ASHC use the register pair Rn:Rn|1, so they show both; for an odd Rn the pair is Rn itself.
             // A register that the operand piece already shows is not repeated.
-            bool okPair = (instr & ~static_cast<uint16_t>(0777)) == PI_DIV || (instr & ~static_cast<uint16_t>(0777)) == PI_ASHC;
+            bool ok_pair = (instr & ~static_cast<uint16_t>(0777)) == PI_DIV || (instr & ~static_cast<uint16_t>(0777)) == PI_ASHC;
             hint.lines = Disasm_InstructionHint(memory, processor, memoryController, -1, -1, dstreg, dstmod, false);
-            for (int reg = srcreg; reg <= (okPair ? (srcreg | 1) : srcreg); reg++)
+            for (int reg = srcreg; reg <= (ok_pair ? (srcreg | 1) : srcreg); reg++)
             {
                 if (reg == dstreg && dstmod == 0)
+                {
                     continue;
+                }
                 buffer += std::format(L"{}{}={:06o}",
                     buffer.empty() ? L"" : L", ", registerNames[reg], processor.GetReg(reg));
             }
         }
-        else  // XOR is written "register, operand"
+        else
+        { // XOR is written "register, operand"
             hint.lines = Disasm_InstructionHint(memory, processor, memoryController, srcreg, 0, dstreg, dstmod, false);
+        }
     }
 
     // Destination only
@@ -738,11 +844,17 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
         // MFPS, MTPS: also the low byte of the PSW; SXT: also the N flag, the value of the result is -N
         std::wstring extra;
         if ((instr & ~static_cast<uint16_t>(077)) == PI_MFPS || (instr & ~static_cast<uint16_t>(077)) == PI_MTPS)
+        {
             extra = std::format(L"PS={:03o}", processor.GetPSW() & 0377);
+        }
         else if ((instr & ~static_cast<uint16_t>(077)) == PI_SXT)
-            extra = std::format(L"N={}", (processor.GetPSW() & PSW_N) ? L'1' : L'0');
+        {
+            extra = std::format(L"N={}", ((processor.GetPSW() & PSW_N) != 0) ? L'1' : L'0');
+        }
         if (!extra.empty())
+        {
             buffer += (buffer.empty() ? L"" : L", ") + extra;
+        }
     }
 
     // ADC, SBC, ROR, ROL: destination only, and also show C flag
@@ -753,7 +865,7 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
         int dstmod = (instr >> 3) & 7;
         hint.lines = Disasm_InstructionHint(memory, processor, memoryController, -1, -1, dstreg, dstmod, (instr & 0100000) != 0);
         uint16_t psw = processor.GetPSW();
-        buffer += std::format(L"{}C={}", buffer.empty() ? L"" : L", ", (psw & PSW_C) ? L'1' : L'0');
+        buffer += std::format(L"{}C={}", buffer.empty() ? L"" : L", ", ((psw & PSW_C) != 0) ? L'1' : L'0');
     }
 
     // CLC..CCC, SEC..SCC -- show flags
@@ -761,24 +873,28 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
     {
         uint16_t psw = processor.GetPSW();
         buffer = std::format(L"C={}, V={}, Z={}, N={}",
-            (psw & PSW_C) ? L'1' : L'0', (psw & PSW_V) ? L'1' : L'0',
-            (psw & PSW_Z) ? L'1' : L'0', (psw & PSW_N) ? L'1' : L'0');
+            ((psw & PSW_C) != 0) ? L'1' : L'0', ((psw & PSW_V) != 0) ? L'1' : L'0',
+            ((psw & PSW_Z) != 0) ? L'1' : L'0', ((psw & PSW_N) != 0) ? L'1' : L'0');
     }
 
     // JSR, JMP: the destination, except the relative and the absolute addressing, which have the arrow;
     // JSR also shows its link register (CALL, JSR PC, has none to show)
-    bool okJsr = (instr & ~static_cast<uint16_t>(0777)) == PI_JSR;
-    if (okJsr || (instr & ~static_cast<uint16_t>(077)) == PI_JMP)
+    bool ok_jsr = (instr & ~static_cast<uint16_t>(0777)) == PI_JSR;
+    if (ok_jsr || (instr & ~static_cast<uint16_t>(077)) == PI_JMP)
     {
-        bool okTrivial = (instr & 077) == 067 || (instr & 077) == 037;
-        int linkreg = okJsr ? ((instr >> 6) & 7) : -1;
+        bool ok_trivial = (instr & 077) == 067 || (instr & 077) == 037;
+        int linkreg = ok_jsr ? ((instr >> 6) & 7) : -1;
         if (linkreg == 7)
+        {
             linkreg = -1;
-        int dstreg = okTrivial ? -1 : (instr & 7);
-        int dstmod = okTrivial ? -1 : ((instr >> 3) & 7);
+        }
+        int dstreg = ok_trivial ? -1 : (instr & 7);
+        int dstmod = ok_trivial ? -1 : ((instr >> 3) & 7);
         if (linkreg >= 0 || dstreg >= 0)
+        {
             hint.lines = Disasm_InstructionHint(memory, processor, memoryController,
-                    linkreg, (linkreg >= 0) ? 0 : -1, dstreg, dstmod, false);
+                linkreg, (linkreg >= 0) ? 0 : -1, dstreg, dstmod, false);
+        }
         // The word at the jump target is the next instruction, not data, so it is never shown. What is shown is how
         // the target is calculated, in the form "expression=address": R1-2=XXXXXX, R1+N=XXXXXX. For (Rn) and (Rn)+
         // the target is Rn, which line 1 shows already. For a deferred mode the address is the one of the pointer, and
@@ -786,14 +902,20 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
         // The lines are aligned under the destination piece of line 1 (after the JSR link register).
         buffer3.clear();
         if (dstreg == 7)
+        {
             buffer2.clear();
+        }
         else if (dstreg >= 0 && (dstmod == 1 || dstmod == 2))
+        {
             buffer2.clear();
+        }
         else if (dstreg >= 0 && dstmod >= 4)
         {
             size_t column = 0;
             while (column < buffer2.size() && buffer2[column] == L' ')
+            {
                 column++;
+            }
             std::wstring expr;
             uint16_t address = processor.GetReg(dstreg);
             if (dstmod == 4 || dstmod == 5)
@@ -806,11 +928,13 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
                 address += memory[1];  // the index word follows the instruction
                 expr = std::format(L"{}+{:o}", registerNames[dstreg], memory[1]);
             }
-            const std::wstring indent(column, L' ');
-            buffer2 = indent + std::format(L"{}={:06o}", expr, address);
-            if (dstmod == 5 || dstmod == 7)  // the pointer is the target
-                buffer3 = indent + Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
-                    std::format(L"({:06o})", address), address, false);
+            const std::wstring INDENT(column, L' ');
+            buffer2 = INDENT + std::format(L"{}={:06o}", expr, address);
+            if (dstmod == 5 || dstmod == 7)
+            { // the pointer is the target
+                buffer3 = INDENT + Disasm_MemoryHint(memoryController, processor.IsHaltMode(),
+                                       std::format(L"({:06o})", address), address, false);
+            }
         }
     }
 
@@ -871,31 +995,46 @@ static DisasmHint Disasm_InstructionHintLines(std::span<const uint16_t, 3> memor
     if ((instr & ~static_cast<uint16_t>(077)) == PI_MARK)
     {
         // MARK nn: SP = PC + 2*nn, PC = R5, R5 = (SP)+; here PC is the address of MARK, the instruction is one word long
-        uint16_t spnew = static_cast<uint16_t>(processor.GetPC() + 2 + 2 * (instr & 077));
+        uint16_t spnew = static_cast<uint16_t>(processor.GetPC() + 2 + (2 * (instr & 077)));
         buffer = std::format(L"R5={:06o}", processor.GetReg(5));
         buffer2 = Disasm_MemoryHint(memoryController, processor.IsHaltMode(), std::format(L"({:06o})", spnew), spnew, false);
     }
 
-    if (!buffer.empty()) hint.count = 1;
-    if (!buffer2.empty()) hint.count = 2;
-    if (!buffer3.empty()) hint.count = 3;
+    if (!buffer.empty())
+    {
+        hint.count = 1;
+    }
+    if (!buffer2.empty())
+    {
+        hint.count = 2;
+    }
+    if (!buffer3.empty())
+    {
+        hint.count = 3;
+    }
     return hint;
 }
 
 DisasmHint Disasm_GetInstructionHint(std::span<const uint16_t> memory,
     const CProcessor& processor, const CMemoryController& memoryController)
 {
-    if (memory.empty()) return {};
-    const auto words = PadHintWords(memory);
-    return Disasm_InstructionHintLines(words, processor, memoryController);
+    if (memory.empty())
+    {
+        return {};
+    }
+    const auto WORDS = PadHintWords(memory);
+    return Disasm_InstructionHintLines(WORDS, processor, memoryController);
 }
 
 DisasmHint Disasm_GetHint(std::span<const uint16_t> memory,
     const CProcessor& processor, const CMemoryController& memoryController)
 {
-    if (memory.empty()) return {};
-    const auto words = PadHintWords(memory);
-    auto jump = Disasm_JumpHintLines(words, processor, memoryController);
+    if (memory.empty())
+    {
+        return {};
+    }
+    const auto WORDS = PadHintWords(memory);
+    auto jump = Disasm_JumpHintLines(WORDS, processor, memoryController);
     DisasmHint hint;
     if (!jump.first.empty())
     {
@@ -904,8 +1043,10 @@ DisasmHint Disasm_GetHint(std::span<const uint16_t> memory,
         hint.count = hint.lines[1].empty() ? 1 : 2;
     }
     else
-        hint = Disasm_InstructionHintLines(words, processor, memoryController);
-    hint.isJump = Disasm_IsJumpInstruction(words[0]);
+    {
+        hint = Disasm_InstructionHintLines(WORDS, processor, memoryController);
+    }
+    hint.isJump = Disasm_IsJumpInstruction(WORDS[0]);
     hint.jumpPredict = jump.predict;
     return hint;
 }
@@ -913,17 +1054,19 @@ DisasmHint Disasm_GetHint(std::span<const uint16_t> memory,
 // Round the absolute value to the 24-bit mantissa of the FIS number
 static double Disasm_RoundMantissa24(double value)
 {
-    int e;
+    int e = 0;
     double m = std::frexp(std::fabs(value), &e);
-    return std::ldexp(std::floor(m * 16777216.0 + 0.5), e - 24);
+    return std::ldexp(std::floor((m * 16777216.0) + 0.5), e - 24);
 }
 
 std::wstring Disasm_FloatToString(uint16_t high, uint16_t low)
 {
     int exp = (high >> 7) & 0xFF;
-    double res;
-    if (exp == 0)  // zero exponent means real zero (0.0)
+    double res = NAN;
+    if (exp == 0)
+    { // zero exponent means real zero (0.0)
         res = 0.0;
+    }
     else if (exp >= 3)
     {
         // DEC and IEEE single share the layout; DEC exponent = IEEE exponent + 2
@@ -936,7 +1079,10 @@ std::wstring Disasm_FloatToString(uint16_t high, uint16_t low)
     {
         uint32_t mant = ((static_cast<uint32_t>(high) << 16 | low) & 0x7FFFFF) | 0x800000;
         res = std::ldexp(static_cast<double>(mant) / 16777216.0, exp - 128);
-        if ((high & 0x8000) != 0) res = -res;
+        if ((high & 0x8000) != 0)
+        {
+            res = -res;
+        }
     }
     // Use the shortest representation that gives back the same 24-bit mantissa (at most 9 digits);
     // "%g" with a short precision switches to the exponent form too early, so keep the integer digits
@@ -944,13 +1090,18 @@ std::wstring Disasm_FloatToString(uint16_t high, uint16_t low)
     if (res != 0.0)
     {
         int intdigits = static_cast<int>(std::floor(std::log10(std::fabs(res)))) + 1;
-        if (intdigits > 1 && intdigits <= 9) digits = intdigits;
+        if (intdigits > 1 && intdigits <= 9)
+        {
+            digits = intdigits;
+        }
     }
     for (; digits < 9; digits++)
     {
-        const auto text = std::format(L"{:.{}g}", res, digits);
-        if (Disasm_RoundMantissa24(std::wcstod(text.c_str(), nullptr)) == Disasm_RoundMantissa24(res))
-            return text;
+        const auto TEXT = std::format(L"{:.{}g}", res, digits);
+        if (Disasm_RoundMantissa24(std::wcstod(TEXT.c_str(), nullptr)) == Disasm_RoundMantissa24(res))
+        {
+            return TEXT;
+        }
     }
     return std::format(L"{:.9g}", res);
 }

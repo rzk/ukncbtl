@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_INIFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_INIFILE_H_INCLUDED
 
 #include "IniDocument.h"
 #include "IniEncoding.h"
@@ -40,3 +41,5 @@ private:
     IniDocument document_;
     ini_encoding::Encoding encoding_ = ini_encoding::Encoding::utf8;
 };
+
+#endif // UKNCBTL_EMULATOR_UTIL_INIFILE_H_INCLUDED

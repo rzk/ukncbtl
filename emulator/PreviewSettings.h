@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_PREVIEWSETTINGS_H_INCLUDED
+#define UKNCBTL_EMULATOR_PREVIEWSETTINGS_H_INCLUDED
 
 #include "util/IniFile.h"
 #include "BreakpointSet.h"
@@ -73,3 +74,5 @@ inline constexpr std::size_t MaxUiLayoutBytes = 64 * 1024;
 // Saves all values in one replacement while preserving other INI entries.
 [[nodiscard]] std::expected<void, IniFileError> Save(const std::filesystem::path& path, const Settings& settings);
 }
+
+#endif // UKNCBTL_EMULATOR_PREVIEWSETTINGS_H_INCLUDED

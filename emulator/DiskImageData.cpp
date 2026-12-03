@@ -3,6 +3,9 @@
 #include "util/Profiler.h"
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 
 namespace {
 constexpr auto DiskInitBlockAt0000 = std::to_array<std::uint8_t>(
@@ -38,12 +41,21 @@ std::size_t disk_image::Size(int tracks)
 bool disk_image::Build(int tracks, std::span<std::uint8_t> output)
 {
     UKNC_PROFILE_SCOPE("Build disk image");
-    const auto size = Size(tracks);
-    if (!size || output.size() < size) return false;
-    std::fill_n(output.begin(), size, std::uint8_t{0});
+    const auto SIZE = Size(tracks);
+    if ((SIZE == 0U) || output.size() < SIZE)
+    {
+        return false;
+    }
+    std::fill_n(output.begin(), SIZE, std::uint8_t{0});
     std::ranges::copy(DiskInitBlockAt0000, output.begin());
     std::ranges::copy(DiskInitBlockAt03D2, output.begin() + 0x03d2);
-    if (tracks == 40) std::ranges::copy(DiskInitBlockAt0C00For400K, output.begin() + 0x0c00);
-    else std::ranges::copy(DiskInitBlockAt0C00For800K, output.begin() + 0x0c00);
+    if (tracks == 40)
+    {
+        std::ranges::copy(DiskInitBlockAt0C00For400K, output.begin() + 0x0c00);
+    }
+    else
+    {
+        std::ranges::copy(DiskInitBlockAt0C00For800K, output.begin() + 0x0c00);
+    }
     return true;
 }

@@ -10,7 +10,8 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 /// \file Defines.h  PDP11-like processor defines
 
-#pragma once
+#ifndef UKNCBTL_EMULATOR_EMUBASE_DEFINES_H_INCLUDED
+#define UKNCBTL_EMULATOR_EMUBASE_DEFINES_H_INCLUDED
 #include <cstdint>
 
 
@@ -180,3 +181,4 @@ inline constexpr auto PI_MTUS = 0000031;  // -(R5) := R0
 inline constexpr auto PI_WCPC = 0000032;  // CPC := R0
 inline constexpr auto PI_WCPS = 0000034;  // CPS := R0
 
+#endif // UKNCBTL_EMULATOR_EMUBASE_DEFINES_H_INCLUDED

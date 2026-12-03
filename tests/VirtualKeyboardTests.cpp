@@ -2,63 +2,72 @@
 #include "VirtualKeyboard.h"
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <string_view>
 
 TEST(VirtualKeyboard, LayoutContainsValidKeysAndSeparateKeypadEnter)
 {
-    const auto keys = virtual_keyboard::Keys();
-    EXPECT_GE(keys.size(), 75u);
-    for (const auto& key : keys)
+    const auto KEYS = virtual_keyboard::Keys();
+    EXPECT_GE(KEYS.size(), 75U);
+    for (const auto& key : KEYS)
     {
         EXPECT_NE(key.scan, 0);
         EXPECT_LT(key.scan, 128);
         EXPECT_GT(key.width, 0);
-        EXPECT_LT(key.row, 6u);
+        EXPECT_LT(key.row, 6U);
     }
-    EXPECT_TRUE(std::ranges::any_of(keys, [](const auto& key) { return key.scan == 0153; }));
-    EXPECT_TRUE(std::ranges::any_of(keys, [](const auto& key) { return key.scan == 0166; }));
+    EXPECT_TRUE(std::ranges::any_of(KEYS, [](const auto& key) { return key.scan == 0153; }));
+    EXPECT_TRUE(std::ranges::any_of(KEYS, [](const auto& key) { return key.scan == 0166; }));
 }
 
 TEST(VirtualKeyboard, PointerKeysAreHeldUntilRelease)
 {
     virtual_keyboard::State state;
-    const virtual_keyboard::Key a{"A", 0072, 1, 0};
-    const virtual_keyboard::Key b{"B", 0076, 1, 0};
-    const auto press = state.Press(a);
-    ASSERT_TRUE(press); EXPECT_TRUE(press->pressed); EXPECT_TRUE(state.Down(a.scan));
+    const virtual_keyboard::Key a{.label = "A", .scan = 0072, .width = 1, .row = 0};
+    const virtual_keyboard::Key b{.label = "B", .scan = 0076, .width = 1, .row = 0};
+    const auto PRESS = state.Press(a);
+    ASSERT_TRUE(PRESS); EXPECT_TRUE(PRESS->pressed); EXPECT_TRUE(state.Down(a.scan));
     EXPECT_FALSE(state.Press(b));
-    const auto release = state.ReleasePointer();
-    ASSERT_TRUE(release); EXPECT_EQ(release->scan, a.scan); EXPECT_FALSE(release->pressed);
+    const auto RELEASE = state.ReleasePointer();
+    ASSERT_TRUE(RELEASE); EXPECT_EQ(RELEASE->scan, a.scan); EXPECT_FALSE(RELEASE->pressed);
     EXPECT_FALSE(state.Down(a.scan)); EXPECT_FALSE(state.ReleasePointer());
 }
 
 TEST(VirtualKeyboard, LegendsUsePhysicalUkNcPositionsAndPreserveSpecialKeys)
 {
     using virtual_keyboard::Legend;
-    const virtual_keyboard::Key letter{"J", 0027, 1, 0};
-    const auto utf8 = [](std::u8string_view text) {
+    const virtual_keyboard::Key LETTER{.label = "J", .scan = 0027, .width = 1, .row = 0};
+    const auto UTF8 = [](std::u8string_view text) {
         return std::string(reinterpret_cast<const char*>(text.data()), text.size());
     };
-    EXPECT_EQ(virtual_keyboard::Label(letter, Legend::latin), "J");
-    EXPECT_EQ(virtual_keyboard::Label(letter, Legend::cyrillic), utf8(u8"\u0419"));
-    EXPECT_EQ(virtual_keyboard::Label(letter, Legend::both), "J\n" + utf8(u8"\u0419"));
-    const virtual_keyboard::Key special{"Ctrl", 0046, 1, 0, true};
-    EXPECT_EQ(virtual_keyboard::Label(special, Legend::both), "Ctrl");
-    EXPECT_EQ(virtual_keyboard::Label(special, Legend::cyrillic), "Ctrl");
+    EXPECT_EQ(virtual_keyboard::Label(LETTER, Legend::latin), "J");
+    EXPECT_EQ(virtual_keyboard::Label(LETTER, Legend::cyrillic), UTF8(u8"\u0419"));
+    EXPECT_EQ(virtual_keyboard::Label(LETTER, Legend::both), "J\n" + UTF8(u8"\u0419"));
+    const virtual_keyboard::Key SPECIAL{.label = "Ctrl", .scan = 0046, .width = 1, .row = 0, .sticky = true};
+    EXPECT_EQ(virtual_keyboard::Label(SPECIAL, Legend::both), "Ctrl");
+    EXPECT_EQ(virtual_keyboard::Label(SPECIAL, Legend::cyrillic), "Ctrl");
 }
 
 TEST(VirtualKeyboard, ModifiersLatchWhileOtherKeysArePressedAndResetTogether)
 {
     virtual_keyboard::State state;
-    const virtual_keyboard::Key shift{"Shift", 0105, 1, 0, true};
-    const virtual_keyboard::Key ctrl{"Ctrl", 0046, 1, 0, true};
-    const virtual_keyboard::Key a{"A", 0072, 1, 0};
-    ASSERT_TRUE(state.Press(shift)->pressed);
-    ASSERT_TRUE(state.Press(ctrl)->pressed);
-    ASSERT_TRUE(state.Press(a)->pressed);
+    const virtual_keyboard::Key SHIFT{.label = "Shift", .scan = 0105, .width = 1, .row = 0, .sticky = true};
+    const virtual_keyboard::Key CTRL{.label = "Ctrl", .scan = 0046, .width = 1, .row = 0, .sticky = true};
+    const virtual_keyboard::Key a{.label = "A", .scan = 0072, .width = 1, .row = 0};
+    const auto SHIFT_PRESS = state.Press(SHIFT);
+    ASSERT_TRUE(SHIFT_PRESS);
+    ASSERT_TRUE(SHIFT_PRESS->pressed);
+    const auto CTRL_PRESS = state.Press(CTRL);
+    ASSERT_TRUE(CTRL_PRESS);
+    ASSERT_TRUE(CTRL_PRESS->pressed);
+    const auto A_PRESS = state.Press(a);
+    ASSERT_TRUE(A_PRESS);
+    ASSERT_TRUE(A_PRESS->pressed);
     ASSERT_TRUE(state.ReleasePointer());
-    EXPECT_TRUE(state.Down(shift.scan)); EXPECT_TRUE(state.Down(ctrl.scan));
-    ASSERT_FALSE(state.Press(shift)->pressed);
-    EXPECT_FALSE(state.Down(shift.scan));
+    EXPECT_TRUE(state.Down(SHIFT.scan)); EXPECT_TRUE(state.Down(CTRL.scan));
+    const auto SHIFT_RELEASE = state.Press(SHIFT);
+    ASSERT_TRUE(SHIFT_RELEASE);
+    ASSERT_FALSE(SHIFT_RELEASE->pressed);
+    EXPECT_FALSE(state.Down(SHIFT.scan));
     state.Reset();
-    EXPECT_FALSE(state.Down(ctrl.scan));
+    EXPECT_FALSE(state.Down(CTRL.scan));
 }

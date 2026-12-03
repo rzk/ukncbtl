@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_TRACE_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_TRACE_H_INCLUDED
 
 #include <format>
 #include <utility>
@@ -13,3 +14,5 @@ void DebugLogFormat(std::wformat_string<Args...> format, Args&&... args)
 {
     DebugLog(std::format(format, std::forward<Args>(args)...).c_str());
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_TRACE_H_INCLUDED

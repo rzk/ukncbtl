@@ -8,7 +8,7 @@ void DebugLog(const wchar_t* message) { captured = message; }
 
 TEST(Trace, FormatsValuesAndDeliversCompleteMessageToHost)
 {
-    const std::wstring payload(2048, L'x');
-    DebugLogFormat(L"Floppy COMMAND {:06o}: {}", 01234, payload);
-    EXPECT_EQ(captured, L"Floppy COMMAND 001234: " + payload);
+    const std::wstring PAYLOAD(2048, L'x');
+    DebugLogFormat(L"Floppy COMMAND {:06o}: {}", 01234, PAYLOAD);
+    EXPECT_EQ(captured, L"Floppy COMMAND 001234: " + PAYLOAD);
 }

@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_MOUSEINPUT_H_INCLUDED
+#define UKNCBTL_EMULATOR_MOUSEINPUT_H_INCLUDED
 #include <cstdint>
 #include <deque>
 
@@ -23,3 +24,5 @@ private:
     std::deque<Buttons> pending;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_MOUSEINPUT_H_INCLUDED

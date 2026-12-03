@@ -3,6 +3,8 @@
 #include <array>
 #include <climits>
 #include <vector>
+#include <cstdint>
+#include <expected>
 
 namespace {
 struct Stream
@@ -14,14 +16,23 @@ struct Stream
     std::expected<uint32_t, WavError> ReadOne()
     {
         ++calls;
-        if (position == failAt) return std::unexpected(WavError::io_error);
-        if (position == data.size()) return std::unexpected(WavError::end_of_data);
+        if (position == failAt)
+        {
+            return std::unexpected(WavError::io_error);
+        }
+        if (position == data.size())
+        {
+            return std::unexpected(WavError::end_of_data);
+        }
         return data[position++];
     }
     std::expected<void, WavError> WriteOne(uint32_t value)
     {
         ++calls;
-        if (position == failAt) return std::unexpected(WavError::io_error);
+        if (position == failAt)
+        {
+            return std::unexpected(WavError::io_error);
+        }
         data.push_back(value); ++position; return {};
     }
 };
@@ -57,26 +68,29 @@ TEST(TapeBatch, ZeroCountLeavesStreamAndGraphUntouched)
 }
 TEST(TapeBatch, ThresholdAndLastSampleDetermineInputBit)
 {
-    for (uint32_t sample : {0u, 0x7fffffffu, 0x80000000u, 0xffffffffu})
+    for (uint32_t sample : {0U, 0x7fffffffU, 0x80000000U, 0xffffffffU})
     {
-        Stream stream{{0xffffffffu, sample}};
-        const auto result = tape::Read(stream, 2, {});
-        EXPECT_EQ(sample >= 0x80000000u, result.bit);
-        EXPECT_EQ(2, result.processed); EXPECT_TRUE(result.stop); EXPECT_FALSE(result.error);
+        Stream stream{.data = {0xffffffffU, sample}};
+        const auto RESULT = tape::Read(stream, 2, {});
+        EXPECT_EQ(sample >= 0x80000000U, RESULT.bit);
+        EXPECT_EQ(2, RESULT.processed); EXPECT_TRUE(RESULT.stop); EXPECT_FALSE(RESULT.error);
     }
 }
 TEST(TapeBatch, PartialBatchRetainsHistoryAndUpdatesOnlySuccessfulSamples)
 {
-    Stream stream{{0x10000000,0x20000000}};
+    Stream stream{.data = {0x10000000, 0x20000000}};
     std::array<uint8_t,4> graph{1,2,3,4};
-    const auto result = tape::Read(stream, 100, graph);
-    EXPECT_EQ(2, result.processed); EXPECT_TRUE(result.stop); EXPECT_FALSE(result.error);
+    const auto RESULT = tape::Read(stream, 100, graph);
+    EXPECT_EQ(2, RESULT.processed); EXPECT_TRUE(RESULT.stop); EXPECT_FALSE(RESULT.error);
     EXPECT_EQ((std::array<uint8_t,4>{3,4,16,32}), graph);
 }
 TEST(TapeBatch, OversizedAndConsecutiveBatchesKeepLatestSamples)
 {
     Stream stream;
-    for (unsigned i = 1; i <= 20; ++i) stream.data.push_back(i << 24);
+    for (unsigned i = 1; i <= 20; ++i)
+    {
+        stream.data.push_back(i << 24);
+    }
     std::array<uint8_t,4> graph{};
     EXPECT_FALSE(tape::Read(stream, 7, graph).stop);
     EXPECT_EQ((std::array<uint8_t,4>{4,5,6,7}), graph);
@@ -89,27 +103,27 @@ TEST(TapeBatch, EmptyTapeDoesNotAlterGraph)
 {
     Stream stream;
     std::array<uint8_t,2> graph{12,34};
-    const auto result = tape::Read(stream, 100, graph);
-    EXPECT_TRUE(result.stop); EXPECT_FALSE(result.error); EXPECT_FALSE(result.bit);
+    const auto RESULT = tape::Read(stream, 100, graph);
+    EXPECT_TRUE(RESULT.stop); EXPECT_FALSE(RESULT.error); EXPECT_FALSE(RESULT.bit);
     EXPECT_EQ((std::array<uint8_t,2>{12,34}), graph);
 }
 TEST(TapeBatch, ReadErrorPreservesLastBitAndStopsImmediately)
 {
-    Stream stream{{0x80000000, 0}};
+    Stream stream{.data = {0x80000000, 0}};
     stream.failAt = 1;
     std::array<uint8_t,2> graph{1,2};
-    const auto result = tape::Read(stream, 10, graph);
-    EXPECT_TRUE(result.stop); EXPECT_TRUE(result.bit); EXPECT_EQ(WavError::io_error, result.error);
-    EXPECT_EQ(2, stream.calls); EXPECT_EQ(1, result.processed);
+    const auto RESULT = tape::Read(stream, 10, graph);
+    EXPECT_TRUE(RESULT.stop); EXPECT_TRUE(RESULT.bit); EXPECT_EQ(WavError::io_error, RESULT.error);
+    EXPECT_EQ(2, stream.calls); EXPECT_EQ(1, RESULT.processed);
     EXPECT_EQ((std::array<uint8_t,2>{2,128}), graph);
 }
 TEST(TapeBatch, WriteFailureShowsOnlyWrittenSamples)
 {
     Stream stream; stream.failAt = 2;
     std::array<uint8_t,4> graph{1,2,3,4};
-    const auto result = tape::Write(stream, 0xff123456, 20, graph);
-    EXPECT_TRUE(result.stop); EXPECT_EQ(WavError::io_error, result.error);
-    EXPECT_EQ(2, result.processed); EXPECT_EQ(3, stream.calls);
+    const auto RESULT = tape::Write(stream, 0xff123456, 20, graph);
+    EXPECT_TRUE(RESULT.stop); EXPECT_EQ(WavError::io_error, RESULT.error);
+    EXPECT_EQ(2, RESULT.processed); EXPECT_EQ(3, stream.calls);
     EXPECT_EQ((std::vector<uint32_t>{0xff123456,0xff123456}), stream.data);
     EXPECT_EQ((std::array<uint8_t,4>{3,4,255,255}), graph);
 }
@@ -117,8 +131,8 @@ TEST(TapeBatch, WriteLargeBatchAndEmptyGraph)
 {
     Stream stream;
     std::array<uint8_t,4> graph{};
-    const auto result = tape::Write(stream, 0x80123456, 11, graph);
-    EXPECT_EQ(11, result.processed); EXPECT_FALSE(result.stop); EXPECT_FALSE(result.error);
+    const auto RESULT = tape::Write(stream, 0x80123456, 11, graph);
+    EXPECT_EQ(11, RESULT.processed); EXPECT_FALSE(RESULT.stop); EXPECT_FALSE(RESULT.error);
     EXPECT_EQ((std::array<uint8_t,4>{128,128,128,128}), graph);
     EXPECT_EQ(5, tape::Write(stream, 0, 5, {}).processed);
 }

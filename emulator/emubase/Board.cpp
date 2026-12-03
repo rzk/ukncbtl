@@ -15,6 +15,11 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 
 #include <algorithm>
 #include <cassert>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
 
 namespace
 {
@@ -33,61 +38,61 @@ private:
 };
 
 constexpr auto ProcessorTimerAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0177710, 6},  // 177710-177715
-});
+    {
+        {.start = 0177710, .length = 6}, // 177710-177715
+    });
 
 constexpr auto CpuChannelsAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0176660, 16},
-    {0177560, 8},
-});
+    {
+        {.start = 0176660, .length = 16},
+        {.start = 0177560, .length = 8},
+    });
 
 constexpr auto PpuChannelsAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0177060, 16},
-});
+    {
+        {.start = 0177060, .length = 16},
+    });
 
 constexpr auto NetworkAdapterAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0176560, 8},
-});
+    {
+        {.start = 0176560, .length = 8},
+    });
 
 constexpr auto SerialPortAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0176570, 8},
-});
+    {
+        {.start = 0176570, .length = 8},
+    });
 
 constexpr auto CpuMemoryAccessAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0176640, 8},
-});
+    {
+        {.start = 0176640, .length = 8},
+    });
 
 constexpr auto PpuMemoryAccessAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0177010, 16},
-    {0177054, 2},
-});
+    {
+        {.start = 0177010, .length = 16},
+        {.start = 0177054, .length = 2},
+    });
 
 constexpr auto ProgrammablePortAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0177100, 4},  // i8255 ports
-});
+    {
+        {.start = 0177100, .length = 4}, // i8255 ports
+    });
 
 constexpr auto KeyboardAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0177700, 6},
-});
+    {
+        {.start = 0177700, .length = 6},
+    });
 
 constexpr auto FloppyControllerAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0177130, 4},
-});
+    {
+        {.start = 0177130, .length = 4},
+    });
 
 constexpr auto HardDriveAddressRanges = std::to_array<BusAddressRange>(
-{
-    {0110000, 010000},
-});
+    {
+        {.start = 0110000, .length = 010000},
+    });
 }
 
 CMotherboard::CMotherboard()
@@ -98,7 +103,9 @@ CMotherboard::CMotherboard()
       m_pFloppyCtl(std::make_unique<CFloppyController>())
 {
     for (auto& chip : m_pSoundAY)
+    {
         chip = std::make_unique<CSoundAY>();
+    }
 
     // Connect devices
     m_pCPU->AttachMemoryController(m_pFirstMemCtl.get());
@@ -108,7 +115,9 @@ CMotherboard::CMotherboard()
 
     // Allocate memory for RAM and ROM
     for (auto& plane : m_pRAM)
+    {
         plane = std::make_unique<RamPlane>();
+    }
     m_pROM = std::make_unique<SystemRom>();
 
     // Prepare bus devices
@@ -126,9 +135,13 @@ CMotherboard::CMotherboard()
     m_ppuDeviceOwners[6] = std::make_unique<MappedBusDevice>(L"Hard drive", HardDriveAddressRanges);
 
     for (std::size_t i = 0; i < m_cpuDeviceOwners.size(); ++i)
+    {
         m_pCpuDevices[i] = m_cpuDeviceOwners[i].get();
+    }
     for (std::size_t i = 0; i < m_ppuDeviceOwners.size(); ++i)
+    {
         m_pPpuDevices[i] = m_ppuDeviceOwners[i].get();
+    }
 
     m_pFirstMemCtl->AttachDevices(m_pCpuDevices);
     m_pSecondMemCtl->AttachDevices(m_pPpuDevices);
@@ -172,9 +185,13 @@ void CMotherboard::Reset ()
     ResetFloppy();
 
     if (m_pHardDrives[0] != nullptr)
+    {
         m_pHardDrives[0]->Reset();
+    }
     if (m_pHardDrives[1] != nullptr)
+    {
         m_pHardDrives[1]->Reset();
+    }
 
     m_cputicks = 0;
     m_pputicks = 0;
@@ -200,8 +217,8 @@ void CMotherboard::Reset ()
 
 void CMotherboard::SetNetStation(uint16_t station)
 {
-    CFirstMemoryController* pMemCtl = m_pFirstMemCtl.get();
-    pMemCtl->m_NetStation = station;
+    CFirstMemoryController* p_mem_ctl = m_pFirstMemCtl.get();
+    p_mem_ctl->m_NetStation = station;
 }
 
 void CMotherboard::SetMouse(bool onoff)
@@ -230,10 +247,10 @@ uint16_t CMotherboard::GetKeyboardRegister()
     {
     case 010534: //fix
     case 07234:  //main
-        res = (b22556 & 0200) ? KEYB_RUS : KEYB_LAT;
+        res = ((b22556 & 0200) != 0) ? KEYB_RUS : KEYB_LAT;
         break;
     case 07514: //lower register
-        res = (b22556 & 0200) ? (KEYB_RUS | KEYB_LOWERREG) : (KEYB_LAT | KEYB_LOWERREG);
+        res = ((b22556 & 0200) != 0) ? (KEYB_RUS | KEYB_LOWERREG) : (KEYB_LAT | KEYB_LOWERREG);
         break;
     case 07774: //graph
         res = KEYB_RUS;
@@ -268,15 +285,15 @@ void CMotherboard::SetParallelOutCallback(PARALLELOUTCALLBACK outcallback)
 {
     m_ParallelOutContextCallback = nullptr;
     m_ParallelOutContext = nullptr;
-    CSecondMemoryController* pMemCtl = m_pSecondMemCtl.get();
+    CSecondMemoryController* p_mem_ctl = m_pSecondMemCtl.get();
     if (outcallback == nullptr)  // Reset callback
     {
-        pMemCtl->m_Port177101 &= ~2;  // Reset OnLine flag
+        p_mem_ctl->m_Port177101 &= ~2;  // Reset OnLine flag
         m_ParallelOutCallback = nullptr;
     }
     else
     {
-        pMemCtl->m_Port177101 |= 2;  // Set OnLine flag
+        p_mem_ctl->m_Port177101 |= 2;  // Set OnLine flag
         m_ParallelOutCallback = outcallback;
     }
 }
@@ -284,7 +301,7 @@ void CMotherboard::SetParallelOutCallback(PARALLELOUTCALLBACK outcallback)
 void CMotherboard::SetParallelOutCallbackWithContext(PARALLELOUTCONTEXTCALLBACK outcallback, void* context)
 {
     SetParallelOutCallback(nullptr);
-    if (outcallback)
+    if (outcallback != nullptr)
     {
         auto* controller = m_pSecondMemCtl.get();
         controller->m_Port177101 |= 2;

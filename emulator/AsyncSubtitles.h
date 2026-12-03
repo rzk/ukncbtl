@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_ASYNCSUBTITLES_H_INCLUDED
+#define UKNCBTL_EMULATOR_ASYNCSUBTITLES_H_INCLUDED
 #include "BackgroundJob.h"
 #include "SubtitleFile.h"
 #include <optional>
@@ -19,7 +20,12 @@ public:
     [[nodiscard]] bool Start(std::filesystem::path path);
     [[nodiscard]] bool Pending() const { return result_.Pending(); }
     [[nodiscard]] bool Cancelled() const { return Pending() && cancelled_; }
-    void Cancel() { if (Pending()) cancelled_ = true; }
+    void Cancel() {
+        if (Pending())
+        {
+            cancelled_ = true;
+        }
+    }
     [[nodiscard]] const std::filesystem::path& Path() const { return path_; }
     [[nodiscard]] std::optional<Result> Poll();
     [[nodiscard]] std::optional<Result> Finish();
@@ -29,3 +35,5 @@ private:
     bool cancelled_ = false;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_ASYNCSUBTITLES_H_INCLUDED

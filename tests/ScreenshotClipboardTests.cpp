@@ -8,6 +8,8 @@
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <cstddef>
+#include <optional>
 
 namespace
 {
@@ -15,10 +17,10 @@ using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
 
 TEST(ScreenshotClipboard, RejectsCallsWithoutVideoInitialization)
 {
-    ASSERT_EQ(SDL_WasInit(SDL_INIT_VIDEO), 0u);
-    const auto result = screenshot_clipboard::SetImage({1, 1, {0x123456}});
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), screenshot_clipboard::Error::video_not_initialized);
+    ASSERT_EQ(SDL_WasInit(SDL_INIT_VIDEO), 0U);
+    const auto RESULT = screenshot_clipboard::SetImage({.width = 1, .height = 1, .pixels = {0x123456}});
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), screenshot_clipboard::Error::video_not_initialized);
 }
 
 class ScreenshotClipboardTest : public testing::Test
@@ -34,10 +36,16 @@ protected:
     Surface Read(const char* mime = "image/bmp")
     {
         std::size_t size = 0;
-        const std::unique_ptr<void, decltype(&SDL_free)> bytes(SDL_GetClipboardData(mime, &size), SDL_free);
-        if (!bytes || !size) return Surface(nullptr, SDL_DestroySurface);
-        auto* io = SDL_IOFromConstMem(bytes.get(), size);
-        if (!io) return Surface(nullptr, SDL_DestroySurface);
+        const std::unique_ptr<void, decltype(&SDL_free)> BYTES(SDL_GetClipboardData(mime, &size), SDL_free);
+        if (!BYTES || (size == 0U))
+        {
+            return Surface(nullptr, SDL_DestroySurface);
+        }
+        auto* io = SDL_IOFromConstMem(BYTES.get(), size);
+        if (io == nullptr)
+        {
+            return Surface(nullptr, SDL_DestroySurface);
+        }
         return Surface(std::string_view(mime) == "image/bmp" ? SDL_LoadBMP_IO(io, true) : SDL_LoadPNG_IO(io, true), SDL_DestroySurface);
     }
 };
@@ -45,20 +53,20 @@ protected:
 TEST_F(ScreenshotClipboardTest, OffersImageAndRetainsDataAfterSourceIsDestroyed)
 {
     {
-        const screenshot_image::Image image{2, 2, {0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff}};
-        ASSERT_TRUE(screenshot_clipboard::SetImage(image)) << SDL_GetError();
+        const screenshot_image::Image IMAGE{.width = 2, .height = 2, .pixels = {0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff}};
+        ASSERT_TRUE(screenshot_clipboard::SetImage(IMAGE)) << SDL_GetError();
     }
     ASSERT_TRUE(SDL_HasClipboardData("image/bmp"));
     ASSERT_TRUE(SDL_HasClipboardData("image/png"));
     for (const char* mime : {"image/bmp", "image/png"}) {
-        const auto surface = Read(mime);
-        ASSERT_TRUE(surface) << SDL_GetError();
-        EXPECT_EQ(surface->w, 2);
-        EXPECT_EQ(surface->h, 2);
+        const auto SURFACE = Read(mime);
+        ASSERT_TRUE(SURFACE) << SDL_GetError();
+        EXPECT_EQ(SURFACE->w, 2);
+        EXPECT_EQ(SURFACE->h, 2);
         Uint8 r = 0, g = 0, b = 0, a = 0;
-        ASSERT_TRUE(SDL_ReadSurfacePixel(surface.get(), 0, 0, &r, &g, &b, &a));
+        ASSERT_TRUE(SDL_ReadSurfacePixel(SURFACE.get(), 0, 0, &r, &g, &b, &a));
         EXPECT_EQ(r, 0); EXPECT_EQ(g, 0); EXPECT_EQ(b, 255); EXPECT_EQ(a, 255);
-        ASSERT_TRUE(SDL_ReadSurfacePixel(surface.get(), 0, 1, &r, &g, &b, &a));
+        ASSERT_TRUE(SDL_ReadSurfacePixel(SURFACE.get(), 0, 1, &r, &g, &b, &a));
         EXPECT_EQ(r, 255); EXPECT_EQ(g, 0); EXPECT_EQ(b, 0); EXPECT_EQ(a, 255);
     }
 }
@@ -66,9 +74,9 @@ TEST_F(ScreenshotClipboardTest, OffersImageAndRetainsDataAfterSourceIsDestroyed)
 TEST_F(ScreenshotClipboardTest, InvalidImagePreservesClipboardAndReplacementWorks)
 {
     ASSERT_TRUE(screenshot_clipboard::SetImage({1, 1, {0x00112233}}));
-    const auto invalid = screenshot_clipboard::SetImage({2, 2, {0}});
-    ASSERT_FALSE(invalid);
-    EXPECT_EQ(invalid.error(), screenshot_clipboard::Error::invalid_image);
+    const auto INVALID = screenshot_clipboard::SetImage({.width = 2, .height = 2, .pixels = {0}});
+    ASSERT_FALSE(INVALID);
+    EXPECT_EQ(INVALID.error(), screenshot_clipboard::Error::invalid_image);
     auto surface = Read();
     ASSERT_TRUE(surface);
     Uint8 r = 0, g = 0, b = 0, a = 0;
@@ -86,7 +94,7 @@ TEST_F(ScreenshotClipboardTest, InvalidImagePreservesClipboardAndReplacementWork
 TEST_F(ScreenshotClipboardTest, WorkerEncodesAndVideoThreadInstallsBothFormats)
 {
     auto future = std::async(std::launch::async, [] {
-        return screenshot_clipboard::Encode({2, 2, {0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff}});
+        return screenshot_clipboard::Encode({.width = 2, .height = 2, .pixels = {0x00ff0000, 0x0000ff00, 0x000000ff, 0x00ffffff}});
     });
     auto encoded = future.get();
     ASSERT_TRUE(encoded);
@@ -99,7 +107,7 @@ TEST_F(ScreenshotClipboardTest, WorkerEncodesAndVideoThreadInstallsBothFormats)
         ASSERT_TRUE(SDL_ReadSurfacePixel(surface.get(), 0, 0, &red, &green, &blue, &alpha));
         EXPECT_EQ(red, 0); EXPECT_EQ(green, 0); EXPECT_EQ(blue, 255); EXPECT_EQ(alpha, 255);
     }
-    auto invalid = std::async(std::launch::async, [] { return screenshot_clipboard::Encode({2, 2, {0}}); }).get();
+    auto invalid = std::async(std::launch::async, [] { return screenshot_clipboard::Encode({.width = 2, .height = 2, .pixels = {0}}); }).get();
     ASSERT_FALSE(invalid);
     EXPECT_EQ(invalid.error(), screenshot_clipboard::Error::invalid_image);
     EXPECT_TRUE(SDL_HasClipboardData("image/bmp"));
@@ -109,7 +117,7 @@ TEST_F(ScreenshotClipboardTest, AsyncCopyOwnsPixelsAndPublishesOnlyOnCollection)
 {
     using screenshot_clipboard::AsyncCopy;
     ASSERT_TRUE(SDL_SetClipboardText("previous"));
-    screenshot_image::Image image{1, 1, {0x00112233}};
+    screenshot_image::Image image{.width = 1, .height = 1, .pixels = {0x00112233}};
     AsyncCopy copy;
     ASSERT_TRUE(copy.Start(image));
     EXPECT_TRUE(copy.Pending());
@@ -120,10 +128,10 @@ TEST_F(ScreenshotClipboardTest, AsyncCopyOwnsPixelsAndPublishesOnlyOnCollection)
     EXPECT_FALSE(copy.Pending());
     for (const char* mime : {"image/bmp", "image/png"})
     {
-        const auto surface = Read(mime);
-        ASSERT_TRUE(surface);
+        const auto SURFACE = Read(mime);
+        ASSERT_TRUE(SURFACE);
         Uint8 r, g, b;
-        ASSERT_TRUE(SDL_ReadSurfacePixel(surface.get(), 0, 0, &r, &g, &b, nullptr));
+        ASSERT_TRUE(SDL_ReadSurfacePixel(SURFACE.get(), 0, 0, &r, &g, &b, nullptr));
         EXPECT_EQ(r, 0x11);
         EXPECT_EQ(g, 0x22);
         EXPECT_EQ(b, 0x33);
@@ -139,9 +147,9 @@ TEST_F(ScreenshotClipboardTest, SupersededAndFailedCopiesPreserveNewerText)
     EXPECT_EQ(copy.Finish(), (AsyncCopy::Completion{AsyncCopy::Kind::image, AsyncCopy::Outcome::superseded}));
     ASSERT_TRUE(copy.StartScaled({}, 3));
     EXPECT_EQ(copy.Finish(), (AsyncCopy::Completion{AsyncCopy::Kind::image, AsyncCopy::Outcome::failed}));
-    const std::unique_ptr<char, decltype(&SDL_free)> text(SDL_GetClipboardText(), SDL_free);
-    ASSERT_TRUE(text);
-    EXPECT_STREQ(text.get(), "newer");
+    const std::unique_ptr<char, decltype(&SDL_free)> TEXT(SDL_GetClipboardText(), SDL_free);
+    ASSERT_TRUE(TEXT);
+    EXPECT_STREQ(TEXT.get(), "newer");
     EXPECT_FALSE(SDL_HasClipboardData("image/png"));
     ASSERT_TRUE(copy.Start({1, 1, {0}}));
     EXPECT_EQ(copy.Finish(), (AsyncCopy::Completion{AsyncCopy::Kind::image, AsyncCopy::Outcome::copied}));
@@ -166,29 +174,29 @@ TEST_F(ScreenshotClipboardTest, PendingTextTakesPriorityOverAnEarlierImage)
     EXPECT_EQ(copy.Finish(), (Copy::Completion{Copy::Kind::text, Copy::Outcome::copied}));
     EXPECT_EQ(copy.Finish(), (Copy::Completion{Copy::Kind::image, Copy::Outcome::superseded}));
     EXPECT_FALSE(copy.Pending());
-    const std::unique_ptr<char, decltype(&SDL_free)> text(SDL_GetClipboardText(), SDL_free);
-    EXPECT_STREQ(text.get(), "recognized");
+    const std::unique_ptr<char, decltype(&SDL_free)> TEXT(SDL_GetClipboardText(), SDL_free);
+    EXPECT_STREQ(TEXT.get(), "recognized");
 }
 
 TEST_F(ScreenshotClipboardTest, NewerSuccessfulImageOrDirectTextSupersedesRecognition)
 {
     using Copy = screenshot_clipboard::AsyncCopy;
     Copy copy;
-    const auto recognize = [] { return std::optional<std::string>{"older screen"}; };
-    ASSERT_TRUE(copy.StartText(recognize));
-    EXPECT_FALSE(copy.StartText(recognize));
+    const auto RECOGNIZE = [] { return std::optional<std::string>{"older screen"}; };
+    ASSERT_TRUE(copy.StartText(RECOGNIZE));
+    EXPECT_FALSE(copy.StartText(RECOGNIZE));
     ASSERT_TRUE(copy.Start({1, 1, {0x00112233}}));
     EXPECT_EQ(copy.Finish(), (Copy::Completion{Copy::Kind::image, Copy::Outcome::copied}));
     EXPECT_EQ(copy.Finish(), (Copy::Completion{Copy::Kind::text, Copy::Outcome::superseded}));
     EXPECT_TRUE(SDL_HasClipboardData("image/png"));
 
     ASSERT_TRUE(copy.Start({1, 1, {0x00ffffff}}));
-    ASSERT_TRUE(copy.StartText(recognize));
+    ASSERT_TRUE(copy.StartText(RECOGNIZE));
     ASSERT_TRUE(copy.SetText("newer direct copy"));
     EXPECT_EQ(copy.Finish(), (Copy::Completion{Copy::Kind::text, Copy::Outcome::superseded}));
     EXPECT_EQ(copy.Finish(), (Copy::Completion{Copy::Kind::image, Copy::Outcome::superseded}));
-    const std::unique_ptr<char, decltype(&SDL_free)> text(SDL_GetClipboardText(), SDL_free);
-    EXPECT_STREQ(text.get(), "newer direct copy");
+    const std::unique_ptr<char, decltype(&SDL_free)> TEXT(SDL_GetClipboardText(), SDL_free);
+    EXPECT_STREQ(TEXT.get(), "newer direct copy");
 }
 
 TEST_F(ScreenshotClipboardTest, FailedRecognitionLeavesEarlierImageEligibleToPublish)

@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_PROFILER_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_PROFILER_H_INCLUDED
 
 // No Tracy headers, client, or argument evaluation in ordinary builds.
 #ifdef UKNCBTL_ENABLE_TRACY
@@ -16,3 +17,5 @@
 #define UKNC_PROFILE_FRAME() ((void)0)
 #define UKNC_PROFILE_THREAD(name) ((void)0)
 #endif
+
+#endif // UKNCBTL_EMULATOR_UTIL_PROFILER_H_INCLUDED

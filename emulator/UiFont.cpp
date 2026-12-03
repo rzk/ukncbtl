@@ -14,8 +14,11 @@ unsigned char fontData[]{
 bool ui_font::Install()
 {
     UKNC_PROFILE_SCOPE("Install ImGui font");
-    if (!ImGui::GetCurrentContext()) return false;
+    if (ImGui::GetCurrentContext() == nullptr)
+    {
+        return false;
+    }
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;
-    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(fontData, static_cast<int>(sizeof(fontData)), 15.0f, &config) != nullptr;
+    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(fontData, static_cast<int>(sizeof(fontData)), 15.0F, &config) != nullptr;
 }

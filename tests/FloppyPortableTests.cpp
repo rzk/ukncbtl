@@ -10,8 +10,19 @@
 #include <fstream>
 #include <future>
 #include <vector>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <ios>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
 
-void DebugLog(const wchar_t*) {}
+void DebugLog(const wchar_t* /*unused*/)
+{
+}
 
 namespace {
 class FloppyProbe : public CFloppyController {
@@ -32,16 +43,16 @@ public:
 
 TEST(FloppyPortable, FailedFlushRetainsDirtyTrackAndReportsUntilRetried)
 {
-    const auto path = std::filesystem::temp_directory_path() /
+    const auto PATH = std::filesystem::temp_directory_path() /
         ("ukncbtl-floppy-error-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".dsk");
-    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{path};
-    { std::ofstream file(path, std::ios::binary); const std::vector<char> bytes(5120, 0); ASSERT_TRUE(file.write(bytes.data(), bytes.size())); }
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{PATH};
+    { std::ofstream file(PATH, std::ios::binary); const std::vector<char> BYTES(5120, 0); ASSERT_TRUE(file.write(BYTES.data(), BYTES.size())); }
     FloppyProbe disk;
-    ASSERT_TRUE(disk.AttachImage(0, path));
-    const auto goodTrack = disk.Raw();
+    ASSERT_TRUE(disk.AttachImage(0, PATH));
+    const auto GOOD_TRACK = disk.Raw();
     disk.Raw().fill(0);
     disk.Dirty();
-    auto prepared = CFloppyController::OpenImage(path, true);
+    auto prepared = CFloppyController::OpenImage(PATH, true);
     ASSERT_TRUE(prepared);
     FrameWorker worker([&] { disk.Periodic(); return true; });
     ASSERT_TRUE(worker.Start([&] { return disk.AttachPreparedImage(1, std::move(*prepared)); }));
@@ -49,20 +60,20 @@ TEST(FloppyPortable, FailedFlushRetainsDirtyTrackAndReportsUntilRetried)
     EXPECT_FALSE(disk.IsAttached(1));
     EXPECT_TRUE(disk.Changed());
     EXPECT_TRUE(disk.IsAttached(0));
-    const auto invalid = disk.TakeFailure();
-    ASSERT_TRUE(invalid);
-    EXPECT_EQ(invalid->error, FloppyError::invalidTrack);
-    EXPECT_EQ(invalid->slot, 0);
+    const auto INVALID = disk.TakeFailure();
+    ASSERT_TRUE(INVALID);
+    EXPECT_EQ(INVALID->error, FloppyError::invalidTrack);
+    EXPECT_EQ(INVALID->slot, 0);
     EXPECT_FALSE(disk.TakeFailure());
-    disk.Raw() = goodTrack;
+    disk.Raw() = GOOD_TRACK;
     disk.CloseStream();
     ASSERT_TRUE(worker.Start([&] { return disk.Flush(); }));
     EXPECT_EQ(worker.WaitOutcome(), FrameWorker::Outcome::stopped);
     EXPECT_TRUE(disk.Changed());
-    const auto write = disk.TakeFailure();
-    ASSERT_TRUE(write);
-    EXPECT_EQ(write->error, FloppyError::writeFailed);
-    ASSERT_TRUE(disk.ReopenStream(path));
+    const auto WRITE = disk.TakeFailure();
+    ASSERT_TRUE(WRITE);
+    EXPECT_EQ(WRITE->error, FloppyError::writeFailed);
+    ASSERT_TRUE(disk.ReopenStream(PATH));
     ASSERT_TRUE(worker.Start([&] { return disk.Flush(); }));
     EXPECT_EQ(worker.WaitOutcome(), FrameWorker::Outcome::completed);
     EXPECT_FALSE(disk.Changed());
@@ -71,46 +82,74 @@ TEST(FloppyPortable, FailedFlushRetainsDirtyTrackAndReportsUntilRetried)
 
 TEST(FloppyPortable, ReadFailureReportsAndProtectsTheDrive)
 {
-    const auto path = std::filesystem::temp_directory_path() /
+    const auto PATH = std::filesystem::temp_directory_path() /
         ("ukncbtl-floppy-read-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".dsk");
-    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{path};
-    { std::ofstream file(path, std::ios::binary); const std::vector<char> bytes(5120, 0); ASSERT_TRUE(file.write(bytes.data(), bytes.size())); }
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{PATH};
+    { std::ofstream file(PATH, std::ios::binary); const std::vector<char> BYTES(5120, 0); ASSERT_TRUE(file.write(BYTES.data(), BYTES.size())); }
     FloppyProbe disk;
-    ASSERT_TRUE(disk.AttachImage(0, path));
+    ASSERT_TRUE(disk.AttachImage(0, PATH));
     disk.CloseStream();
     disk.Reset();
-    const auto failure = disk.TakeFailure();
-    ASSERT_TRUE(failure);
-    EXPECT_EQ(failure->error, FloppyError::readFailed);
-    EXPECT_EQ(failure->slot, 0);
+    const auto FAILURE = disk.TakeFailure();
+    ASSERT_TRUE(FAILURE);
+    EXPECT_EQ(FAILURE->error, FloppyError::readFailed);
+    EXPECT_EQ(FAILURE->slot, 0);
     EXPECT_TRUE(disk.IsReadOnly(0));
+}
+
+TEST(FloppyPortable, DestructionDoesNotInvokeTraceSinkForDirtyTrack)
+{
+    const auto PATH = std::filesystem::temp_directory_path() /
+        ("ukncbtl-floppy-teardown-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".dsk");
+    struct Cleanup
+    {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code error; std::filesystem::remove(path, error); }
+    } cleanup{.path = PATH};
+    {
+        std::ofstream file(PATH, std::ios::binary);
+        constexpr std::array<char, 5120> TRACK{};
+        ASSERT_TRUE(file.write(TRACK.data(), TRACK.size()));
+    }
+
+    int trace_calls = 0;
+    {
+        FloppyProbe disk;
+        ASSERT_TRUE(disk.AttachImage(0, PATH));
+        disk.Dirty();
+        disk.SetTraceCallback([](void* context, std::wstring_view) { ++*static_cast<int*>(context); }, &trace_calls);
+    }
+    EXPECT_EQ(trace_calls, 0);
 }
 
 TEST(FloppyPortable, ExplicitReadOnlyMountProtectsAFileThatIsWritable)
 {
-    const auto path = std::filesystem::temp_directory_path() /
+    const auto PATH = std::filesystem::temp_directory_path() /
         ("ukncbtl-floppy-readonly-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".dsk");
-    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{path};
-    const std::vector<char> original(5120, 0x35);
-    { std::ofstream file(path, std::ios::binary); ASSERT_TRUE(file.write(original.data(), original.size())); }
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove(path, ec); } } cleanup{PATH};
+    const std::vector<char> ORIGINAL(5120, 0x35);
+    { std::ofstream file(PATH, std::ios::binary); ASSERT_TRUE(file.write(ORIGINAL.data(), ORIGINAL.size())); }
     FloppyProbe disk;
-    ASSERT_TRUE(disk.AttachImage(0, path, true));
+    ASSERT_TRUE(disk.AttachImage(0, PATH, true));
     EXPECT_TRUE(disk.IsReadOnly(0));
     disk.SetCommand(02003 | FLOPPY_CMD_ENGINESTART);
     EXPECT_NE(disk.GetState() & FLOPPY_STATUS_WRITEPROTECT, 0);
     disk.WriteData(0x1234);
-    for (int index = 0; index < 100; ++index) disk.Periodic();
+    for (int index = 0; index < 100; ++index)
+    {
+        disk.Periodic();
+    }
     EXPECT_FALSE(disk.Changed());
     disk.DetachImage(0);
-    std::ifstream file(path, std::ios::binary);
-    const std::vector<char> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-    EXPECT_EQ(bytes, original);
+    std::ifstream file(PATH, std::ios::binary);
+    const std::vector<char> BYTES{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    EXPECT_EQ(BYTES, ORIGINAL);
 }
 
 TEST(FloppyPortable, UnicodeRtdImagePreservesHeaderAndWritesTrack)
 {
-    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    auto path = std::filesystem::temp_directory_path() / ("ukncbtl-floppy-" + suffix);
+    const auto SUFFIX = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    auto path = std::filesystem::temp_directory_path() / ("ukncbtl-floppy-" + SUFFIX);
     path += std::filesystem::path(u8"-\u65e5\u672c.RTD");
     struct Cleanup {
         std::filesystem::path path;
@@ -150,18 +189,20 @@ namespace
 class FloppyReadAheadTest : public testing::Test
 {
 protected:
-    static constexpr int TrackBytes = 5120;
-    static constexpr int FirstDataByte = 96;
+    static constexpr int TRACK_BYTES = 5120;
+    static constexpr int FIRST_DATA_BYTE = 96;
     std::filesystem::path path;
 
     void SetUp() override
     {
         path = std::filesystem::temp_directory_path() /
             ("ukncbtl-floppy-prefetch-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".RTD");
-        std::vector<std::uint8_t> bytes(256 + 4 * TrackBytes + 37, 0xa5);
+        std::vector<std::uint8_t> bytes(256 + (4 * TRACK_BYTES) + 37, 0xa5);
         for (int side = 0; side < 5; ++side)
-            std::fill_n(bytes.begin() + 256 + side * TrackBytes, side < 4 ? TrackBytes : 37,
+        {
+            std::fill_n(bytes.begin() + 256 + side * TRACK_BYTES, side < 4 ? TRACK_BYTES : 37,
                 static_cast<std::uint8_t>(0x21 + side));
+        }
         std::ofstream file(path, std::ios::binary);
         ASSERT_TRUE(file.write(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     }
@@ -176,7 +217,10 @@ protected:
     bool Attach(FloppyProbe& disk, int slot, bool readOnly = false) const
     {
         auto image = CFloppyController::OpenImage(path, readOnly);
-        if (!image) return false;
+        if (!image)
+        {
+            return false;
+        }
         image->readAhead = true;
         return disk.AttachPreparedImage(slot, std::move(*image));
     }
@@ -189,7 +233,10 @@ protected:
 
     static bool HoldFirstPrefetch(void* context, long offset, bool speculative)
     {
-        if (!speculative || offset != 256 + TrackBytes) return true;
+        if (!speculative || offset != 256 + TRACK_BYTES)
+        {
+            return true;
+        }
         auto& gate = *static_cast<Gate*>(context);
         gate.entered.set_value();
         return gate.proceed.wait_for(std::chrono::seconds(3)) == std::future_status::ready;
@@ -199,7 +246,7 @@ protected:
 
 TEST_F(FloppyReadAheadTest, SideChangesAndSequentialStepsUsePrefetchedDataAndMarkers)
 {
-    constexpr std::array<std::uint16_t, 4> commands{FLOPPY_CMD_SIDEUP, 0,
+    constexpr std::array<std::uint16_t, 4> COMMANDS{FLOPPY_CMD_SIDEUP, 0,
         FLOPPY_CMD_STEP | FLOPPY_CMD_DIR, FLOPPY_CMD_STEP | FLOPPY_CMD_DIR};
     struct TrackState
     {
@@ -211,11 +258,11 @@ TEST_F(FloppyReadAheadTest, SideChangesAndSequentialStepsUsePrefetchedDataAndMar
     {
         FloppyProbe synchronous;
         ASSERT_TRUE(synchronous.AttachImage(0, path, true));
-        for (const auto command : commands)
+        for (const auto COMMAND : COMMANDS)
         {
-            synchronous.SetCommand(command);
+            synchronous.SetCommand(COMMAND);
             synchronous.Periodic();
-            expected.push_back({synchronous.Raw(), synchronous.Markers(), synchronous.GetState(), synchronous.GetData()});
+            expected.push_back({.raw = synchronous.Raw(), .markers = synchronous.Markers(), .state = synchronous.GetState(), .word = synchronous.GetData()});
         }
         EXPECT_FALSE(synchronous.TakeFailure());
     }
@@ -225,20 +272,26 @@ TEST_F(FloppyReadAheadTest, SideChangesAndSequentialStepsUsePrefetchedDataAndMar
         std::array<std::atomic<int>, 8> demand{};
         std::array<std::atomic<int>, 8> speculative{};
     } reads;
-    const floppy_testing::ReadObserver observer{&reads, [](void* context, long offset, bool speculative) {
-        auto& reads = *static_cast<Reads*>(context);
-        if (offset < 256 || (offset - 256) % TrackBytes != 0) return false;
-        const auto index = static_cast<std::size_t>((offset - 256) / TrackBytes);
-        if (index >= reads.demand.size()) return false;
-        ++(speculative ? reads.speculative : reads.demand)[index];
-        return true;
-    }};
+    const floppy_testing::ReadObserver OBSERVER{.context = &reads, .read = [](void* context, long offset, bool speculative) {
+                                                    auto& reads = *static_cast<Reads*>(context);
+                                                    if (offset < 256 || (offset - 256) % TRACK_BYTES != 0)
+                                                    {
+                                                        return false;
+                                                    }
+                                                    const auto INDEX = static_cast<std::size_t>((offset - 256) / TRACK_BYTES);
+                                                    if (INDEX >= reads.demand.size())
+                                                    {
+                                                        return false;
+                                                    }
+                                                    ++(speculative ? reads.speculative : reads.demand)[INDEX];
+                                                    return true;
+                                                }};
     FloppyProbe disk;
-    floppy_testing::ObserveReadAhead(&observer);
+    floppy_testing::ObserveReadAhead(&OBSERVER);
     ASSERT_TRUE(Attach(disk, 0, true));
-    for (std::size_t i = 0; i < commands.size(); ++i)
+    for (std::size_t i = 0; i < COMMANDS.size(); ++i)
     {
-        disk.SetCommand(commands[i]);
+        disk.SetCommand(COMMANDS[i]);
         disk.Periodic();
         EXPECT_EQ(disk.Raw(), expected[i].raw);
         EXPECT_EQ(disk.Markers(), expected[i].markers);
@@ -256,24 +309,27 @@ TEST_F(FloppyReadAheadTest, SideChangesAndSequentialStepsUsePrefetchedDataAndMar
 
 TEST_F(FloppyReadAheadTest, FailedPrefetchRetriesAtTrackSelectionAndOnlyDemandFailureIsReported)
 {
-    int firstSideReads = 0; // Demand callbacks run on this thread.
-    const floppy_testing::ReadObserver observer{&firstSideReads, [](void* context, long offset, bool speculative) {
-        if (speculative) return false;
-        return offset != 256 || ++*static_cast<int*>(context) == 1;
-    }};
+    int first_side_reads = 0; // Demand callbacks run on this thread.
+    const floppy_testing::ReadObserver OBSERVER{.context = &first_side_reads, .read = [](void* context, long offset, bool speculative) {
+                                                    if (speculative)
+                                                    {
+                                                        return false;
+                                                    }
+                                                    return offset != 256 || ++*static_cast<int*>(context) == 1;
+                                                }};
     FloppyProbe disk;
-    floppy_testing::ObserveReadAhead(&observer);
+    floppy_testing::ObserveReadAhead(&OBSERVER);
     ASSERT_TRUE(Attach(disk, 0));
     EXPECT_FALSE(disk.TakeFailure());
     disk.SetCommand(FLOPPY_CMD_SIDEUP);
-    EXPECT_EQ(disk.Raw()[FirstDataByte], 0x22);
+    EXPECT_EQ(disk.Raw()[FIRST_DATA_BYTE], 0x22);
     EXPECT_FALSE(disk.TakeFailure());
     EXPECT_FALSE(disk.IsReadOnly(0));
     disk.SetCommand(0);
-    const auto failure = disk.TakeFailure();
-    ASSERT_TRUE(failure);
-    EXPECT_EQ(failure->error, FloppyError::readFailed);
-    EXPECT_EQ(failure->slot, 0);
+    const auto FAILURE = disk.TakeFailure();
+    ASSERT_TRUE(FAILURE);
+    EXPECT_EQ(FAILURE->error, FloppyError::readFailed);
+    EXPECT_EQ(FAILURE->slot, 0);
     EXPECT_TRUE(disk.IsReadOnly(0));
     EXPECT_FALSE(disk.TakeFailure());
 }
@@ -285,22 +341,28 @@ TEST_F(FloppyReadAheadTest, ResetReloadsTheFirstSideEvenWhenItWasPredicted)
         int demand = 0;
         std::atomic<int> speculative{0};
     } reads;
-    const floppy_testing::ReadObserver observer{&reads, [](void* context, long offset, bool speculative) {
-        auto& reads = *static_cast<Reads*>(context);
-        if (offset == 256)
-        {
-            if (speculative) ++reads.speculative;
-            else ++reads.demand;
-        }
-        return true;
-    }};
+    const floppy_testing::ReadObserver OBSERVER{.context = &reads, .read = [](void* context, long offset, bool speculative) {
+                                                    auto& reads = *static_cast<Reads*>(context);
+                                                    if (offset == 256)
+                                                    {
+                                                        if (speculative)
+                                                        {
+                                                            ++reads.speculative;
+                                                        }
+                                                        else
+                                                        {
+                                                            ++reads.demand;
+                                                        }
+                                                    }
+                                                    return true;
+                                                }};
     FloppyProbe disk;
-    floppy_testing::ObserveReadAhead(&observer);
+    floppy_testing::ObserveReadAhead(&OBSERVER);
     ASSERT_TRUE(Attach(disk, 0, true));
     disk.SetCommand(FLOPPY_CMD_SIDEUP);
-    EXPECT_EQ(disk.Raw()[FirstDataByte], 0x22);
+    EXPECT_EQ(disk.Raw()[FIRST_DATA_BYTE], 0x22);
     disk.Reset();
-    EXPECT_EQ(disk.Raw()[FirstDataByte], 0x21);
+    EXPECT_EQ(disk.Raw()[FIRST_DATA_BYTE], 0x21);
     EXPECT_EQ(reads.speculative.load(), 1);
     EXPECT_EQ(reads.demand, 2);
     EXPECT_FALSE(disk.TakeFailure());
@@ -309,14 +371,14 @@ TEST_F(FloppyReadAheadTest, ResetReloadsTheFirstSideEvenWhenItWasPredicted)
 TEST_F(FloppyReadAheadTest, DirtyFlushWaitsForTheReaderAndPreservesTheRtdHeader)
 {
     std::promise<void> release;
-    Gate gate{{}, release.get_future().share()};
+    Gate gate{.entered = {}, .proceed = release.get_future().share()};
     auto entered = gate.entered.get_future();
-    const floppy_testing::ReadObserver observer{&gate, HoldFirstPrefetch};
+    const floppy_testing::ReadObserver OBSERVER{.context = &gate, .read = HoldFirstPrefetch};
     FloppyProbe disk;
-    floppy_testing::ObserveReadAhead(&observer);
+    floppy_testing::ObserveReadAhead(&OBSERVER);
     ASSERT_TRUE(Attach(disk, 0));
     EXPECT_EQ(entered.wait_for(std::chrono::seconds(2)), std::future_status::ready);
-    disk.Raw()[FirstDataByte] = 0x7a;
+    disk.Raw()[FIRST_DATA_BYTE] = 0x7a;
     disk.Dirty();
     auto flushed = std::async(std::launch::async, [&] { return disk.Flush(); });
     EXPECT_EQ(flushed.wait_for(std::chrono::milliseconds(20)), std::future_status::timeout);
@@ -335,26 +397,29 @@ TEST_F(FloppyReadAheadTest, DirtyFlushWaitsForTheReaderAndPreservesTheRtdHeader)
 TEST_F(FloppyReadAheadTest, AnotherDriveCanAdvanceWhileTheFirstReadsAndEjectWaits)
 {
     std::promise<void> release;
-    Gate gate{{}, release.get_future().share()};
+    Gate gate{.entered = {}, .proceed = release.get_future().share()};
     auto entered = gate.entered.get_future();
-    const floppy_testing::ReadObserver observer{&gate, HoldFirstPrefetch};
+    const floppy_testing::ReadObserver OBSERVER{.context = &gate, .read = HoldFirstPrefetch};
     FloppyProbe disk;
-    floppy_testing::ObserveReadAhead(&observer);
+    floppy_testing::ObserveReadAhead(&OBSERVER);
     ASSERT_TRUE(Attach(disk, 1, true)); // Drive 0 is still selected and empty.
     ASSERT_TRUE(Attach(disk, 0, true));
     EXPECT_EQ(entered.wait_for(std::chrono::seconds(2)), std::future_status::ready);
     FrameWorker owner([&] {
         disk.SetCommand(02002 | FLOPPY_CMD_SIDEUP); // Select drive 1, upper side.
         disk.Periodic();
-        return disk.Raw()[FirstDataByte] == 0x22;
+        return disk.Raw()[FIRST_DATA_BYTE] == 0x22;
     });
     ASSERT_TRUE(owner.Start());
-    const bool otherDriveProgressed = owner.WaitFor(std::chrono::milliseconds(500));
-    EXPECT_TRUE(otherDriveProgressed);
-    if (!otherDriveProgressed) release.set_value();
+    const bool OTHER_DRIVE_PROGRESSED = owner.WaitFor(std::chrono::milliseconds(500));
+    EXPECT_TRUE(OTHER_DRIVE_PROGRESSED);
+    if (!OTHER_DRIVE_PROGRESSED)
+    {
+        release.set_value();
+    }
     EXPECT_EQ(owner.WaitOutcome(), FrameWorker::Outcome::completed);
     ASSERT_TRUE(owner.Start([&] { disk.DetachImage(0); return !disk.IsAttached(0); }));
-    if (otherDriveProgressed)
+    if (OTHER_DRIVE_PROGRESSED)
     {
         EXPECT_FALSE(owner.WaitFor(std::chrono::milliseconds(20)));
         release.set_value();

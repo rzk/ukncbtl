@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_HARDDISKTESTHOOKS_H_INCLUDED
+#define UKNCBTL_EMULATOR_HARDDISKTESTHOOKS_H_INCLUDED
 
 namespace hard_disk_testing
 {
@@ -13,3 +14,5 @@ struct ReadObserver
 // Keep the observer alive until all observed drives have drained their reads.
 void ObserveReadAhead(const ReadObserver* observer);
 }
+
+#endif // UKNCBTL_EMULATOR_HARDDISKTESTHOOKS_H_INCLUDED

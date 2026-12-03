@@ -12,6 +12,14 @@
 #include <new>
 #include <system_error>
 #include <utility>
+#include <chrono>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
 
 static_assert(sdl_audio::SampleRate == SAMPLERATE && sdl_audio::SamplesPerFrame == SAMPLERATE / FRAMERATE);
 
@@ -19,17 +27,26 @@ namespace
 {
 bool ConfigureStream(SDL_AudioStream& stream, std::uint16_t speed, int volume)
 {
-    if (!frame_pacing::IsSupportedSpeed(speed) || volume < 0 || volume > 100) return false;
+    if (!frame_pacing::IsSupportedSpeed(speed) || volume < 0 || volume > 100)
+    {
+        return false;
+    }
     return SDL_SetAudioStreamFrequencyRatio(&stream, frame_pacing::AudioRatio(speed)) &&
-        SDL_SetAudioStreamGain(&stream, static_cast<float>(volume) / 100.0f);
+           SDL_SetAudioStreamGain(&stream, static_cast<float>(volume) / 100.0F);
 }
 
 bool SubmitSamples(SDL_AudioStream& stream, std::span<const char> samples)
 {
     UKNC_PROFILE_SCOPE("Audio submit");
-    const int queued = SDL_GetAudioStreamQueued(&stream);
-    if (queued < 0) return false;
-    if (queued > sdl_audio::MaxQueuedBytes - sdl_audio::FrameBytes && !SDL_ClearAudioStream(&stream)) return false;
+    const int QUEUED = SDL_GetAudioStreamQueued(&stream);
+    if (QUEUED < 0)
+    {
+        return false;
+    }
+    if (QUEUED > sdl_audio::MaxQueuedBytes - sdl_audio::FrameBytes && !SDL_ClearAudioStream(&stream))
+    {
+        return false;
+    }
     return samples.empty() || SDL_PutAudioStreamData(&stream, samples.data(), static_cast<int>(samples.size()));
 }
 }
@@ -38,10 +55,13 @@ struct sdl_audio::FrameQueue::Worker
 {
     bool Collect(bool wait)
     {
-        if (!pending || (!wait && !thread.WaitFor(std::chrono::milliseconds(0)))) return true;
-        const auto outcome = thread.WaitOutcome();
+        if (!pending || (!wait && !thread.WaitFor(std::chrono::milliseconds(0))))
+        {
+            return true;
+        }
+        const auto OUTCOME = thread.WaitOutcome();
         pending = false;
-        return outcome == FrameWorker::Outcome::completed;
+        return OUTCOME == FrameWorker::Outcome::completed;
     }
 
     SDL_AudioStream* stream = nullptr; // Borrowed while pending.
@@ -50,7 +70,7 @@ struct sdl_audio::FrameQueue::Worker
     bool pending = false;
     bool failed = false;
     FrameWorker thread{[this] {
-        thread_local const SdlThreadCleanup cleanup;
+        thread_local const SdlThreadCleanup CLEANUP;
         return SubmitSamples(*stream, frame.Bytes()) && (!resume || SDL_ResumeAudioStreamDevice(stream));
     }, {}, "Audio submission"};
 };
@@ -60,14 +80,17 @@ sdl_audio::FrameQueue::~FrameQueue() = default;
 
 sdl_audio::FrameQueue::Result sdl_audio::FrameQueue::Submit(SDL_AudioStream& stream, PcmFrame frame, bool resume)
 {
-    if (!Check()) return Result::failed;
+    if (!Check())
+    {
+        return Result::failed;
+    }
     if (worker_->pending)
     {
         UKNC_PROFILE_MESSAGE("Audio frame dropped while the submission worker was busy");
         return Result::dropped;
     }
     worker_->stream = &stream;
-    worker_->frame = std::move(frame);
+    worker_->frame = frame;
     worker_->resume = resume;
     worker_->pending = worker_->thread.Start();
     worker_->failed = !worker_->pending;
@@ -76,14 +99,20 @@ sdl_audio::FrameQueue::Result sdl_audio::FrameQueue::Submit(SDL_AudioStream& str
 
 bool sdl_audio::FrameQueue::Check()
 {
-    if (!worker_->Collect(false)) worker_->failed = true;
+    if (!worker_->Collect(false))
+    {
+        worker_->failed = true;
+    }
     return !worker_->failed;
 }
 
 bool sdl_audio::FrameQueue::Drain()
 {
     UKNC_PROFILE_SCOPE("Audio submission drain");
-    if (!worker_->Collect(true)) worker_->failed = true;
+    if (!worker_->Collect(true))
+    {
+        worker_->failed = true;
+    }
     return !worker_->failed;
 }
 
@@ -127,13 +156,13 @@ std::vector<sdl_audio::DeviceInfo> sdl_audio::PlaybackDevices()
 {
     UKNC_PROFILE_SCOPE("Enumerate audio devices");
     int count = 0;
-    const std::unique_ptr<SDL_AudioDeviceID, decltype(&SDL_free)> devices(SDL_GetAudioPlaybackDevices(&count), SDL_free);
+    const std::unique_ptr<SDL_AudioDeviceID, decltype(&SDL_free)> DEVICES(SDL_GetAudioPlaybackDevices(&count), SDL_free);
     std::vector<DeviceInfo> result;
-    for (int index = 0; devices && index < count; ++index)
+    for (int index = 0; DEVICES && index < count; ++index)
     {
-        const auto id = devices.get()[index];
-        const char* name = SDL_GetAudioDeviceName(id);
-        result.push_back({id, name ? name : "Unknown device"});
+        const auto ID = DEVICES.get()[index];
+        const char* name = SDL_GetAudioDeviceName(ID);
+        result.push_back({.id = ID, .name = name ? name : "Unknown device"});
     }
     return result;
 }
@@ -147,15 +176,18 @@ std::unique_ptr<sdl_audio::PreparedDevice> sdl_audio::Playback::Prepare(
     SDL_AudioDeviceID device, std::uint16_t speed, int volume)
 {
     UKNC_PROFILE_SCOPE("Open audio device");
-    if (!device || !frame_pacing::IsSupportedSpeed(speed) || volume < 0 || volume > 100)
+    if ((device == 0U) || !frame_pacing::IsSupportedSpeed(speed) || volume < 0 || volume > 100)
     {
         SDL_SetError("Invalid audio device, speed, or volume");
         return {};
     }
-    const SDL_AudioSpec spec{SDL_AUDIO_S16LE, Channels, SampleRate};
+    const SDL_AudioSpec SPEC{.format = SDL_AUDIO_S16LE, .channels = Channels, .freq = SampleRate};
     std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> candidate(
-        SDL_OpenAudioDeviceStream(device, &spec, nullptr, nullptr), SDL_DestroyAudioStream);
-    if (!candidate || !ConfigureStream(*candidate, speed, volume)) return {};
+        SDL_OpenAudioDeviceStream(device, &SPEC, nullptr, nullptr), SDL_DestroyAudioStream);
+    if (!candidate || !ConfigureStream(*candidate, speed, volume))
+    {
+        return {};
+    }
     try
     {
         auto prepared = std::make_unique<PreparedDevice>();
@@ -174,9 +206,15 @@ std::unique_ptr<sdl_audio::PreparedDevice> sdl_audio::Playback::Prepare(
 bool sdl_audio::Playback::Install(std::unique_ptr<PreparedDevice> prepared, std::uint16_t speed, int volume, bool active)
 {
     UKNC_PROFILE_SCOPE("Install audio device");
-    if (!prepared || !prepared->LogicalDevice() || !prepared->queue_) return false;
+    if (!prepared || (prepared->LogicalDevice() == 0U) || !prepared->queue_)
+    {
+        return false;
+    }
     if ((prepared->speed_ != speed || prepared->volume_ != volume) &&
-        !ConfigureStream(*prepared->stream_, speed, volume)) return false;
+        !ConfigureStream(*prepared->stream_, speed, volume))
+    {
+        return false;
+    }
     // The old adapter must detach before a new one installs its board callback.
     queue_.reset();
     output_.reset();
@@ -208,44 +246,73 @@ SDL_AudioDeviceID sdl_audio::Playback::LogicalDevice() const
 
 bool sdl_audio::Playback::MatchesRemoval(SDL_AudioDeviceID removed, bool recording) const
 {
-    return IsOpen() && !recording && removed &&
-        ((device_ != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK && removed == device_) || removed == LogicalDevice());
+    return IsOpen() && !recording && (removed != 0U) &&
+           ((device_ != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK && removed == device_) || removed == LogicalDevice());
 }
 
 sdl_audio::RemovalResult sdl_audio::Playback::HandleDeviceRemoval(SDL_AudioDeviceID removed, bool recording,
     std::uint16_t speed, int volume)
 {
-    if (!MatchesRemoval(removed, recording)) return RemovalResult::ignored;
-    const bool wasActive = active_;
-    if (Open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, speed, volume, wasActive)) return RemovalResult::switchedToDefault;
+    if (!MatchesRemoval(removed, recording))
+    {
+        return RemovalResult::ignored;
+    }
+    const bool WAS_ACTIVE = active_;
+    if (Open(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, speed, volume, WAS_ACTIVE))
+    {
+        return RemovalResult::switchedToDefault;
+    }
     Close();
     return RemovalResult::unavailable;
 }
 
 bool sdl_audio::Playback::SetActive(bool active)
 {
-    if (!output_) return false;
-    if (active_ == active) return true;
-    if (!DrainSubmission() || !SDL_PauseAudioStreamDevice(stream_.get()) || !output_->Reset()) return false;
+    auto* output = output_ ? &*output_ : nullptr;
+    if (output == nullptr)
+    {
+        return false;
+    }
+    if (active_ == active)
+    {
+        return true;
+    }
+    if (!DrainSubmission() || !SDL_PauseAudioStreamDevice(stream_.get()) || !output->Reset())
+    {
+        return false;
+    }
     active_ = active;
     primingFrames_ = active ? 3 : 0;
     return true;
 }
 
 bool sdl_audio::Playback::Configure(std::uint16_t speed, int volume)
-{ return output_ && DrainSubmission() && output_->Configure(speed, volume); }
+{
+    auto* output = output_ ? &*output_ : nullptr;
+    return output != nullptr && DrainSubmission() && output->Configure(speed, volume);
+}
 bool sdl_audio::Playback::Reset()
 {
-    if (!output_ || !DrainSubmission() || (active_ && !SDL_PauseAudioStreamDevice(stream_.get())) || !output_->Reset()) return false;
+    auto* output = output_ ? &*output_ : nullptr;
+    if (output == nullptr || !DrainSubmission() || (active_ && !SDL_PauseAudioStreamDevice(stream_.get())) || !output->Reset())
+    {
+        return false;
+    }
     primingFrames_ = active_ ? 3 : 0;
     return true;
 }
 bool sdl_audio::Playback::SubmitFrame()
 {
-    if (!output_) return false;
-    const auto result = queue_->Submit(*stream_, output_->TakeFrame(), active_ && primingFrames_ == 1);
-    if (result == FrameQueue::Result::queued && primingFrames_ > 0) --primingFrames_;
-    return result != FrameQueue::Result::failed;
+    if (!output_)
+    {
+        return false;
+    }
+    const auto RESULT = queue_->Submit(*stream_, output_->TakeFrame(), active_ && primingFrames_ == 1);
+    if (RESULT == FrameQueue::Result::queued && primingFrames_ > 0)
+    {
+        --primingFrames_;
+    }
+    return RESULT != FrameQueue::Result::failed;
 }
 
 bool sdl_audio::Playback::CheckSubmission()
@@ -256,16 +323,25 @@ bool sdl_audio::Playback::DrainSubmission()
 
 bool sdl_audio::AsyncDeviceOpen::Start(SDL_AudioDeviceID device, std::uint16_t speed, int volume)
 {
-    if (Pending()) return SDL_SetError("An audio device is already opening");
-    if (!device) return SDL_SetError("Invalid audio device");
+    if (Pending())
+    {
+        return SDL_SetError("An audio device is already opening");
+    }
+    if (device == 0U)
+    {
+        return SDL_SetError("Invalid audio device");
+    }
     try
     {
         result_.Start([device, speed, volume] {
-            thread_local const SdlThreadCleanup cleanup;
+            thread_local const SdlThreadCleanup CLEANUP;
             auto prepared = Playback::Prepare(device, speed, volume);
             std::string error;
-            if (!prepared) error = SDL_GetError();
-            return Result{device, std::move(prepared), std::move(error)};
+            if (!prepared)
+            {
+                error = SDL_GetError();
+            }
+            return Result{.device = device, .prepared = std::move(prepared), .error = std::move(error)};
         });
         removed_.clear();
         return true;
@@ -275,8 +351,10 @@ bool sdl_audio::AsyncDeviceOpen::Start(SDL_AudioDeviceID device, std::uint16_t s
 
 void sdl_audio::AsyncDeviceOpen::DeviceRemoved(SDL_AudioDeviceID device)
 {
-    if (device && Pending() && std::ranges::find(removed_, device) == removed_.end())
+    if ((device != 0U) && Pending() && std::ranges::find(removed_, device) == removed_.end())
+    {
         removed_.push_back(device);
+    }
 }
 
 std::optional<sdl_audio::AsyncDeviceOpen::Result> sdl_audio::AsyncDeviceOpen::Poll()
@@ -286,7 +364,10 @@ std::optional<sdl_audio::AsyncDeviceOpen::Result> sdl_audio::AsyncDeviceOpen::Po
 
 std::optional<sdl_audio::AsyncDeviceOpen::Result> sdl_audio::AsyncDeviceOpen::Finish()
 {
-    if (!Pending()) return std::nullopt;
+    if (!Pending())
+    {
+        return std::nullopt;
+    }
     auto opened = result_.Take();
     if (opened.prepared && (std::ranges::find(removed_, opened.device) != removed_.end() ||
         std::ranges::find(removed_, opened.prepared->LogicalDevice()) != removed_.end()))

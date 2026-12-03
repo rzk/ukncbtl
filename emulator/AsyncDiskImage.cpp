@@ -2,10 +2,15 @@
 #include "AsyncDiskImage.h"
 #include "DiskImageFile.h"
 #include <utility>
+#include <filesystem>
+#include <optional>
 
 bool disk_image::AsyncCreate::Start(std::filesystem::path path, int tracks)
 {
-    if (Pending() || path.empty()) return false;
+    if (Pending() || path.empty())
+    {
+        return false;
+    }
     try
     {
         path_ = std::move(path);
@@ -21,14 +26,19 @@ bool disk_image::AsyncCreate::Start(std::filesystem::path path, int tracks)
 std::optional<bool> disk_image::AsyncCreate::Poll()
 {
     if (!result_.Ready())
+    {
         return std::nullopt;
+    }
     return Finish();
 }
 
 std::optional<bool> disk_image::AsyncCreate::Finish()
 {
-    if (!Pending()) return std::nullopt;
-    const bool success = result_.Take();
+    if (!Pending())
+    {
+        return std::nullopt;
+    }
+    const bool SUCCESS = result_.Take();
     path_.clear();
-    return success;
+    return SUCCESS;
 }

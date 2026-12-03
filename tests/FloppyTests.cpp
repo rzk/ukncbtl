@@ -1,4 +1,4 @@
-﻿/*  This file is part of UKNCBTL.
+/*  This file is part of UKNCBTL.
     UKNCBTL is free software: you can redistribute it and/or modify it under the terms
 of the GNU Lesser General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
@@ -22,6 +22,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <span>
 #include <vector>
 #include "TestHelpers.h"
+#include <cstdint>
 
 namespace
 {
@@ -41,26 +42,36 @@ public:
 // Disk image content: every sector byte depends on the track, side, sector, offset and the seed
 uint8_t ImageByte(int seed, int track, int side, int sector /*0..9*/, int offset)
 {
-    return (uint8_t) (seed * 53 + track * 31 + side * 17 + sector * 5 + offset * 3 + 1);
+    return static_cast<uint8_t>((seed * 53) + (track * 31) + (side * 17) + (sector * 5) + (offset * 3) + 1);
 }
 
 std::vector<uint8_t> MakeDiskImage(int tracks, int seed = 1, bool rtd = false)
 {
     std::vector<uint8_t> image;
     if (rtd)
+    {
         image.assign(RTD_HEADER_SIZE, 0xEE);
+    }
     for (int track = 0; track < tracks; track++)
+    {
         for (int side = 0; side < 2; side++)
+        {
             for (int sector = 0; sector < SECTORS; sector++)
+            {
                 for (int i = 0; i < SECTOR_SIZE; i++)
+                {
                     image.push_back(ImageByte(seed, track, side, sector, i));
+                }
+            }
+        }
+    }
     return image;
 }
 
 // The command to the controller port 177130: select the drive and the side, add the extra bits
 uint16_t Cmd(int drive, int side, uint16_t extra = 0)
 {
-    return (uint16_t) (FLOPPY_CMD_ENGINESTART | (side ? FLOPPY_CMD_SIDEUP : 0) | 02000 | ((drive ^ 3) & 3) | extra);
+    return static_cast<uint16_t>(FLOPPY_CMD_ENGINESTART | ((side != 0) ? FLOPPY_CMD_SIDEUP : 0) | 02000 | ((drive ^ 3) & 3) | extra);
 }
 
 // Search the next sync marker; true = found. The data register then holds the first word of the marker.
@@ -71,8 +82,10 @@ bool SearchSync(CFloppyController& f, uint16_t cmd)
     for (int i = 0; i < 3300; i++)  // a bit more than one revolution
     {
         f.Periodic();
-        if (f.GetState() & FLOPPY_STATUS_MOREDATA)
+        if ((f.GetState() & FLOPPY_STATUS_MOREDATA) != 0)
+        {
             return true;
+        }
     }
     return false;
 }
@@ -94,8 +107,14 @@ bool ReadNextId(CFloppyController& f, uint16_t cmd, IdRecord* pId)
 {
     for (int attempt = 0; attempt < 25; attempt++)
     {
-        if (!SearchSync(f, cmd)) return false;
-        if (f.GetData() != 0xA1A1) return false;
+        if (!SearchSync(f, cmd))
+        {
+            return false;
+        }
+        if (f.GetData() != 0xA1A1)
+        {
+            return false;
+        }
         uint16_t second = NextWord(f);
         if (second == 0xA1FE)
         {
@@ -116,15 +135,24 @@ bool ReadNextId(CFloppyController& f, uint16_t cmd, IdRecord* pId)
 // Read the data record that follows the ID record just read
 bool ReadData(CFloppyController& f, uint16_t cmd, std::vector<uint8_t>* pData)
 {
-    if (!SearchSync(f, cmd)) return false;
-    if (f.GetData() != 0xA1A1) return false;
-    if (NextWord(f) != 0xA1FB) return false;
+    if (!SearchSync(f, cmd))
+    {
+        return false;
+    }
+    if (f.GetData() != 0xA1A1)
+    {
+        return false;
+    }
+    if (NextWord(f) != 0xA1FB)
+    {
+        return false;
+    }
     pData->clear();
     for (int i = 0; i < SECTOR_SIZE / 2; i++)
     {
         uint16_t w = NextWord(f);
-        pData->push_back((uint8_t) (w >> 8));
-        pData->push_back((uint8_t) (w & 0xFF));
+        pData->push_back(static_cast<uint8_t>(w >> 8));
+        pData->push_back(static_cast<uint8_t>(w & 0xFF));
     }
     return true;
 }
@@ -135,18 +163,31 @@ bool ReadSector(CFloppyController& f, uint16_t cmd, int sector, std::vector<uint
     for (int attempt = 0; attempt < 12; attempt++)
     {
         IdRecord id;
-        if (!ReadNextId(f, cmd, &id)) return false;
+        if (!ReadNextId(f, cmd, &id))
+        {
+            return false;
+        }
         if (id.sector == sector)
+        {
             return ReadData(f, cmd, pData);
+        }
     }
     return false;
 }
 
 bool SectorMatches(const std::vector<uint8_t>& data, int seed, int track, int side, int sector /*1..10*/)
 {
-    if (data.size() != SECTOR_SIZE) return false;
+    if (data.size() != SECTOR_SIZE)
+    {
+        return false;
+    }
     for (int i = 0; i < SECTOR_SIZE; i++)
-        if (data[i] != ImageByte(seed, track, side, sector - 1, i)) return false;
+    {
+        if (data[i] != ImageByte(seed, track, side, sector - 1, i))
+        {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -154,7 +195,10 @@ bool SectorMatches(const std::vector<uint8_t>& data, int seed, int track, int si
 int CurrentTrack(CFloppyController& f, uint16_t cmd)
 {
     IdRecord id;
-    if (!ReadNextId(f, cmd, &id)) return -1;
+    if (!ReadNextId(f, cmd, &id))
+    {
+        return -1;
+    }
     return id.cylinder;
 }
 
@@ -166,7 +210,9 @@ TEST(FloppyTests, Floppy_AttachAndDetach)
     file.Write(MakeDiskImage(2));
     CFloppyController f;
     for (int drive = 0; drive < 4; drive++)
+    {
         ASSERT_FALSE(f.IsAttached(drive)) << L"nothing is attached at the start";
+    }
 
     ASSERT_TRUE(f.AttachImage(1, file.Path())) << L"attach";
     ASSERT_TRUE(f.IsAttached(1)) << L"attached";
@@ -239,9 +285,9 @@ TEST(FloppyTests, Floppy_TrackFormat)
         uint16_t cmd = Cmd(0, side);
         f.SetCommand(cmd);
         bool seen[SECTORS + 1] = { false };
-        int dataRecords = 0;
-        int lastSector = -1;
-        for (int rec = 0; rec < 30 && dataRecords < SECTORS; rec++)
+        int data_records = 0;
+        int last_sector = -1;
+        for (int rec = 0; rec < 30 && data_records < SECTORS; rec++)
         {
             ASSERT_TRUE(SearchSync(f, cmd)) << L"sync marker is found";
             ASSERT_EQ(0xA1A1, f.GetData()) << L"sync word";
@@ -253,27 +299,27 @@ TEST(FloppyTests, Floppy_TrackFormat)
                 NextWord(f);
                 ASSERT_EQ(0 * 256 + side, cylhead) << L"cylinder and head";
                 ASSERT_EQ(2, secsize & 0xFF) << L"size code 2 = 512 bytes";
-                lastSector = secsize >> 8;
-                ASSERT_TRUE(lastSector >= 1 && lastSector <= SECTORS) << L"sector number";
+                last_sector = secsize >> 8;
+                ASSERT_TRUE(last_sector >= 1 && last_sector <= SECTORS) << L"sector number";
             }
             else
             {
                 ASSERT_EQ(0xA1FB, second) << L"data marker";
-                ASSERT_TRUE(lastSector >= 1) << L"data follows an ID record";
+                ASSERT_TRUE(last_sector >= 1) << L"data follows an ID record";
                 std::vector<uint8_t> data;
                 for (int i = 0; i < SECTOR_SIZE / 2; i++)
                 {
                     uint16_t w = NextWord(f);
-                    data.push_back((uint8_t) (w >> 8));
-                    data.push_back((uint8_t) (w & 0xFF));
+                    data.push_back(static_cast<uint8_t>(w >> 8));
+                    data.push_back(static_cast<uint8_t>(w & 0xFF));
                 }
-                ASSERT_TRUE(SectorMatches(data, 1, 0, side, lastSector)) << L"sector data";
-                ASSERT_FALSE(seen[lastSector]) << L"each sector once";
-                seen[lastSector] = true;
-                dataRecords++;
+                ASSERT_TRUE(SectorMatches(data, 1, 0, side, last_sector)) << L"sector data";
+                ASSERT_FALSE(seen[last_sector]) << L"each sector once";
+                seen[last_sector] = true;
+                data_records++;
             }
         }
-        ASSERT_EQ(SECTORS, dataRecords) << L"ten sectors";
+        ASSERT_EQ(SECTORS, data_records) << L"ten sectors";
     }
 }
 
@@ -308,7 +354,9 @@ TEST(FloppyTests, Floppy_StepMovesTheHead)
     ASSERT_EQ(0, CurrentTrack(f, cmd)) << L"start track";
 
     for (int i = 0; i < 3; i++)
-        f.SetCommand(Cmd(0, 0, FLOPPY_CMD_STEP | FLOPPY_CMD_DIR));  // away from track 0
+    {
+        f.SetCommand(Cmd(0, 0, FLOPPY_CMD_STEP | FLOPPY_CMD_DIR)); // away from track 0
+    }
     ASSERT_FALSE((f.GetState() & FLOPPY_STATUS_TRACK0) != 0) << L"not track 0";
     ASSERT_EQ(3, CurrentTrack(f, cmd)) << L"after 3 steps in";
 
@@ -316,7 +364,9 @@ TEST(FloppyTests, Floppy_StepMovesTheHead)
     ASSERT_EQ(2, CurrentTrack(f, cmd)) << L"after 1 step out";
 
     for (int i = 0; i < 5; i++)
+    {
         f.SetCommand(Cmd(0, 0, FLOPPY_CMD_STEP));
+    }
     ASSERT_TRUE((f.GetState() & FLOPPY_STATUS_TRACK0) != 0) << L"track 0 again";
     ASSERT_EQ(0, CurrentTrack(f, cmd)) << L"the head stops at track 0";
 }
@@ -329,7 +379,9 @@ TEST(FloppyTests, Floppy_StepStopsAtTrack79)
     f.AttachImage(0, file.Path());
     uint16_t cmd = Cmd(0, 0);
     for (int i = 0; i < 100; i++)
+    {
         f.SetCommand(Cmd(0, 0, FLOPPY_CMD_STEP | FLOPPY_CMD_DIR));
+    }
     ASSERT_EQ(79, CurrentTrack(f, cmd)) << L"the last track of the 80 track disk";
 }
 
@@ -344,30 +396,33 @@ TEST(FloppyTests, Floppy_IndexMarkOncePerRevolution)
     f.SetCommand(Cmd(0, 0));
 
     ASSERT_TRUE((f.GetState() & FLOPPY_STATUS_INDEXMARK) != 0) << L"index mark at the start";
-    int risesAt[3];
+    int rises_at[3];
     int rises = 0;
     bool prev = true;
     for (int tick = 1; tick <= 3 * 3125 && rises < 3; tick++)
     {
         f.Periodic();
         bool now = (f.GetState() & FLOPPY_STATUS_INDEXMARK) != 0;
-        if (now && !prev) risesAt[rises++] = tick;
+        if (now && !prev)
+        {
+            rises_at[rises++] = tick;
+        }
         prev = now;
     }
     ASSERT_EQ(3, rises) << L"three index pulses";
-    ASSERT_EQ(3125, risesAt[0]) << L"first revolution";
-    ASSERT_EQ(3125 * 2, risesAt[1]) << L"second revolution";
-    ASSERT_EQ(3125 * 3, risesAt[2]) << L"third revolution";
+    ASSERT_EQ(3125, rises_at[0]) << L"first revolution";
+    ASSERT_EQ(3125 * 2, rises_at[1]) << L"second revolution";
+    ASSERT_EQ(3125 * 3, rises_at[2]) << L"third revolution";
 }
 
 TEST(FloppyTests, Floppy_DriveSelectReadsTheOtherDisk)
 {
-    TempFile fileA(L".dsk"), fileB(L".dsk");
-    fileA.Write(MakeDiskImage(2, 1));
-    fileB.Write(MakeDiskImage(2, 2));
+    TempFile file_a(L".dsk"), file_b(L".dsk");
+    file_a.Write(MakeDiskImage(2, 1));
+    file_b.Write(MakeDiskImage(2, 2));
     CFloppyController f;
-    ASSERT_TRUE(f.AttachImage(0, fileA.Path()));
-    ASSERT_TRUE(f.AttachImage(1, fileB.Path()));
+    ASSERT_TRUE(f.AttachImage(0, file_a.Path()));
+    ASSERT_TRUE(f.AttachImage(1, file_b.Path()));
 
     std::vector<uint8_t> data;
     uint16_t cmd0 = Cmd(0, 0), cmd1 = Cmd(1, 0);
@@ -423,8 +478,10 @@ TEST(FloppyTests, Floppy_ImageShorterThanTheTrackReadsZeros)
     uint16_t cmd = Cmd(0, 1);
     f.SetCommand(cmd);
     ASSERT_TRUE(ReadSector(f, cmd, 1, &data));
-    for (size_t i = 0; i < data.size(); i++)
-        ASSERT_EQ(0, (int) data[i]) << L"zero byte";
+    for (const uint8_t I : data)
+    {
+        ASSERT_EQ(0, (int)I) << L"zero byte";
+    }
 }
 
 TEST(FloppyTests, Floppy_WriteSectorDataAndFlush)
@@ -440,17 +497,23 @@ TEST(FloppyTests, Floppy_WriteSectorDataAndFlush)
         // The data of the sector 1 starts at the byte 96 of the raw track, see the track format.
         // The first Periodic() after the two writes puts the first word at the next position of the head.
         for (int i = 0; i < 47; i++)
+        {
             f.Periodic();
+        }
         uint16_t words[SECTOR_SIZE / 2];
         for (int i = 0; i < SECTOR_SIZE / 2; i++)
-            words[i] = (uint16_t) (0x1000 + i * 7);
+        {
+            words[i] = static_cast<uint16_t>(0x1000 + (i * 7));
+        }
         f.WriteData(words[0]);
         f.WriteData(words[1]);
         for (int i = 0; i < SECTOR_SIZE / 2; i++)
         {
             f.Periodic();
             if (i + 2 < SECTOR_SIZE / 2)
+            {
                 f.WriteData(words[i + 2]);
+            }
         }
         f.DetachImage(0);  // saves the changed track
     }
@@ -459,22 +522,25 @@ TEST(FloppyTests, Floppy_WriteSectorDataAndFlush)
     ASSERT_EQ(original.size(), result.size()) << L"file size";
     for (int i = 0; i < SECTOR_SIZE / 2; i++)
     {
-        uint16_t w = (uint16_t) (0x1000 + i * 7);
+        uint16_t w = static_cast<uint16_t>(0x1000 + (i * 7));
         ASSERT_EQ(w & 0xFF, result[i * 2]) << L"low byte of the written word";
         ASSERT_EQ(w >> 8, result[i * 2 + 1]) << L"high byte of the written word";
     }
     // everything after the sector 1 is unchanged
     bool same = true;
     for (size_t i = SECTOR_SIZE; i < original.size(); i++)
-        if (result[i] != original[i]) { same = false; break; }
+    {
+        if (result[i] != original[i]) { same = false; break;
+        }
+    }
     ASSERT_TRUE(same) << L"the other sectors are unchanged";
 }
 
 TEST(FloppyTests, Floppy_FlushUsesSectorNumbersInsteadOfPhysicalOrder)
 {
     TempFile file(L".dsk");
-    const auto original = MakeDiskImage(1);
-    file.Write(original);
+    const auto ORIGINAL = MakeDiskImage(1);
+    file.Write(ORIGINAL);
     InspectableFloppyController f;
     ASSERT_TRUE(f.AttachImage(0, file.Path()));
     auto track = f.RawTrack();
@@ -486,42 +552,42 @@ TEST(FloppyTests, Floppy_FlushUsesSectorNumbersInsteadOfPhysicalOrder)
     f.DetachImage(0);
     ASSERT_FALSE(f.IsAttached(0));
 
-    const auto result = file.Read();
-    ASSERT_EQ(original.size(), result.size());
-    ASSERT_TRUE(std::equal(result.begin(), result.begin() + SECTOR_SIZE, original.begin() + SECTOR_SIZE));
-    ASSERT_TRUE(std::equal(result.begin() + SECTOR_SIZE, result.begin() + 2 * SECTOR_SIZE, original.begin()));
-    ASSERT_TRUE(std::equal(result.begin() + 2 * SECTOR_SIZE, result.end(), original.begin() + 2 * SECTOR_SIZE));
+    const auto RESULT = file.Read();
+    ASSERT_EQ(ORIGINAL.size(), RESULT.size());
+    ASSERT_TRUE(std::equal(RESULT.begin(), RESULT.begin() + SECTOR_SIZE, ORIGINAL.begin() + SECTOR_SIZE));
+    ASSERT_TRUE(std::equal(RESULT.begin() + SECTOR_SIZE, RESULT.begin() + 2 * SECTOR_SIZE, ORIGINAL.begin()));
+    ASSERT_TRUE(std::equal(RESULT.begin() + 2 * SECTOR_SIZE, RESULT.end(), ORIGINAL.begin() + 2 * SECTOR_SIZE));
 }
 
 TEST(FloppyTests, Floppy_InvalidSectorHeadersRetainChangesWithoutWritingImage)
 {
     TempFile file(L".dsk");
-    const auto original = MakeDiskImage(1);
-    file.Write(original);
+    const auto ORIGINAL = MakeDiskImage(1);
+    file.Write(ORIGINAL);
     InspectableFloppyController f;
     ASSERT_TRUE(f.AttachImage(0, file.Path()));
     auto track = f.RawTrack();
     f.MarkTrackChanged();
 
-    for (const uint8_t invalidSector : {uint8_t{0}, uint8_t{1}, uint8_t{11}})
+    for (const uint8_t INVALID_SECTOR : {uint8_t{0}, uint8_t{1}, uint8_t{11}})
     {
-        track[666] = invalidSector;
+        track[666] = INVALID_SECTOR;
         f.DetachImage(0);
         ASSERT_TRUE(f.IsAttached(0)) << L"invalid sector number retains the changed track";
-        ASSERT_TRUE(file.Read() == original) << L"invalid sector number does not change the image";
+        ASSERT_TRUE(file.Read() == ORIGINAL) << L"invalid sector number does not change the image";
     }
     track[666] = 2;
-    for (const uint8_t invalidSize : {uint8_t{1}, uint8_t{3}})
+    for (const uint8_t INVALID_SIZE : {uint8_t{1}, uint8_t{3}})
     {
-        track[667] = invalidSize;
+        track[667] = INVALID_SIZE;
         f.DetachImage(0);
         ASSERT_TRUE(f.IsAttached(0)) << L"unsupported sector size retains the changed track";
-        ASSERT_TRUE(file.Read() == original) << L"unsupported sector size does not change the image";
+        ASSERT_TRUE(file.Read() == ORIGINAL) << L"unsupported sector size does not change the image";
     }
     track[667] = 2;
     f.DetachImage(0);
     ASSERT_FALSE(f.IsAttached(0)) << L"a repaired track can be flushed";
-    ASSERT_TRUE(file.Read() == original);
+    ASSERT_TRUE(file.Read() == ORIGINAL);
 }
 
 TEST(FloppyTests, Floppy_WrittenSectorIsReadBack)
@@ -534,14 +600,18 @@ TEST(FloppyTests, Floppy_WrittenSectorIsReadBack)
     f.SetCommand(cmd);
 
     for (int i = 0; i < 47; i++)
+    {
         f.Periodic();
+    }
     f.WriteData(0xABCD);
     f.WriteData(0x1234);
     for (int i = 0; i < SECTOR_SIZE / 2; i++)
     {
         f.Periodic();
         if (i + 2 < SECTOR_SIZE / 2)
-            f.WriteData((uint16_t) (0x4000 + i));
+        {
+            f.WriteData(static_cast<uint16_t>(0x4000 + i));
+        }
     }
     f.GetData();  // back to the read mode
 
@@ -565,7 +635,9 @@ TEST(FloppyTests, Floppy_ReadOnlyFileIsNotChanged)
         ASSERT_TRUE(f.AttachImage(0, file.Path()));
         f.SetCommand(Cmd(0, 0));
         for (int i = 0; i < 47; i++)
+        {
             f.Periodic();
+        }
         f.WriteData(0xDEAD);
         f.WriteData(0xBEEF);
         for (int i = 0; i < 4; i++)
@@ -593,7 +665,9 @@ TEST(FloppyTests, Floppy_WriteBeyondTheEndExtendsTheFile)
         f.SetCommand(Cmd(0, 0, FLOPPY_CMD_STEP | FLOPPY_CMD_DIR));  // track 1: not in the file
         f.SetCommand(Cmd(0, 0));
         for (int i = 0; i < 47; i++)
+        {
             f.Periodic();
+        }
         f.WriteData(0x0102);
         f.WriteData(0x0304);
         f.Periodic();
@@ -608,13 +682,13 @@ TEST(FloppyTests, Floppy_WriteBeyondTheEndExtendsTheFile)
 
 TEST(FloppyTests, Floppy_WriteProtectFollowsTheSelectedDrive)
 {
-    TempFile writable(L".dsk"), protectedFile(L".dsk");
+    TempFile writable(L".dsk"), protected_file(L".dsk");
     writable.Write(MakeDiskImage(1));
-    protectedFile.Write(MakeDiskImage(1));
-    protectedFile.SetReadOnly(true);
+    protected_file.Write(MakeDiskImage(1));
+    protected_file.SetReadOnly(true);
     CFloppyController f;
     ASSERT_TRUE(f.AttachImage(0, writable.Path()));
-    ASSERT_TRUE(f.AttachImage(1, protectedFile.Path()));
+    ASSERT_TRUE(f.AttachImage(1, protected_file.Path()));
     ASSERT_TRUE(f.IsReadOnly(1));
 
     f.SetCommand(Cmd(1, 0));
@@ -636,10 +710,10 @@ TEST(FloppyTests, Floppy_BoardAttachAndPorts)
     ASSERT_FALSE(tb.Board()->IsFloppyReadOnly(0));
 
     // The ports 177130 (state, command) and 177132 (data) of the PPU
-    CMemoryController* pCtl = tb.Board()->GetPPUMemoryController();
-    pCtl->SetWord(0177130, false, Cmd(0, 0));
+    CMemoryController* p_ctl = tb.Board()->GetPPUMemoryController();
+    p_ctl->SetWord(0177130, false, Cmd(0, 0));
     ASSERT_TRUE(tb.Board()->IsFloppyEngineOn()) << L"the command reaches the controller";
-    ASSERT_EQ(FLOPPY_STATUS_TRACK0, pCtl->GetWord(0177130, false, false) & FLOPPY_STATUS_TRACK0) << L"state port";
+    ASSERT_EQ(FLOPPY_STATUS_TRACK0, p_ctl->GetWord(0177130, false, false) & FLOPPY_STATUS_TRACK0) << L"state port";
 
     tb.Board()->DetachFloppyImage(0);
     ASSERT_FALSE(tb.Board()->IsFloppyImageAttached(0));

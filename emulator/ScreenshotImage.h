@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SCREENSHOTIMAGE_H_INCLUDED
+#define UKNCBTL_EMULATOR_SCREENSHOTIMAGE_H_INCLUDED
 
 #include <cstdint>
 #include <cstddef>
@@ -25,3 +26,5 @@ struct Image
 // Invalid dimensions or short buffers leave output untouched.
 [[nodiscard]] bool CopyTopDown(const Image& image, std::span<std::byte> output, std::size_t pitch = 0);
 }
+
+#endif // UKNCBTL_EMULATOR_SCREENSHOTIMAGE_H_INCLUDED

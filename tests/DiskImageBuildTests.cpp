@@ -5,6 +5,9 @@
 #include <climits>
 #include <iterator>
 #include <vector>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 
 namespace {
 const std::uint8_t DiskInitBlockAt0000[] =
@@ -37,15 +40,15 @@ const std::uint8_t DiskInitBlockAt0C00For800K[] =
 class DiskImages : public testing::TestWithParam<int> {};
 TEST_P(DiskImages, ExactInitializationBytesOffsetsZeroFillAndGuards)
 {
-    const int tracks = GetParam();
-    const std::size_t size = tracks == 40 ? 409600 : 819200;
-    EXPECT_EQ(size, disk_image::Size(tracks));
-    std::vector<std::uint8_t> bytes(size + 2, 0xcd), expected(size, 0);
+    const int TRACKS = GetParam();
+    const std::size_t SIZE = TRACKS == 40 ? 409600 : 819200;
+    EXPECT_EQ(SIZE, disk_image::Size(TRACKS));
+    std::vector<std::uint8_t> bytes(SIZE + 2, 0xcd), expected(SIZE, 0);
     std::copy(std::begin(DiskInitBlockAt0000),std::end(DiskInitBlockAt0000),expected.begin());
     std::copy(std::begin(DiskInitBlockAt03D2),std::end(DiskInitBlockAt03D2),expected.begin()+0x3d2);
-    const auto* block = tracks == 40 ? DiskInitBlockAt0C00For400K : DiskInitBlockAt0C00For800K;
+    const auto* block = TRACKS == 40 ? DiskInitBlockAt0C00For400K : DiskInitBlockAt0C00For800K;
     std::copy_n(block,26,expected.begin()+0xc00);
-    ASSERT_TRUE(disk_image::Build(tracks,std::span(bytes).subspan(1,size)));
+    ASSERT_TRUE(disk_image::Build(TRACKS,std::span(bytes).subspan(1,SIZE)));
     EXPECT_EQ(0xcd,bytes.front()); EXPECT_EQ(0xcd,bytes.back());
     EXPECT_TRUE(std::equal(expected.begin(),expected.end(),bytes.begin()+1));
 }
@@ -58,8 +61,10 @@ TEST(DiskImage, InvalidTracksAndShortSpansRemainUntouched)
         EXPECT_EQ(0,disk_image::Size(tracks));
         EXPECT_FALSE(disk_image::Build(tracks,bytes));
     }
-    for (int tracks : {40,80})
-        EXPECT_FALSE(disk_image::Build(tracks,std::span(bytes).first(disk_image::Size(tracks)-1)));
+    for (int tracks : {40, 80})
+    {
+        EXPECT_FALSE(disk_image::Build(tracks, std::span(bytes).first(disk_image::Size(tracks) - 1)));
+    }
     EXPECT_FALSE(disk_image::Build(40,{}));
     EXPECT_TRUE(std::ranges::all_of(bytes,[](auto byte) { return byte == 0xcd; }));
 }

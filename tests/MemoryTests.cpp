@@ -19,6 +19,9 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <iterator>
 #include <vector>
 #include "TestHelpers.h"
+#include <array>
+#include <cstdint>
+#include <span>
 
 namespace
 {
@@ -86,15 +89,15 @@ TEST(MemoryTests, Memory_DebuggerViewReturnsTheValueAndAddressType)
     const auto ram = tb.CpuMem()->GetWordView(0200, false, false);
     ASSERT_EQ(0x1234, ram.value) << L"RAM value";
     ASSERT_EQ(ADDRTYPE_RAM12, ram.addressType) << L"RAM type";
-    const auto io = tb.CpuMem()->GetWordView(0176560, false, false);
-    ASSERT_EQ(0, io.value) << L"I/O is not read by the debugger view";
-    ASSERT_EQ(ADDRTYPE_IO, io.addressType) << L"I/O type";
+    const auto IO = tb.CpuMem()->GetWordView(0176560, false, false);
+    ASSERT_EQ(0, IO.value) << L"I/O is not read by the debugger view";
+    ASSERT_EQ(ADDRTYPE_IO, IO.addressType) << L"I/O type";
 }
 
 TEST(MemoryTests, Memory_CpuAddressTypes)
 {
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
 
     ASSERT_EQ(ADDRTYPE_RAM12, CpuAddrType(tb, 0, false, false, &offset)) << L"0, USER";
     ASSERT_EQ(0, offset) << L"offset of 0";
@@ -150,18 +153,18 @@ TEST(MemoryTests, Memory_CpuPlaneRegisters)
     TestBoard tb;
     tb.Board()->SetRAMByte(1, 0100, 0x34);
     tb.Board()->SetRAMByte(2, 0100, 0x12);
-    CMemoryController* pCtl = tb.Board()->GetCPUMemoryController();
+    CMemoryController* p_ctl = tb.Board()->GetCPUMemoryController();
 
-    pCtl->SetWord(0176640, false, 0100);
-    ASSERT_EQ(0100, pCtl->GetWord(0176640, false, false)) << L"address register";
-    ASSERT_EQ(0x1234, pCtl->GetWord(0176642, false, false)) << L"data register";
+    p_ctl->SetWord(0176640, false, 0100);
+    ASSERT_EQ(0100, p_ctl->GetWord(0176640, false, false)) << L"address register";
+    ASSERT_EQ(0x1234, p_ctl->GetWord(0176642, false, false)) << L"data register";
 
-    pCtl->SetWord(0176642, false, 0xABCD);
+    p_ctl->SetWord(0176642, false, 0xABCD);
     ASSERT_EQ(0xCD, tb.Board()->GetRAMByte(1, 0100)) << L"plane 1 after the word write";
     ASSERT_EQ(0xAB, tb.Board()->GetRAMByte(2, 0100)) << L"plane 2 after the word write";
 
-    pCtl->SetByte(0176642, false, 0x11);
-    pCtl->SetByte(0176643, false, 0x22);
+    p_ctl->SetByte(0176642, false, 0x11);
+    p_ctl->SetByte(0176643, false, 0x22);
     ASSERT_EQ(0x11, tb.Board()->GetRAMByte(1, 0100)) << L"plane 1 after the byte write";
     ASSERT_EQ(0x22, tb.Board()->GetRAMByte(2, 0100)) << L"plane 2 after the byte write";
     ASSERT_FALSE(CpuBusError(tb)) << L"no bus error";
@@ -170,49 +173,49 @@ TEST(MemoryTests, Memory_CpuPlaneRegisters)
 TEST(MemoryTests, Memory_CpuSerialReceiver)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetCPUMemoryController();
-    ASSERT_EQ(0, pCtl->GetWord(0176570, false, false)) << L"status at the start";
+    CMemoryController* p_ctl = tb.Board()->GetCPUMemoryController();
+    ASSERT_EQ(0, p_ctl->GetWord(0176570, false, false)) << L"status at the start";
 
     bool irq = tb.CpuMem()->SerialInput(0x41);
     ASSERT_FALSE(irq) << L"no interrupt when disabled";
-    ASSERT_EQ(0200, pCtl->GetWord(0176570, false, false)) << L"ready";
-    ASSERT_EQ(0x41, pCtl->GetWord(0176572, false, false)) << L"data";
-    ASSERT_EQ(0, pCtl->GetWord(0176570, false, false)) << L"reading the data resets ready";
+    ASSERT_EQ(0200, p_ctl->GetWord(0176570, false, false)) << L"ready";
+    ASSERT_EQ(0x41, p_ctl->GetWord(0176572, false, false)) << L"data";
+    ASSERT_EQ(0, p_ctl->GetWord(0176570, false, false)) << L"reading the data resets ready";
 }
 
 TEST(MemoryTests, Memory_CpuSerialReceiverOverflowAndInterrupt)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetCPUMemoryController();
+    CMemoryController* p_ctl = tb.Board()->GetCPUMemoryController();
 
     tb.CpuMem()->SerialInput(0x41);
     tb.CpuMem()->SerialInput(0x42);  // the first byte was not read
-    ASSERT_EQ(0010200, pCtl->GetWord(0176570, false, false) & 0010200) << L"ready and overflow";
-    ASSERT_EQ(0x41, pCtl->GetWord(0176572, false, false)) << L"the first byte is kept";
+    ASSERT_EQ(0010200, p_ctl->GetWord(0176570, false, false) & 0010200) << L"ready and overflow";
+    ASSERT_EQ(0x41, p_ctl->GetWord(0176572, false, false)) << L"the first byte is kept";
 
-    pCtl->SetWord(0176570, false, 0100);  // interrupt enable
+    p_ctl->SetWord(0176570, false, 0100);  // interrupt enable
     ASSERT_TRUE(tb.CpuMem()->SerialInput(0x43)) << L"interrupt is requested";
 }
 
 TEST(MemoryTests, Memory_CpuSerialTransmitter)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetCPUMemoryController();
-    ASSERT_EQ(0200, pCtl->GetWord(0176574, false, false)) << L"ready at the start";
-    pCtl->SetWord(0176576, false, 'A');
-    ASSERT_EQ(0, pCtl->GetWord(0176574, false, false) & 0200) << L"a byte is written: not ready";
+    CMemoryController* p_ctl = tb.Board()->GetCPUMemoryController();
+    ASSERT_EQ(0200, p_ctl->GetWord(0176574, false, false)) << L"ready at the start";
+    p_ctl->SetWord(0176576, false, 'A');
+    ASSERT_EQ(0, p_ctl->GetWord(0176574, false, false) & 0200) << L"a byte is written: not ready";
 }
 
 TEST(MemoryTests, Memory_CpuNetworkReceiver)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetCPUMemoryController();
-    ASSERT_EQ(0200, pCtl->GetWord(0176564, false, false)) << L"transmitter is ready at the start";
+    CMemoryController* p_ctl = tb.Board()->GetCPUMemoryController();
+    ASSERT_EQ(0200, p_ctl->GetWord(0176564, false, false)) << L"transmitter is ready at the start";
 
     tb.CpuMem()->NetworkInput(0x77);
-    ASSERT_EQ(0200, pCtl->GetWord(0176560, false, false)) << L"ready";
-    ASSERT_EQ(0x77, pCtl->GetWord(0176562, false, false)) << L"data";
-    ASSERT_EQ(0, pCtl->GetWord(0176560, false, false)) << L"reading the data resets ready";
+    ASSERT_EQ(0200, p_ctl->GetWord(0176560, false, false)) << L"ready";
+    ASSERT_EQ(0x77, p_ctl->GetWord(0176562, false, false)) << L"data";
+    ASSERT_EQ(0, p_ctl->GetWord(0176560, false, false)) << L"reading the data resets ready";
 }
 
 TEST(MemoryTests, Memory_CpuNetworkStationNumberIsAddedToTheStatus)
@@ -225,13 +228,13 @@ TEST(MemoryTests, Memory_CpuNetworkStationNumberIsAddedToTheStatus)
 
 TEST(MemoryTests, Memory_CpuChannelStatusOddBytes)
 {
-    static const uint16_t addresses[] = { 0177561, 0177565, 0176661, 0176665, 0176675 };
-    for (size_t i = 0; i < sizeof(addresses) / sizeof(addresses[0]); i++)
+    static const uint16_t ADDRESSES[] = { 0177561, 0177565, 0176661, 0176665, 0176675 };
+    for (const uint16_t ADDRESS : ADDRESSES)
     {
         TestBoard tb;
-        tb.Board()->GetCPUMemoryController()->GetByte(addresses[i], false);
+        tb.Board()->GetCPUMemoryController()->GetByte(ADDRESS, false);
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"read of the byte %06o", (unsigned int) addresses[i]);
+        std::swprintf(msg, std::size(msg), L"read of the byte %06o", static_cast<unsigned>(ADDRESS));
         ASSERT_FALSE(CpuBusError(tb)) << msg;
     }
 }
@@ -252,7 +255,7 @@ TEST(MemoryTests, Memory_PpuAddressTypesAtReset)
 {
     // The window ports select the ROM at 100000-176777 after the reset
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
 
     ASSERT_EQ(ADDRTYPE_RAM0, PpuAddrType(tb, 0, false, &offset)) << L"0";
     ASSERT_EQ(ADDRTYPE_RAM0, PpuAddrType(tb, 077776, false, &offset)) << L"77776";
@@ -273,7 +276,9 @@ TEST(MemoryTests, Memory_PpuReadsRom)
     TestBoard tb;
     std::vector<uint8_t> rom(32768);
     for (size_t i = 0; i < rom.size(); i++)
-        rom[i] = (uint8_t) (i * 7 + 3);
+    {
+        rom[i] = static_cast<uint8_t>((i * 7) + 3);
+    }
     tb.Board()->LoadROM(std::span<const uint8_t, 32768>{rom});
 
     ASSERT_EQ(rom[0] | (rom[1] << 8), tb.GetPpuWord(0100000)) << L"first ROM word";
@@ -298,7 +303,7 @@ TEST(MemoryTests, Memory_PpuWindowsCanSelectRam)
 {
     // Port 177054: bit 4 = RAM in the window 100000-117777, bits 5, 6, 7 = RAM in the next three windows
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
     tb.SetPpuWord(0177054, 0360);
 
     ASSERT_EQ(ADDRTYPE_RAM0, PpuAddrType(tb, 0100000, false, &offset)) << L"window 0";
@@ -318,7 +323,7 @@ TEST(MemoryTests, Memory_PpuWindowsCanSelectRam)
 TEST(MemoryTests, Memory_PpuWindowsAreSelectedOneByOne)
 {
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
     tb.SetPpuWord(0177054, 0101);  // window 0 is the ROM (bit 0); only the window 2 = 140000-157777 is RAM (bit 6)
 
     ASSERT_EQ(ADDRTYPE_ROM, PpuAddrType(tb, 0100000, false, &offset)) << L"window 0";
@@ -331,14 +336,16 @@ TEST(MemoryTests, Memory_PpuRomCartridgeWindow)
 {
     // Bits 1, 2 of the port 177054 select the bank 1..3 of the cartridge in the slot 1
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
     tb.SetPpuWord(0177054, 02);
 
     ASSERT_EQ(ADDRTYPE_DENY, PpuAddrType(tb, 0100000, false, &offset)) << L"no cartridge: access denied";
 
     std::vector<uint8_t> cart(24 * 1024);
     for (size_t i = 0; i < cart.size(); i++)
-        cart[i] = (uint8_t) (i ^ (i >> 8));
+    {
+        cart[i] = static_cast<uint8_t>(i ^ (i >> 8));
+    }
     tb.Board()->LoadROMCartridge(1, std::span<const uint8_t, 24 * 1024>{cart});
 
     ASSERT_EQ(ADDRTYPE_ROMCART1, PpuAddrType(tb, 0100000, false, &offset)) << L"bank 1";
@@ -353,15 +360,15 @@ TEST(MemoryTests, Memory_PpuRomCartridgeWindow)
     tb.SetPpuWord(0177054, 06);
     ASSERT_EQ(ADDRTYPE_ROMCART1, PpuAddrType(tb, 0100000, false, &offset)) << L"bank 3";
     ASSERT_EQ(040000, offset) << L"bank 3 is 16 KB further";
-    const auto view = tb.Board()->GetPPUMemoryController()->GetWordView(0117777, false, false);
-    EXPECT_EQ(ADDRTYPE_ROMCART1, view.addressType);
-    EXPECT_EQ(cart[cart.size() - 2] | (cart.back() << 8), view.value);
+    const auto VIEW = tb.Board()->GetPPUMemoryController()->GetWordView(0117777, false, false);
+    EXPECT_EQ(ADDRTYPE_ROMCART1, VIEW.addressType);
+    EXPECT_EQ(cart[cart.size() - 2] | (cart.back() << 8), VIEW.value);
 }
 
 TEST(MemoryTests, Memory_PpuRomCartridgeInSlot2)
 {
     TestBoard tb;
-    uint16_t offset;
+    uint16_t offset = 0;
     std::vector<uint8_t> cart(24 * 1024, 0x11);
     tb.Board()->LoadROMCartridge(2, std::span<const uint8_t, 24 * 1024>{cart});
     tb.SetPpuWord(0177054, 012);  // bit 3 = slot 2, bank 1
@@ -380,18 +387,18 @@ TEST(MemoryTests, Memory_PpuPlaneRegisters)
 {
     // 177010: plane address, 177012: plane 0 data, 177014: planes 1 (low) and 2 (high) data
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetPPUMemoryController();
+    CMemoryController* p_ctl = tb.Board()->GetPPUMemoryController();
     tb.Board()->SetRAMByte(0, 0100, 0x55);
     tb.Board()->SetRAMByte(1, 0100, 0x34);
     tb.Board()->SetRAMByte(2, 0100, 0x12);
 
-    pCtl->SetWord(0177010, false, 0100);
-    ASSERT_EQ(0100, pCtl->GetWord(0177010, false, false)) << L"address register";
-    ASSERT_EQ(0x55, pCtl->GetWord(0177012, false, false)) << L"plane 0 data";
-    ASSERT_EQ(0x1234, pCtl->GetWord(0177014, false, false)) << L"planes 1 and 2 data";
+    p_ctl->SetWord(0177010, false, 0100);
+    ASSERT_EQ(0100, p_ctl->GetWord(0177010, false, false)) << L"address register";
+    ASSERT_EQ(0x55, p_ctl->GetWord(0177012, false, false)) << L"plane 0 data";
+    ASSERT_EQ(0x1234, p_ctl->GetWord(0177014, false, false)) << L"planes 1 and 2 data";
 
-    pCtl->SetWord(0177012, false, 0x00AA);
-    pCtl->SetWord(0177014, false, 0xBBCC);
+    p_ctl->SetWord(0177012, false, 0x00AA);
+    p_ctl->SetWord(0177014, false, 0xBBCC);
     ASSERT_EQ(0xAA, tb.Board()->GetRAMByte(0, 0100)) << L"plane 0";
     ASSERT_EQ(0xCC, tb.Board()->GetRAMByte(1, 0100)) << L"plane 1";
     ASSERT_EQ(0xBB, tb.Board()->GetRAMByte(2, 0100)) << L"plane 2";
@@ -429,33 +436,33 @@ TEST(MemoryTests, Memory_PpuMousePort)
 TEST(MemoryTests, Memory_PpuKeyboardPressAndRelease)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetPPUMemoryController();
-    ASSERT_EQ(0, pCtl->GetWord(0177700, false, false)) << L"status at the start";
+    CMemoryController* p_ctl = tb.Board()->GetPPUMemoryController();
+    ASSERT_EQ(0, p_ctl->GetWord(0177700, false, false)) << L"status at the start";
 
     tb.PpuMem()->KeyboardEvent(0x2A, true);
-    ASSERT_EQ(0200, pCtl->GetWord(0177700, false, false) & 0200) << L"ready after a press";
-    ASSERT_EQ(0x2A, pCtl->GetWord(0177702, false, false)) << L"pressed key code";
-    ASSERT_EQ(0, pCtl->GetWord(0177700, false, false) & 0200) << L"reading the data resets ready";
+    ASSERT_EQ(0200, p_ctl->GetWord(0177700, false, false) & 0200) << L"ready after a press";
+    ASSERT_EQ(0x2A, p_ctl->GetWord(0177702, false, false)) << L"pressed key code";
+    ASSERT_EQ(0, p_ctl->GetWord(0177700, false, false) & 0200) << L"reading the data resets ready";
 
     tb.PpuMem()->KeyboardEvent(0x2A, false);
-    ASSERT_EQ(0200, pCtl->GetWord(0177700, false, false) & 0200) << L"ready after a release";
-    ASSERT_EQ(0200 | 0x0A, pCtl->GetWord(0177702, false, false)) << L"released key: bit 7 and the low 4 bits";
+    ASSERT_EQ(0200, p_ctl->GetWord(0177700, false, false) & 0200) << L"ready after a release";
+    ASSERT_EQ(0200 | 0x0A, p_ctl->GetWord(0177702, false, false)) << L"released key: bit 7 and the low 4 bits";
 }
 
 TEST(MemoryTests, Memory_PpuKeyboardInterrupt)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetPPUMemoryController();
+    CMemoryController* p_ctl = tb.Board()->GetPPUMemoryController();
 
     tb.PpuMem()->KeyboardEvent(0x10, true);
     ASSERT_EQ(0, tb.PPU()->GetVIRQ(3)) << L"no interrupt when disabled";
-    pCtl->GetWord(0177702, false, false);
+    p_ctl->GetWord(0177702, false, false);
 
-    pCtl->SetWord(0177700, false, 0100);  // interrupt enable
+    p_ctl->SetWord(0177700, false, 0100);  // interrupt enable
     tb.PpuMem()->KeyboardEvent(0x10, true);
     ASSERT_EQ(0300, tb.PPU()->GetVIRQ(3)) << L"interrupt vector 300";
 
-    pCtl->GetWord(0177702, false, false);
+    p_ctl->GetWord(0177702, false, false);
     ASSERT_EQ(0, tb.PPU()->GetVIRQ(3)) << L"reading the data cancels the request";
 }
 
@@ -479,15 +486,15 @@ TEST(MemoryTests, Memory_PpuStartsAndStopsCpu)
 TEST(MemoryTests, Memory_BusDevicesHaveNamesAndRanges)
 {
     TestBoard tb;
-    const auto lists = std::array{tb.Board()->GetCPUBusDevices(), tb.Board()->GetPPUBusDevices()};
-    for (const auto devices : lists)
+    const auto LISTS = std::array{tb.Board()->GetCPUBusDevices(), tb.Board()->GetPPUBusDevices()};
+    for (const auto DEVICES : LISTS)
     {
-        ASSERT_FALSE(devices.empty()) << L"there are devices";
-        for (const CBusDevice* pDevice : devices)
+        ASSERT_FALSE(DEVICES.empty()) << L"there are devices";
+        for (const CBusDevice* p_device : DEVICES)
         {
-            ASSERT_TRUE(pDevice != nullptr) << L"device exists";
-            ASSERT_TRUE(pDevice->GetName() != nullptr && pDevice->GetName()[0] != 0) << L"device name";
-            ASSERT_FALSE(pDevice->GetAddressRanges().empty()) << L"device has at least one range";
+            ASSERT_TRUE(p_device != nullptr) << L"device exists";
+            ASSERT_TRUE(p_device->GetName() != nullptr && p_device->GetName()[0] != 0) << L"device name";
+            ASSERT_FALSE(p_device->GetAddressRanges().empty()) << L"device has at least one range";
         }
     }
 }
@@ -495,25 +502,25 @@ TEST(MemoryTests, Memory_BusDevicesHaveNamesAndRanges)
 TEST(MemoryTests, Memory_BusDevicesDoNotOverlap)
 {
     TestBoard tb;
-    const auto lists = std::array{tb.Board()->GetCPUBusDevices(), tb.Board()->GetPPUBusDevices()};
-    for (const auto devices : lists)
+    const auto LISTS = std::array{tb.Board()->GetCPUBusDevices(), tb.Board()->GetPPUBusDevices()};
+    for (const auto DEVICES : LISTS)
     {
         std::vector<int> owner(65536, -1);
-        int deviceCount = 0;
-        for (const CBusDevice* pDevice : devices)
+        int device_count = 0;
+        for (const CBusDevice* p_device : DEVICES)
         {
-            for (const auto& range : pDevice->GetAddressRanges())
+            for (const auto& range : p_device->GetAddressRanges())
             {
                 ASSERT_TRUE(range.length != 0 && static_cast<uint32_t>(range.start) + range.length <= owner.size());
                 for (uint32_t a = range.start; a < static_cast<uint32_t>(range.start) + range.length; a++)
                 {
                     wchar_t msg[80];
-                    std::swprintf(msg, std::size(msg), L"address %06o of the device %ls", a, pDevice->GetName());
+                    std::swprintf(msg, std::size(msg), L"address %06o of the device %ls", a, p_device->GetName());
                     ASSERT_EQ(-1, owner[a]) << msg;
-                    owner[a] = deviceCount;
+                    owner[a] = device_count;
                 }
             }
-            ++deviceCount;
+            ++device_count;
         }
     }
 }

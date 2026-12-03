@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_TRACEOUTPUT_H_INCLUDED
+#define UKNCBTL_EMULATOR_TRACEOUTPUT_H_INCLUDED
 
 #include "FrameWorker.h"
 #include "util/DebugLogFile.h"
@@ -49,3 +50,5 @@ private:
     std::unique_ptr<FrameWorker> worker_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_TRACEOUTPUT_H_INCLUDED

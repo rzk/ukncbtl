@@ -2,6 +2,9 @@
 #include "InstructionHistory.h"
 #include <algorithm>
 #include <gtest/gtest.h>
+#include <array>
+#include <cstdint>
+#include <utility>
 
 namespace {
 class InstructionHistoryTests : public testing::Test
@@ -24,12 +27,12 @@ TEST_F(InstructionHistoryTests, BothProcessorsStartEmpty)
 
 TEST_F(InstructionHistoryTests, InstructionPreservesAllFields)
 {
-    const std::array<uint16_t, 3> words{012700, 0177777, 012345};
-    history.RecordInstruction(true, 0177776, words, 0417);
+    const std::array<uint16_t, 3> WORDS{012700, 0177777, 012345};
+    history.RecordInstruction(true, 0177776, WORDS, 0417);
     ASSERT_EQ(history.Length(true), 1);
     const auto& record = history.Get(true, 0);
     EXPECT_EQ(record.pc, 0177776);
-    EXPECT_EQ(record.words, words);
+    EXPECT_EQ(record.words, WORDS);
     EXPECT_EQ(record.psw, 0417);
     EXPECT_FALSE(record.interrupt);
     EXPECT_EQ(history.Length(false), 0);
@@ -57,32 +60,47 @@ TEST_F(InstructionHistoryTests, InterruptStoresOldPcAndNewMachineState)
 
 TEST_F(InstructionHistoryTests, NewestRecordIsFirst)
 {
-    for (uint16_t sequence = 0; sequence < 10; ++sequence) Record(true, sequence);
+    for (uint16_t sequence = 0; sequence < 10; ++sequence)
+    {
+        Record(true, sequence);
+    }
     ASSERT_EQ(history.Length(true), 10);
     for (int index = 0; index < 10; ++index)
+    {
         EXPECT_EQ(history.Get(true, index).pc, 9 - index);
+    }
 }
 
 TEST_F(InstructionHistoryTests, ExactlyFullBufferRetainsEveryRecord)
 {
-    for (uint16_t sequence = 0; sequence < INSTR_HISTORY_SIZE; ++sequence) Record(false, sequence);
+    for (uint16_t sequence = 0; sequence < INSTR_HISTORY_SIZE; ++sequence)
+    {
+        Record(false, sequence);
+    }
     ASSERT_EQ(history.Length(false), INSTR_HISTORY_SIZE);
     for (int index = 0; index < INSTR_HISTORY_SIZE; ++index)
+    {
         EXPECT_EQ(history.Get(false, index).pc, INSTR_HISTORY_SIZE - 1 - index);
+    }
 }
 
 TEST_F(InstructionHistoryTests, FirstOverflowDropsOnlyOldestRecord)
 {
-    for (uint16_t sequence = 0; sequence <= INSTR_HISTORY_SIZE; ++sequence) Record(true, sequence);
+    for (uint16_t sequence = 0; sequence <= INSTR_HISTORY_SIZE; ++sequence)
+    {
+        Record(true, sequence);
+    }
     ASSERT_EQ(history.Length(true), INSTR_HISTORY_SIZE);
     for (int index = 0; index < INSTR_HISTORY_SIZE; ++index)
+    {
         EXPECT_EQ(history.Get(true, index).pc, INSTR_HISTORY_SIZE - index);
+    }
 }
 
 TEST_F(InstructionHistoryTests, MultipleWrapsPreserveOrderAndSaturateLength)
 {
-    constexpr int count = INSTR_HISTORY_SIZE * 5 + 17;
-    for (uint16_t sequence = 0; sequence < count; ++sequence)
+    constexpr int COUNT = (INSTR_HISTORY_SIZE * 5) + 17;
+    for (uint16_t sequence = 0; sequence < COUNT; ++sequence)
     {
         Record(true, sequence);
         EXPECT_EQ(history.Length(true), (std::min)(static_cast<int>(sequence) + 1, INSTR_HISTORY_SIZE));
@@ -90,7 +108,7 @@ TEST_F(InstructionHistoryTests, MultipleWrapsPreserveOrderAndSaturateLength)
     for (int index = 0; index < INSTR_HISTORY_SIZE; ++index)
     {
         const auto& record = history.Get(true, index);
-        EXPECT_EQ(record.pc, count - 1 - index);
+        EXPECT_EQ(record.pc, COUNT - 1 - index);
         EXPECT_EQ(record.words[0], record.pc);
         EXPECT_EQ(record.psw, 0417);
     }
@@ -100,7 +118,10 @@ TEST_F(InstructionHistoryTests, CpuWrapDoesNotChangePpuRecords)
 {
     Record(false, 01000);
     history.RecordInterrupt(false, 02000, 0100, 03000, 0400);
-    for (uint16_t sequence = 0; sequence < INSTR_HISTORY_SIZE * 2; ++sequence) Record(true, sequence);
+    for (uint16_t sequence = 0; sequence < INSTR_HISTORY_SIZE * 2; ++sequence)
+    {
+        Record(true, sequence);
+    }
     ASSERT_EQ(history.Length(false), 2);
     EXPECT_EQ(history.Get(false, 0).pc, 02000);
     EXPECT_TRUE(history.Get(false, 0).interrupt);
@@ -125,7 +146,10 @@ TEST_F(InstructionHistoryTests, MixedRecordsShareChronologicalOrder)
 TEST_F(InstructionHistoryTests, OverwritingInterruptWithInstructionReplacesEveryField)
 {
     history.RecordInterrupt(true, 0177777, 0177777, 0177777, 0177777);
-    for (int i = 0; i < INSTR_HISTORY_SIZE; ++i) Record(true, 0);
+    for (int i = 0; i < INSTR_HISTORY_SIZE; ++i)
+    {
+        Record(true, 0);
+    }
     const auto& record = history.Get(true, 0);
     EXPECT_FALSE(record.interrupt);
     EXPECT_EQ(record.pc, 0);
@@ -159,22 +183,32 @@ TEST_F(InstructionHistoryTests, ClearResetsBothWrappedRingsAndAllowsReuse)
 
 TEST(InstructionHistoryNames, RecognizesVectorsWithEverySelHighByte)
 {
-    const std::array<std::pair<uint16_t, const wchar_t*>, 11> names{{
+    const std::array<std::pair<uint16_t, const wchar_t*>, 11> NAMES{{
         {0000, L"START"}, {0004, L"BUS"}, {0010, L"RSVD"},
         {0014, L"BPT/TBIT"}, {0020, L"IOT"}, {0024, L"ACLO"},
         {0030, L"EMT"}, {0034, L"TRAP"}, {0100, L"EVNT"},
         {0170, L"HALT"}, {0174, L"HALT BUS"}}};
-    for (const auto& [vector, name] : names)
+    for (const auto& [VECTOR, NAME] : NAMES)
+    {
         for (unsigned high = 0; high < 256; ++high)
-            EXPECT_STREQ(InstructionHistory::InterruptName(static_cast<uint16_t>((high << 8) | vector)), name)
-                << "vector " << vector << ", SEL " << high;
+        {
+            EXPECT_STREQ(InstructionHistory::InterruptName(static_cast<uint16_t>((high << 8) | VECTOR)), NAME)
+                << "vector " << VECTOR << ", SEL " << high;
+        }
+    }
 }
 
 TEST(InstructionHistoryNames, OtherLowBytesUseVirqIncludingOddVectors)
 {
-    constexpr std::array<uint16_t, 11> known{0000, 0004, 0010, 0014, 0020, 0024, 0030, 0034, 0100, 0170, 0174};
+    constexpr std::array<uint16_t, 11> KNOWN{0000, 0004, 0010, 0014, 0020, 0024, 0030, 0034, 0100, 0170, 0174};
     for (uint16_t low = 0; low < 256; ++low)
-        if (!std::ranges::contains(known, low))
-            for (unsigned high : {0u, 1u, 255u})
+    {
+        if (!std::ranges::contains(KNOWN, low))
+        {
+            for (unsigned high : {0U, 1U, 255U})
+            {
                 EXPECT_STREQ(InstructionHistory::InterruptName(static_cast<uint16_t>((high << 8) | low)), L"VIRQ");
+            }
+        }
+    }
 }

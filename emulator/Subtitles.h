@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_SUBTITLES_H_INCLUDED
+#define UKNCBTL_EMULATOR_SUBTITLES_H_INCLUDED
 #include <cstdint>
 #include <expected>
 #include <span>
@@ -8,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-enum class DisasmSubtitleType : std::uint8_t
+enum class [[clang::flag_enum]] DisasmSubtitleType : std::uint8_t
 {
     none = 0, comment = 1, blockComment = 2, data = 4,
 };
@@ -37,3 +38,5 @@ enum class ParseError { Empty, BigEndian, InvalidAddress };
 [[nodiscard]] const DisasmSubtitleItem* Find(std::span<const DisasmSubtitleItem> items, std::uint16_t address,
     DisasmSubtitleType mask);
 }
+
+#endif // UKNCBTL_EMULATOR_SUBTITLES_H_INCLUDED

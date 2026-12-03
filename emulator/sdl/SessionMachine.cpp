@@ -6,6 +6,12 @@
 #include "emubase/Processor.h"
 #include "util/Profiler.h"
 #include <stdexcept>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <thread>
 
 namespace sdl_frontend
 {
@@ -33,11 +39,13 @@ bool Session::RunFrame()
         smoke.injectedFrameFailure = true;
         throw std::runtime_error("Injected frame failure");
     }
-    if (smoke.printerPath && smoke.printerTestFrames < 2)
+    if ((smoke.printerPath != nullptr) && smoke.printerTestFrames < 2)
     {
         auto* ports = resources.board.GetPPUMemoryController();
         if (smoke.printerTestFrames++ == 0)
+        {
             ports->SetWord(0177102, false, 0x80);
+        }
         else
         {
             ports->SetWord(0177100, false, 0x42);
@@ -47,48 +55,64 @@ bool Session::RunFrame()
     if (smoke.slowFrame && !smoke.injectedSlowFrame)
     {
         smoke.injectedSlowFrame = true;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        while (!smoke.releaseSlowFrame.load() && std::chrono::steady_clock::now() < deadline)
+        const auto DEADLINE = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!smoke.releaseSlowFrame.load() && std::chrono::steady_clock::now() < DEADLINE)
+        {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
     }
 #endif
-    const bool completed = resources.debugger.RunFrame();
-    if (completed)
+    const bool COMPLETED = resources.debugger.RunFrame();
+    if (COMPLETED)
     {
         if (!audioDeviceLost && resources.audio.IsOpen() && resources.audio.Active())
         {
-            [[maybe_unused]] const bool submitted = resources.audio.SubmitFrame();
+            [[maybe_unused]] const bool SUBMITTED = resources.audio.SubmitFrame();
 #ifdef UKNCBTL_TEST_HOOKS
             if (smoke.audioOverlap && !smoke.audioSubmittedBeforePresent)
-                smoke.audioSubmittedBeforePresent = submitted && resources.audio.DrainSubmission();
+            {
+                smoke.audioSubmittedBeforePresent = SUBMITTED && resources.audio.DrainSubmission();
+            }
 #endif
         }
         printerOkAfterFrame = resources.printer.Check();
     }
-    return completed;
+    return COMPLETED;
 }
 
 bool Session::RunBoardOperation(std::function<bool()> operation, [[maybe_unused]] bool gateForTest)
 {
     UKNC_PROFILE_SCOPE("SDL board operation wait");
+    if (!boardExecution)
+    {
+        return false;
+    }
 #ifdef UKNCBTL_TEST_HOOKS
-    const bool verifyPump = smoke.boardOperations && gateForTest;
+    const bool VERIFY_PUMP = smoke.boardOperations && gateForTest;
     std::atomic<bool> pumped{false};
     auto task = [&] {
-        if (verifyPump)
+        if (VERIFY_PUMP)
         {
             SDL_Event event{};
             event.type = smoke.boardOperationTestEvent;
-            if (!SDL_PushEvent(&event)) return false;
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-            while (!pumped.load() && std::chrono::steady_clock::now() < deadline)
+            if (!SDL_PushEvent(&event))
+            {
+                return false;
+            }
+            const auto DEADLINE = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (!pumped.load() && std::chrono::steady_clock::now() < DEADLINE)
+            {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            if (!pumped.load()) return false;
+            }
+            if (!pumped.load())
+            {
+                return false;
+            }
         }
         return operation();
     };
     return boardExecution->RunExclusive(task, [&] {
-        if (verifyPump && !pumped.load())
+        if (VERIFY_PUMP && !pumped.load())
         {
             SDL_Event event{};
             if (SDL_PeepEvents(&event, 1, SDL_GETEVENT, smoke.boardOperationTestEvent,
@@ -110,11 +134,17 @@ void Session::PauseMachine()
     ReleaseKeys();
     ReleaseMouse();
     resources.debugger.Stop();
-    bool printerOk = !resources.printer.Active() || RunBoardOperation([&] { return resources.printer.Flush(); });
+    bool printer_ok = !resources.printer.Active() || RunBoardOperation([&] { return resources.printer.Flush(); });
 #ifdef UKNCBTL_TEST_HOOKS
-    if (smokeOptions.frameAndPrinterFailure) printerOk = false;
+    if (smokeOptions.frameAndPrinterFailure)
+    {
+        printer_ok = false;
+    }
 #endif
-    if (!printerOk) ReportPrinterError();
+    if (!printer_ok)
+    {
+        ReportPrinterError();
+    }
 }
 
 bool Session::ResetMachine()
@@ -127,23 +157,31 @@ bool Session::ResetMachine()
     }
     snapshotLoad.Cancel();
     pendingSearch.reset();
-    if (romLoad.Pending() && romLoad.Slot() == -1) romLoad.Cancel();
+    if (romLoad.Pending() && romLoad.Slot() == -1)
+    {
+        romLoad.Cancel();
+    }
     ReleaseKeys();
     ReleaseMouse();
     resources.debugger.Stop();
-    bool audioReset = true;
-    const bool reset = RunBoardOperation([&] {
+    bool audio_reset = true;
+    const bool RESET = RunBoardOperation([&] {
         resources.board.Reset();
         resources.debugger.ClearHistory();
         resources.board.SetMouse(resources.settings.mouse);
         resources.printer.Synchronize();
         resources.snapshots.ResetTracking();
         if (!audioDeviceLost && resources.audio.IsOpen() && !resources.audio.Reset())
-            audioReset = CloseFailedAudio("Audio reset failed");
+        {
+            audio_reset = CloseFailedAudio("Audio reset failed");
+        }
         return true;
     });
-    if (!audioReset) ReportAudioError();
-    if (!reset)
+    if (!audio_reset)
+    {
+        ReportAudioError();
+    }
+    if (!RESET)
     {
         frameFailure.Observe(FrameWorker::Outcome::failed);
         running = false;
@@ -161,9 +199,12 @@ bool Session::StartPrinter(const std::filesystem::path& path)
 
 bool Session::StopPrinter()
 {
-    const bool stopped = RunBoardOperation([&] { return resources.printer.Stop(); });
-    if (!stopped) ReportPrinterError();
-    return stopped;
+    const bool STOPPED = RunBoardOperation([&] { return resources.printer.Stop(); });
+    if (!STOPPED)
+    {
+        ReportPrinterError();
+    }
+    return STOPPED;
 }
 
 void Session::ReportPrinterError()
@@ -175,7 +216,10 @@ void Session::ReportPrinterError()
 bool Session::ToggleTape()
 {
     return RunBoardOperation([&] {
-        if (!resources.tape.Playing()) return resources.tape.Play();
+        if (!resources.tape.Playing())
+        {
+            return resources.tape.Play();
+        }
         resources.tape.Stop();
         return true;
     });
@@ -183,21 +227,27 @@ bool Session::ToggleTape()
 
 bool Session::RewindTape()
 {
-    const bool rewound = RunBoardOperation([&] { return resources.tape.Rewind(); });
-    if (!rewound) ReportActionError("Could not rewind the WAV file.");
-    return rewound;
+    const bool REWOUND = RunBoardOperation([&] { return resources.tape.Rewind(); });
+    if (!REWOUND)
+    {
+        ReportActionError("Could not rewind the WAV file.");
+    }
+    return REWOUND;
 }
 
 bool Session::SeekTape(std::uint32_t position)
 {
-    const bool moved = RunBoardOperation([&] { return resources.tape.Seek(position); });
-    if (!moved) ReportActionError("Could not seek in the WAV file.");
-    return moved;
+    const bool MOVED = RunBoardOperation([&] { return resources.tape.Seek(position); });
+    if (!MOVED)
+    {
+        ReportActionError("Could not seek in the WAV file.");
+    }
+    return MOVED;
 }
 
 bool Session::CloseTape()
 {
-    const bool closed = RunBoardOperation([&] { return resources.tape.Close(); });
+    const bool CLOSED = RunBoardOperation([&] { return resources.tape.Close(); });
     if (!resources.tape.Inserted())
     {
         commandTape = false;
@@ -207,7 +257,10 @@ bool Session::CloseTape()
             settingsDirty = true;
         }
     }
-    if (!closed) ReportActionError("Could not finish the WAV file.");
-    return closed;
+    if (!CLOSED)
+    {
+        ReportActionError("Could not finish the WAV file.");
+    }
+    return CLOSED;
 }
 } // namespace sdl_frontend

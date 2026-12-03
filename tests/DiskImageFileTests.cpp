@@ -9,6 +9,12 @@
 #include <fstream>
 #include <iterator>
 #include <vector>
+#include <cstddef>
+#include <ios>
+#include <optional>
+#include <span>
+#include <string>
+#include <system_error>
 
 namespace
 {
@@ -18,8 +24,8 @@ protected:
     std::filesystem::path directory, path;
     void SetUp() override
     {
-        const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-        directory = std::filesystem::temp_directory_path() / ("ukncbtl-disk-image-" + suffix);
+        const auto SUFFIX = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        directory = std::filesystem::temp_directory_path() / ("ukncbtl-disk-image-" + SUFFIX);
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.dsk");
     }
@@ -39,11 +45,11 @@ protected:
 
 TEST_F(PortableDiskImageFile, WritesExactImagesAtUnicodePathAndTruncatesOnOverwrite)
 {
-    for (const auto tracks : {80, 40, 80})
+    for (const auto TRACKS : {80, 40, 80})
     {
-        ASSERT_TRUE(disk_image::CreatePortable(path, tracks));
-        std::vector<std::uint8_t> expected(disk_image::Size(tracks));
-        ASSERT_TRUE(disk_image::Build(tracks, expected));
+        ASSERT_TRUE(disk_image::CreatePortable(path, TRACKS));
+        std::vector<std::uint8_t> expected(disk_image::Size(TRACKS));
+        ASSERT_TRUE(disk_image::Build(TRACKS, expected));
         EXPECT_EQ(Read(), expected);
     }
 }
@@ -67,11 +73,11 @@ TEST_F(PortableDiskImageFile, AsyncCreateReservesPathAndFinishesWithExactImage)
 TEST_F(PortableDiskImageFile, AsyncCreateFailurePreservesFileAndAllowsRetry)
 {
     ASSERT_TRUE(disk_image::CreatePortable(path, 40));
-    const auto before = Read();
+    const auto BEFORE = Read();
     disk_image::AsyncCreate create;
     ASSERT_TRUE(create.Start(path, 41));
     EXPECT_EQ(create.Finish(), std::optional<bool>(false));
-    EXPECT_EQ(Read(), before);
+    EXPECT_EQ(Read(), BEFORE);
     ASSERT_TRUE(create.Start(directory / "missing" / "disk.dsk", 80));
     EXPECT_EQ(create.Finish(), std::optional<bool>(false));
     ASSERT_TRUE(create.Start(path, 80));
@@ -88,39 +94,39 @@ TEST_F(PortableDiskImageFile, AsyncCreateDestructorCompletesOutstandingWrite)
 TEST_F(PortableDiskImageFile, InvalidArgumentsDoNotAlterExistingFile)
 {
     ASSERT_TRUE(disk_image::CreatePortable(path, 40));
-    const auto before = Read();
-    for (const auto tracks : {-1, 0, 39, 41, 81})
+    const auto BEFORE = Read();
+    for (const auto TRACKS : {-1, 0, 39, 41, 81})
     {
-        const auto result = disk_image::CreatePortable(path, tracks);
-        ASSERT_FALSE(result);
-        EXPECT_EQ(result.error(), disk_image::FileError::invalid_argument);
+        const auto RESULT = disk_image::CreatePortable(path, TRACKS);
+        ASSERT_FALSE(RESULT);
+        EXPECT_EQ(RESULT.error(), disk_image::FileError::invalid_argument);
     }
-    const auto empty = disk_image::CreatePortable({}, 40);
-    ASSERT_FALSE(empty);
-    EXPECT_EQ(empty.error(), disk_image::FileError::invalid_argument);
-    EXPECT_EQ(Read(), before);
+    const auto EMPTY = disk_image::CreatePortable({}, 40);
+    ASSERT_FALSE(EMPTY);
+    EXPECT_EQ(EMPTY.error(), disk_image::FileError::invalid_argument);
+    EXPECT_EQ(Read(), BEFORE);
 }
 
 TEST_F(PortableDiskImageFile, InvalidDestinationReportsOpenFailure)
 {
-    const auto result = disk_image::CreatePortable(directory / "missing" / "image.dsk", 40);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), disk_image::FileError::open_failed);
+    const auto RESULT = disk_image::CreatePortable(directory / "missing" / "image.dsk", 40);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), disk_image::FileError::open_failed);
     EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 TEST_F(PortableDiskImageFile, FailedReplacementPreservesExistingDirectory)
 {
-    const auto occupied = directory / "occupied";
-    ASSERT_TRUE(std::filesystem::create_directory(occupied));
-    { std::ofstream file(occupied / "keep"); file << "safe"; }
-    const auto result = disk_image::CreatePortable(occupied, 40);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), disk_image::FileError::replace_failed);
-    EXPECT_TRUE(std::filesystem::exists(occupied / "keep"));
+    const auto OCCUPIED = directory / "occupied";
+    ASSERT_TRUE(std::filesystem::create_directory(OCCUPIED));
+    { std::ofstream file(OCCUPIED / "keep"); file << "safe"; }
+    const auto RESULT = disk_image::CreatePortable(OCCUPIED, 40);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), disk_image::FileError::replace_failed);
+    EXPECT_TRUE(std::filesystem::exists(OCCUPIED / "keep"));
     std::error_code error;
-    std::filesystem::remove(occupied / "keep", error);
-    std::filesystem::remove(occupied, error);
+    std::filesystem::remove(OCCUPIED / "keep", error);
+    std::filesystem::remove(OCCUPIED, error);
 }
 
 class FakeWriter final : public disk_image::FileWriter
@@ -149,12 +155,12 @@ public:
 TEST(PortableDiskImageErrors, InvalidArgumentsDoNotOpenWriter)
 {
     FakeWriter writer;
-    const auto empty = disk_image::CreatePortable({}, 40, writer);
-    const auto invalid = disk_image::CreatePortable("disk.dsk", 41, writer);
-    ASSERT_FALSE(empty);
-    ASSERT_FALSE(invalid);
-    EXPECT_EQ(empty.error(), disk_image::FileError::invalid_argument);
-    EXPECT_EQ(invalid.error(), disk_image::FileError::invalid_argument);
+    const auto EMPTY = disk_image::CreatePortable({}, 40, writer);
+    const auto INVALID = disk_image::CreatePortable("disk.dsk", 41, writer);
+    ASSERT_FALSE(EMPTY);
+    ASSERT_FALSE(INVALID);
+    EXPECT_EQ(EMPTY.error(), disk_image::FileError::invalid_argument);
+    EXPECT_EQ(INVALID.error(), disk_image::FileError::invalid_argument);
     EXPECT_EQ(writer.opens, 0);
 }
 
@@ -162,9 +168,9 @@ TEST(PortableDiskImageErrors, OpenFailureDoesNotWriteOrClose)
 {
     FakeWriter writer;
     writer.openSucceeds = false;
-    const auto result = disk_image::CreatePortable("disk.dsk", 40, writer);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), disk_image::FileError::open_failed);
+    const auto RESULT = disk_image::CreatePortable("disk.dsk", 40, writer);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), disk_image::FileError::open_failed);
     EXPECT_EQ(writer.opens, 1);
     EXPECT_EQ(writer.writes, 0);
     EXPECT_EQ(writer.closes, 0);
@@ -175,9 +181,9 @@ TEST(PortableDiskImageErrors, ShortWriteClosesAndTakesPrecedenceOverCloseFailure
     FakeWriter writer;
     writer.shortWrite = true;
     writer.closeSucceeds = false;
-    const auto result = disk_image::CreatePortable("disk.dsk", 40, writer);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), disk_image::FileError::write_failed);
+    const auto RESULT = disk_image::CreatePortable("disk.dsk", 40, writer);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), disk_image::FileError::write_failed);
     EXPECT_EQ(writer.writes, 1);
     EXPECT_EQ(writer.closes, 1);
 }
@@ -186,9 +192,9 @@ TEST(PortableDiskImageErrors, CloseFailureIsReported)
 {
     FakeWriter writer;
     writer.closeSucceeds = false;
-    const auto result = disk_image::CreatePortable("disk.dsk", 80, writer);
-    ASSERT_FALSE(result);
-    EXPECT_EQ(result.error(), disk_image::FileError::close_failed);
+    const auto RESULT = disk_image::CreatePortable("disk.dsk", 80, writer);
+    ASSERT_FALSE(RESULT);
+    EXPECT_EQ(RESULT.error(), disk_image::FileError::close_failed);
     EXPECT_EQ(writer.writes, 1);
     EXPECT_EQ(writer.closes, 1);
 }

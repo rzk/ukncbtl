@@ -11,6 +11,10 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <cstdint>
+#include <ios>
+#include <system_error>
+#include <utility>
 
 namespace
 {
@@ -43,40 +47,42 @@ protected:
 TEST_F(PngFileTest, SavesUnicodePathWithTopDownColors)
 {
     ASSERT_TRUE(png_file::Save(path, pixels, 2, 2));
-    const auto encoded = Read();
-    ASSERT_FALSE(encoded.empty());
-    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
-        SDL_LoadPNG_IO(SDL_IOFromConstMem(encoded.data(), encoded.size()), true), SDL_DestroySurface);
-    ASSERT_TRUE(surface) << SDL_GetError();
-    ASSERT_EQ(surface->w, 2);
-    ASSERT_EQ(surface->h, 2);
-    constexpr std::array<std::array<Uint8, 3>, 4> expected{{{0, 0, 255}, {255, 255, 255}, {255, 0, 0}, {0, 255, 0}}};
+    const auto ENCODED = Read();
+    ASSERT_FALSE(ENCODED.empty());
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> SURFACE(
+        SDL_LoadPNG_IO(SDL_IOFromConstMem(ENCODED.data(), ENCODED.size()), true), SDL_DestroySurface);
+    ASSERT_TRUE(SURFACE) << SDL_GetError();
+    ASSERT_EQ(SURFACE->w, 2);
+    ASSERT_EQ(SURFACE->h, 2);
+    constexpr std::array<std::array<Uint8, 3>, 4> EXPECTED{{{0, 0, 255}, {255, 255, 255}, {255, 0, 0}, {0, 255, 0}}};
     for (int y = 0; y < 2; ++y)
+    {
         for (int x = 0; x < 2; ++x)
         {
             Uint8 r = 0, g = 0, b = 0, a = 0;
-            ASSERT_TRUE(SDL_ReadSurfacePixel(surface.get(), x, y, &r, &g, &b, &a));
-            EXPECT_EQ((std::array{r, g, b}), expected[y * 2 + x]);
+            ASSERT_TRUE(SDL_ReadSurfacePixel(SURFACE.get(), x, y, &r, &g, &b, &a));
+            EXPECT_EQ((std::array{r, g, b}), EXPECTED[y * 2 + x]);
             EXPECT_EQ(a, 255);
         }
+    }
 }
 
 TEST_F(PngFileTest, RejectsInvalidInputWithoutTruncating)
 {
     ASSERT_TRUE(png_file::Save(path, pixels, 2, 2));
-    const auto original = Read();
-    for (const auto [width, height] : {std::pair{0, 2}, std::pair{-1, 2}, std::pair{3, 2}, std::pair{INT_MAX, INT_MAX}})
+    const auto ORIGINAL = Read();
+    for (const auto [WIDTH, HEIGHT] : {std::pair{0, 2}, std::pair{-1, 2}, std::pair{3, 2}, std::pair{INT_MAX, INT_MAX}})
     {
-        const auto result = png_file::Save(path, pixels, width, height);
-        ASSERT_FALSE(result);
-        EXPECT_EQ(result.error(), png_file::Error::invalid_input);
-        EXPECT_EQ(Read(), original);
+        const auto RESULT = png_file::Save(path, pixels, WIDTH, HEIGHT);
+        ASSERT_FALSE(RESULT);
+        EXPECT_EQ(RESULT.error(), png_file::Error::invalid_input);
+        EXPECT_EQ(Read(), ORIGINAL);
     }
-    const auto emptyPath = png_file::Save({}, pixels, 2, 2);
-    ASSERT_FALSE(emptyPath);
-    EXPECT_EQ(emptyPath.error(), png_file::Error::invalid_input);
-    const auto missing = png_file::Save(directory / "missing" / "image.png", pixels, 2, 2);
-    ASSERT_FALSE(missing);
-    EXPECT_EQ(missing.error(), png_file::Error::open_failed);
+    const auto EMPTY_PATH = png_file::Save({}, pixels, 2, 2);
+    ASSERT_FALSE(EMPTY_PATH);
+    EXPECT_EQ(EMPTY_PATH.error(), png_file::Error::invalid_input);
+    const auto MISSING = png_file::Save(directory / "missing" / "image.png", pixels, 2, 2);
+    ASSERT_FALSE(MISSING);
+    EXPECT_EQ(MISSING.error(), png_file::Error::open_failed);
 }
 }

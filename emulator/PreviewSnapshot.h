@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_PREVIEWSNAPSHOT_H_INCLUDED
+#define UKNCBTL_EMULATOR_PREVIEWSNAPSHOT_H_INCLUDED
 
 #include "FrameTiming.h"
 #include "InstructionHistory.h"
@@ -35,3 +36,5 @@ private:
     frame_timing::Tracker timing_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_PREVIEWSNAPSHOT_H_INCLUDED

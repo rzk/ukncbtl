@@ -10,15 +10,17 @@ int main(int argc, char** argv)
 {
     std::vector<std::string_view> arguments;
     for (int index = 1; index < argc; ++index)
-        arguments.emplace_back(argv[index]);
-    const auto options = preview_options::Parse(arguments);
-    if (!options)
     {
-        std::fputs(options.error().c_str(), stderr);
+        arguments.emplace_back(argv[index]);
+    }
+    const auto OPTIONS = preview_options::Parse(arguments);
+    if (!OPTIONS)
+    {
+        std::fputs(OPTIONS.error().c_str(), stderr);
         std::fputs("\nUse --help for usage.\n", stderr);
         return 2;
     }
-    if (options->help)
+    if (OPTIONS->help)
     {
         std::fputs("Usage: ukncbtl [--run|--paused] [--sound|--no-sound] [--fullscreen|--windowed]\n"
                    "  [--rom PATH] [--floppy 0..3 PATH] [--cartridge 1..2 PATH]\n"
@@ -28,5 +30,5 @@ int main(int argc, char** argv)
                    stdout);
         return 0;
     }
-    return sdl_frontend::Run(*options);
+    return sdl_frontend::Run(*OPTIONS);
 }

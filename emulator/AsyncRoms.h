@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_ASYNCROMS_H_INCLUDED
+#define UKNCBTL_EMULATOR_ASYNCROMS_H_INCLUDED
 #include "BackgroundJob.h"
 #include "PreviewRoms.h"
 #include <optional>
@@ -22,7 +23,12 @@ public:
     [[nodiscard]] bool Pending() const { return result_.Pending(); }
     [[nodiscard]] bool Cancelled() const { return Pending() && cancelled_; }
     [[nodiscard]] int Slot() const { return slot_; }
-    void Cancel() { if (Pending()) cancelled_ = true; }
+    void Cancel() {
+        if (Pending())
+        {
+            cancelled_ = true;
+        }
+    }
     [[nodiscard]] const std::filesystem::path& Path() const { return path_; }
     [[nodiscard]] std::optional<Result> Poll();
     [[nodiscard]] std::optional<Result> Finish();
@@ -33,3 +39,5 @@ private:
     background::Job<std::expected<Image, Error>> result_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_ASYNCROMS_H_INCLUDED

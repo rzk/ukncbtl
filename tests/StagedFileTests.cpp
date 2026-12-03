@@ -6,6 +6,9 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <ios>
+#include <string_view>
+#include <system_error>
 
 namespace
 {
@@ -63,19 +66,19 @@ TEST_F(StagedFileTest, CommitReplacesOriginalAndIndependentStagesDoNotCollide)
 
 TEST_F(StagedFileTest, FailedReplacementPreservesExistingDirectoryAndRemovesStaging)
 {
-    const auto occupied = directory / "occupied";
-    ASSERT_TRUE(std::filesystem::create_directory(occupied));
-    Write(occupied / "keep", "original");
+    const auto OCCUPIED = directory / "occupied";
+    ASSERT_TRUE(std::filesystem::create_directory(OCCUPIED));
+    Write(OCCUPIED / "keep", "original");
     std::filesystem::path temporary;
     {
-        auto file = staged_file::File::Create(occupied); ASSERT_TRUE(file);
+        auto file = staged_file::File::Create(OCCUPIED); ASSERT_TRUE(file);
         temporary = file->Path();
         Write(temporary, "replacement");
-        const auto result = file->Commit();
-        ASSERT_FALSE(result);
-        EXPECT_EQ(result.error(), staged_file::Error::replace_failed);
+        const auto RESULT = file->Commit();
+        ASSERT_FALSE(RESULT);
+        EXPECT_EQ(RESULT.error(), staged_file::Error::replace_failed);
     }
-    EXPECT_EQ(Read(occupied / "keep"), "original");
+    EXPECT_EQ(Read(OCCUPIED / "keep"), "original");
     EXPECT_FALSE(std::filesystem::exists(temporary.parent_path()));
     EXPECT_FALSE(staged_file::File::Create(directory / "missing" / "file"));
     EXPECT_FALSE(staged_file::File::Create({}));

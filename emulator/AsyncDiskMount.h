@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_ASYNCDISKMOUNT_H_INCLUDED
+#define UKNCBTL_EMULATOR_ASYNCDISKMOUNT_H_INCLUDED
 #include "BackgroundJob.h"
 #include "MediaSlots.h"
 #include <optional>
@@ -45,3 +46,5 @@ private:
     background::Job<PreparedDisk> drive_;
 };
 }
+
+#endif // UKNCBTL_EMULATOR_ASYNCDISKMOUNT_H_INCLUDED

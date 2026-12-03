@@ -23,6 +23,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <cwchar>
 #include <iterator>
 #include "TestHelpers.h"
+#include <cstdint>
 
 namespace
 {
@@ -62,8 +63,8 @@ void SetTraceVector(TestBoard& tb)
 TEST(ProcessorSystemTests, Processor_Tbit_TrapsAfterTheInstruction)
 {
     TestBoard tb;
-    const uint16_t program[] = { OP_INC_R0, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_INC_R0, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
     SetTraceVector(tb);
     tb.CPU()->SetPSW(TBIT);
 
@@ -82,8 +83,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_TrapsAfterTheInstruction)
 TEST(ProcessorSystemTests, Processor_Tbit_NoTrapWithoutTheBit)
 {
     TestBoard tb;
-    const uint16_t program[] = { OP_INC_R0 };
-    Prepare(tb, program, 1);
+    const uint16_t PROGRAM[] = { OP_INC_R0 };
+    Prepare(tb, PROGRAM, 1);
     SetTraceVector(tb);
 
     tb.Run();
@@ -95,8 +96,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_TrapsAfterEveryInstruction)
 {
     // The handler returns with RTT, which lets one instruction run: INC, trap, RTT, INC, trap, ...
     TestBoard tb;
-    const uint16_t program[] = { OP_INC_R0, OP_INC_R0, OP_INC_R0 };
-    Prepare(tb, program, 3);
+    const uint16_t PROGRAM[] = { OP_INC_R0, OP_INC_R0, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 3);
     SetTraceVector(tb);
     tb.SetWord(HANDLER, OP_RTT);
     tb.CPU()->SetPSW(TBIT);
@@ -121,8 +122,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_RtiTrapsBeforeTheNextInstruction)
 {
     // RTI restores the PSW with the T-bit set and the trace trap occurs at once
     TestBoard tb;
-    const uint16_t program[] = { OP_INC_R0, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_INC_R0, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
     SetTraceVector(tb);
     tb.SetWord(HANDLER, OP_RTI);
     tb.CPU()->SetSP(STACK - 4);
@@ -144,8 +145,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_RttRunsOneInstructionFirst)
 {
     // RTT restores the same PSW, but the trap waits until the next instruction is executed
     TestBoard tb;
-    const uint16_t program[] = { OP_INC_R0, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_INC_R0, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
     SetTraceVector(tb);
     tb.SetWord(HANDLER, OP_RTT);
     tb.CPU()->SetSP(STACK - 4);
@@ -167,14 +168,14 @@ TEST(ProcessorSystemTests, Processor_Tbit_RttRunsOneInstructionFirst)
 TEST(ProcessorSystemTests, Processor_Tbit_ReturnWithoutTheBitDoesNotTrap)
 {
     // RTI and RTT with the PSW without the T-bit: no trap after them
-    static const uint16_t opcodes[] = { OP_RTI, OP_RTT };
-    for (size_t i = 0; i < 2; i++)
+    static const uint16_t OPCODES[] = { OP_RTI, OP_RTT };
+    for (unsigned short opcode : OPCODES)
     {
         TestBoard tb;
-        const uint16_t program[] = { OP_INC_R0 };
-        Prepare(tb, program, 1);
+        const uint16_t PROGRAM[] = { OP_INC_R0 };
+        Prepare(tb, PROGRAM, 1);
         SetTraceVector(tb);
-        tb.SetWord(HANDLER, opcodes[i]);
+        tb.SetWord(HANDLER, opcode);
         tb.CPU()->SetSP(STACK - 4);
         tb.SetWord(STACK - 4, PROG);
         tb.SetWord(STACK - 2, 0);
@@ -189,8 +190,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_ReturnWithoutTheBitDoesNotTrap)
 TEST(ProcessorSystemTests, Processor_Tbit_FlagsAreKeptInThePushedPsw)
 {
     TestBoard tb;
-    const uint16_t program[] = { OP_INC_R0 };
-    Prepare(tb, program, 1);
+    const uint16_t PROGRAM[] = { OP_INC_R0 };
+    Prepare(tb, PROGRAM, 1);
     SetTraceVector(tb);
     tb.CPU()->SetPSW(TBIT | TF_C);  // C is not changed by INC
 
@@ -203,8 +204,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_TrapInstructionGoesThroughItsOwnVector
 {
     // EMT with the T-bit: the EMT trap has the priority, vector 030; the pushed PSW has the T-bit
     TestBoard tb;
-    const uint16_t program[] = { 0104001 };  // EMT 1
-    Prepare(tb, program, 1);
+    const uint16_t PROGRAM[] = { 0104001 };  // EMT 1
+    Prepare(tb, PROGRAM, 1);
     SetTraceVector(tb);
     tb.SetWord(030, 03000);
     tb.SetWord(032, 0);
@@ -220,8 +221,8 @@ TEST(ProcessorSystemTests, Processor_Tbit_TrapInstructionGoesThroughItsOwnVector
 TEST(ProcessorSystemTests, Processor_Wait_StopsTheInstructionFlow)
 {
     TestBoard tb;
-    const uint16_t program[] = { OP_WAIT, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_WAIT, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
 
     tb.Run();
     ASSERT_EQ(PROG + 2, tb.CPU()->GetPC()) << L"PC after WAIT";
@@ -235,8 +236,8 @@ TEST(ProcessorSystemTests, Processor_Wait_InterruptWakesTheProcessorUp)
 {
     TestBoard tb;
     tb.StartCPU();
-    const uint16_t program[] = { OP_WAIT, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_WAIT, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
     tb.SetWord(060, HANDLER);
     tb.SetWord(062, 0);
     tb.SetWord(HANDLER, OP_RTI);
@@ -261,8 +262,8 @@ TEST(ProcessorSystemTests, Processor_Wait_BlockedInterruptDoesNotWakeTheProcesso
     // The bit 7 of the PSW blocks the interrupts of the devices
     TestBoard tb;
     tb.StartCPU();
-    const uint16_t program[] = { OP_WAIT, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_WAIT, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
     tb.SetWord(060, HANDLER);
     tb.SetWord(062, 0);
     tb.CPU()->SetPSW(PRIORITY_BIT);
@@ -278,8 +279,8 @@ TEST(ProcessorSystemTests, Processor_Wait_BlockedInterruptDoesNotWakeTheProcesso
 TEST(ProcessorSystemTests, Processor_Wait_TraceTrapDoesNotWakeTheProcessorUp)
 {
     TestBoard tb;
-    const uint16_t program[] = { OP_WAIT, OP_INC_R0 };
-    Prepare(tb, program, 2);
+    const uint16_t PROGRAM[] = { OP_WAIT, OP_INC_R0 };
+    Prepare(tb, PROGRAM, 2);
     SetTraceVector(tb);
     tb.CPU()->SetPSW(TBIT);
 
@@ -296,8 +297,8 @@ TEST(ProcessorSystemTests, Processor_Reset_TakesItsTime)
 {
     // The KM1801VM2 technical description: RESET takes 105 + 968 ticks
     TestBoard tb;
-    const uint16_t program[] = { OP_RESET };
-    Prepare(tb, program, 1);
+    const uint16_t PROGRAM[] = { OP_RESET };
+    Prepare(tb, PROGRAM, 1);
     tb.Run();
     ASSERT_EQ(PROG + 2, tb.CPU()->GetPC()) << L"PC";
     ASSERT_EQ(105 + 968, tb.CPU()->GetInternalTick()) << L"execution time";
@@ -306,41 +307,45 @@ TEST(ProcessorSystemTests, Processor_Reset_TakesItsTime)
 TEST(ProcessorSystemTests, Processor_Reset_InitializesTheChannels)
 {
     TestBoard tb;
-    CMotherboard* pBoard = tb.Board();
-    const uint16_t program[] = { OP_RESET };
-    Prepare(tb, program, 1);
+    CMotherboard* p_board = tb.Board();
+    const uint16_t PROGRAM[] = { OP_RESET };
+    Prepare(tb, PROGRAM, 1);
 
     // a byte for the PPU is in the channel, the CPU transmitter is busy
-    pBoard->ChanResetByCPU();
-    pBoard->ChanResetByPPU();
-    pBoard->ChanWriteByCPU(0, 0x55);
-    ASSERT_EQ(0, pBoard->ChanTxStateGetCPU(0)) << L"CPU transmitter is busy before RESET";
+    p_board->ChanResetByCPU();
+    p_board->ChanResetByPPU();
+    p_board->ChanWriteByCPU(0, 0x55);
+    ASSERT_EQ(0, p_board->ChanTxStateGetCPU(0)) << L"CPU transmitter is busy before RESET";
 
     tb.Run();
 
     for (int ch = 0; ch < 3; ch++)
-        ASSERT_EQ(0200, pBoard->ChanTxStateGetCPU(ch)) << L"CPU transmitter is ready";
+    {
+        ASSERT_EQ(0200, p_board->ChanTxStateGetCPU(ch)) << L"CPU transmitter is ready";
+    }
     for (int ch = 0; ch < 2; ch++)
-        ASSERT_EQ(0, pBoard->ChanRxStateGetCPU(ch)) << L"CPU receiver is empty";
+    {
+        ASSERT_EQ(0, p_board->ChanRxStateGetCPU(ch)) << L"CPU receiver is empty";
+    }
 }
 
 TEST(ProcessorSystemTests, Processor_Reset_InitializesTheSerialPorts)
 {
     TestBoard tb;
-    CMemoryController* pCtl = tb.Board()->GetCPUMemoryController();
-    const uint16_t program[] = { OP_RESET };
-    Prepare(tb, program, 1);
+    CMemoryController* p_ctl = tb.Board()->GetCPUMemoryController();
+    const uint16_t PROGRAM[] = { OP_RESET };
+    Prepare(tb, PROGRAM, 1);
 
-    pCtl->SetWord(0176570, false, 0100);     // receiver interrupt enable
+    p_ctl->SetWord(0176570, false, 0100);     // receiver interrupt enable
     tb.CpuMem()->SerialInput(0x41);          // a byte is received
-    pCtl->SetWord(0176576, false, 'A');      // a byte is sent, the transmitter is busy
-    ASSERT_TRUE((pCtl->GetWord(0176570, false, false) & 0200) != 0) << L"receiver is ready before RESET";
-    ASSERT_EQ(0, pCtl->GetWord(0176574, false, false) & 0200) << L"transmitter is busy before RESET";
+    p_ctl->SetWord(0176576, false, 'A');      // a byte is sent, the transmitter is busy
+    ASSERT_TRUE((p_ctl->GetWord(0176570, false, false) & 0200) != 0) << L"receiver is ready before RESET";
+    ASSERT_EQ(0, p_ctl->GetWord(0176574, false, false) & 0200) << L"transmitter is busy before RESET";
 
     tb.Run();
 
-    ASSERT_EQ(0, pCtl->GetWord(0176570, false, false)) << L"receiver status is cleared";
-    ASSERT_EQ(0200, pCtl->GetWord(0176574, false, false)) << L"transmitter is ready";
+    ASSERT_EQ(0, p_ctl->GetWord(0176570, false, false)) << L"receiver status is cleared";
+    ASSERT_EQ(0200, p_ctl->GetWord(0176574, false, false)) << L"transmitter is ready";
 }
 
 TEST(ProcessorSystemTests, Processor_Reset_CancelsThePendingLineClockRequest)
@@ -348,8 +353,8 @@ TEST(ProcessorSystemTests, Processor_Reset_CancelsThePendingLineClockRequest)
     TestBoard tb;
     tb.StartCPU();
     tb.SetPpuWord(0177054, 01);  // unmask the 50 Hz event
-    const uint16_t program[] = { OP_RESET };
-    Prepare(tb, program, 1);
+    const uint16_t PROGRAM[] = { OP_RESET };
+    Prepare(tb, PROGRAM, 1);
     tb.SetWord(0100, HANDLER);
     tb.SetWord(0102, 0);
     tb.CPU()->SetPSW(PRIORITY_BIT);  // the request waits, the priority blocks it
@@ -367,8 +372,8 @@ TEST(ProcessorSystemTests, Processor_Reset_LineClockRequestStaysPendingWithoutRe
     TestBoard tb;
     tb.StartCPU();
     tb.SetPpuWord(0177054, 01);
-    const uint16_t program[] = { OP_INC_R0 };
-    Prepare(tb, program, 1);
+    const uint16_t PROGRAM[] = { OP_INC_R0 };
+    Prepare(tb, PROGRAM, 1);
     tb.SetWord(0100, HANDLER);
     tb.SetWord(0102, 0);
     tb.CPU()->SetPSW(PRIORITY_BIT);

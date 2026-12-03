@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_UTIL_BMPFILE_H_INCLUDED
+#define UKNCBTL_EMULATOR_UTIL_BMPFILE_H_INCLUDED
 
 #include <cstdint>
 #include <expected>
@@ -18,3 +19,5 @@ enum class Error { invalid_input, open_failed, write_failed, close_failed };
 [[nodiscard]] std::expected<void, Error> Save(const std::filesystem::path& path,
     std::span<const std::uint32_t> pixels, int width, int height);
 }
+
+#endif // UKNCBTL_EMULATOR_UTIL_BMPFILE_H_INCLUDED

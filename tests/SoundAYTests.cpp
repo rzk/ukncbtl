@@ -1,4 +1,4 @@
-﻿/*  This file is part of UKNCBTL.
+/*  This file is part of UKNCBTL.
     UKNCBTL is free software: you can redistribute it and/or modify it under the terms
 of the GNU Lesser General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version.
@@ -22,6 +22,7 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include <cmath>
 #include <vector>
 #include "TestHelpers.h"
+#include <cstdint>
 
 namespace
 {
@@ -47,8 +48,11 @@ std::vector<uint8_t> Render(CSoundAY& ay, int samples)
 int MaxOf(const std::vector<uint8_t>& samples)
 {
     int result = 0;
-    for (size_t i = 0; i < samples.size(); i++)
-        if (samples[i] > result) result = samples[i];
+    for (const uint8_t SAMPLE : samples)
+    {
+        if (SAMPLE > result)
+            result = SAMPLE;
+    }
     return result;
 }
 
@@ -58,11 +62,14 @@ int CountRises(const std::vector<uint8_t>& samples)
     int level = MaxOf(samples) / 2;
     int rises = 0;
     bool high = false;
-    for (size_t i = 0; i < samples.size(); i++)
+    for (const uint8_t SAMPLE : samples)
     {
-        bool nowHigh = samples[i] > level;
-        if (nowHigh && !high) rises++;
-        high = nowHigh;
+        bool now_high = SAMPLE > level;
+        if (now_high && !high)
+        {
+            rises++;
+        }
+        high = now_high;
     }
     return rises;
 }
@@ -112,14 +119,24 @@ std::vector<uint8_t> RenderEnvelope(int shape, int period, int samples)
 bool IsNonIncreasing(const std::vector<uint8_t>& s)
 {
     for (size_t i = 1; i < s.size(); i++)
-        if (s[i] > s[i - 1]) return false;
+    {
+        if (s[i] > s[i - 1])
+        {
+            return false;
+        }
+    }
     return true;
 }
 
 bool IsNonDecreasing(const std::vector<uint8_t>& s)
 {
     for (size_t i = 1; i < s.size(); i++)
-        if (s[i] < s[i - 1]) return false;
+    {
+        if (s[i] < s[i - 1])
+        {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -128,7 +145,12 @@ int CountUps(const std::vector<uint8_t>& s)
 {
     int count = 0;
     for (size_t i = 1; i < s.size(); i++)
-        if (s[i] > s[i - 1]) count++;
+    {
+        if (s[i] > s[i - 1])
+        {
+            count++;
+        }
+    }
     return count;
 }
 
@@ -136,7 +158,12 @@ int CountDowns(const std::vector<uint8_t>& s)
 {
     int count = 0;
     for (size_t i = 1; i < s.size(); i++)
-        if (s[i] < s[i - 1]) count++;
+    {
+        if (s[i] < s[i - 1])
+        {
+            count++;
+        }
+    }
     return count;
 }
 
@@ -168,25 +195,31 @@ TEST(SoundAYTests, SoundAY_ToneIsASquareWave)
 
     int high = MaxOf(samples);
     ASSERT_TRUE(high > 0) << L"the tone is audible";
-    int highCount = 0, lowCount = 0;
-    for (size_t i = 0; i < samples.size(); i++)
+    int high_count = 0, low_count = 0;
+    for (const uint8_t SAMPLE : samples)
     {
-        if (samples[i] == high) highCount++;
-        else if (samples[i] == 0) lowCount++;
+        if (SAMPLE == high)
+        {
+            high_count++;
+        }
+        else if (SAMPLE == 0)
+        {
+            low_count++;
+        }
     }
-    ASSERT_TRUE(highCount > 100) << L"the wave is high for a half of the time";
-    ASSERT_TRUE(lowCount > 100) << L"the wave is low for a half of the time";
+    ASSERT_TRUE(high_count > 100) << L"the wave is high for a half of the time";
+    ASSERT_TRUE(low_count > 100) << L"the wave is low for a half of the time";
 }
 
 TEST(SoundAYTests, SoundAY_FrequencyIsInverselyProportionalToPeriod)
 {
     int rises[3];
-    static const int periods[3] = { 20, 40, 80 };
+    static const int PERIODS[3] = { 20, 40, 80 };
     for (int i = 0; i < 3; i++)
     {
         CSoundAY ay;
         ay.SetReg(AY_ENABLE, TONE_A_ONLY);
-        SetTonePeriodA(ay, periods[i]);
+        SetTonePeriodA(ay, PERIODS[i]);
         ay.SetReg(AY_AVOL, 15);
         rises[i] = CountRises(Render(ay, 1600));
     }
@@ -277,7 +310,9 @@ TEST(SoundAYTests, SoundAY_DisabledToneAndNoiseGiveConstantLevel)
     std::vector<uint8_t> samples = Render(ay, 300);
     ASSERT_TRUE(samples[0] > 0) << L"not silent";
     for (size_t i = 1; i < samples.size(); i++)
-        ASSERT_EQ((int) samples[0], (int) samples[i]) << L"constant";
+    {
+        ASSERT_EQ((int)samples[0], (int)samples[i]) << L"constant";
+    }
 }
 
 // The board renders two samples at each tick and uses the second one.
@@ -370,12 +405,12 @@ TEST(SoundAYTests, SoundAY_NoisePeriodSetsTheNoiseSpeed)
 
 TEST(SoundAYTests, SoundAY_EnvelopeDecayAndSilence)
 {
-    static const int shapes[] = { 0x00, 0x01, 0x02, 0x03, 0x09 };
-    for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
+    static const int SHAPES[] = { 0x00, 0x01, 0x02, 0x03, 0x09 };
+    for (int shape : SHAPES)
     {
-        std::vector<uint8_t> s = RenderEnvelope(shapes[i], 16, 1000);
+        std::vector<uint8_t> s = RenderEnvelope(shape, 16, 1000);
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"shape %02o", (unsigned int) shapes[i]);
+        std::swprintf(msg, std::size(msg), L"shape %02o", static_cast<unsigned int>(shape));
         ASSERT_TRUE(s[0] >= 0x50) << msg;
         ASSERT_TRUE(IsNonIncreasing(s)) << msg;
         ASSERT_EQ(0, s[999]) << msg;
@@ -385,12 +420,12 @@ TEST(SoundAYTests, SoundAY_EnvelopeDecayAndSilence)
 
 TEST(SoundAYTests, SoundAY_EnvelopeAttackAndSilence)
 {
-    static const int shapes[] = { 0x04, 0x05, 0x06, 0x07, 0x0F };
-    for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
+    static const int SHAPES[] = { 0x04, 0x05, 0x06, 0x07, 0x0F };
+    for (int shape : SHAPES)
     {
-        std::vector<uint8_t> s = RenderEnvelope(shapes[i], 16, 1000);
+        std::vector<uint8_t> s = RenderEnvelope(shape, 16, 1000);
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"shape %02o", (unsigned int) shapes[i]);
+        std::swprintf(msg, std::size(msg), L"shape %02o", static_cast<unsigned int>(shape));
         ASSERT_TRUE(s[0] <= 0x10) << msg;
         // rises to the maximum, then drops to silence in one step
         ASSERT_TRUE(MaxOf(s) >= 0x50) << msg;
@@ -422,33 +457,45 @@ TEST(SoundAYTests, SoundAY_EnvelopeRepeats)
 {
     // \\\\ decays again and again, //// rises again and again
     std::vector<uint8_t> saw = RenderEnvelope(0x08, 16, 1000);
-    int jumpsUp = 0;
+    int jumps_up = 0;
     for (size_t i = 1; i < saw.size(); i++)
-        if (saw[i] > saw[i - 1] + 0x20) jumpsUp++;
-    ASSERT_TRUE(jumpsUp >= 4) << L"\\\\\\\\: the level jumps up at every cycle";
+    {
+        if (saw[i] > saw[i - 1] + 0x20)
+        {
+            jumps_up++;
+        }
+    }
+    ASSERT_TRUE(jumps_up >= 4) << L"\\\\\\\\: the level jumps up at every cycle";
     ASSERT_TRUE(CountDowns(saw) >= 100) << L"\\\\\\\\: and decays";
 
     std::vector<uint8_t> ramp = RenderEnvelope(0x0C, 16, 1000);
-    int jumpsDown = 0;
+    int jumps_down = 0;
     for (size_t i = 1; i < ramp.size(); i++)
-        if (ramp[i] + 0x20 < ramp[i - 1]) jumpsDown++;
-    ASSERT_TRUE(jumpsDown >= 4) << L"////: the level jumps down at every cycle";
+    {
+        if (ramp[i] + 0x20 < ramp[i - 1])
+        {
+            jumps_down++;
+        }
+    }
+    ASSERT_TRUE(jumps_down >= 4) << L"////: the level jumps down at every cycle";
     ASSERT_TRUE(CountUps(ramp) >= 100) << L"////: and rises";
 }
 
 TEST(SoundAYTests, SoundAY_EnvelopeTriangle)
 {
-    static const int shapes[] = { 0x0A, 0x0E };  // \/\/ and /\/\ ;
-    for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); i++)
+    static const int SHAPES[] = { 0x0A, 0x0E };  // \/\/ and /\/\ ;
+    for (int shape : SHAPES)
     {
-        std::vector<uint8_t> s = RenderEnvelope(shapes[i], 16, 1000);
+        std::vector<uint8_t> s = RenderEnvelope(shape, 16, 1000);
         wchar_t msg[40];
-        std::swprintf(msg, std::size(msg), L"shape %02o", (unsigned int) shapes[i]);
+        std::swprintf(msg, std::size(msg), L"shape %02o", static_cast<unsigned int>(shape));
         ASSERT_TRUE(CountUps(s) >= 50) << msg;
         ASSERT_TRUE(CountDowns(s) >= 50) << msg;
         // no big jumps: the level changes smoothly
         for (size_t k = 1; k < s.size(); k++)
-            ASSERT_TRUE(abs((int) s[k] - (int) s[k - 1]) < 0x20) << msg;
+        {
+            ASSERT_TRUE(abs((int)s[k] - (int)s[k - 1]) < 0x20) << msg;
+        }
     }
 }
 
@@ -457,12 +504,18 @@ TEST(SoundAYTests, SoundAY_EnvelopePeriodSetsTheSpeed)
     // The envelope with the double period decays twice slower
     std::vector<uint8_t> fast = RenderEnvelope(0x00, 16, 1000);
     std::vector<uint8_t> slow = RenderEnvelope(0x00, 32, 1000);
-    size_t fastEnd = 0, slowEnd = 0;
-    while (fastEnd < fast.size() && fast[fastEnd] != 0) fastEnd++;
-    while (slowEnd < slow.size() && slow[slowEnd] != 0) slowEnd++;
-    ASSERT_TRUE(fastEnd > 50 && fastEnd < 999) << L"the fast envelope ends";
-    ASSERT_TRUE(slowEnd < 999) << L"the slow envelope ends";
-    ASSERT_TRUE(abs((int) slowEnd - 2 * (int) fastEnd) <= 8) << L"twice longer";
+    size_t fast_end = 0, slow_end = 0;
+    while (fast_end < fast.size() && fast[fast_end] != 0)
+    {
+        fast_end++;
+    }
+    while (slow_end < slow.size() && slow[slow_end] != 0)
+    {
+        slow_end++;
+    }
+    ASSERT_TRUE(fast_end > 50 && fast_end < 999) << L"the fast envelope ends";
+    ASSERT_TRUE(slow_end < 999) << L"the slow envelope ends";
+    ASSERT_TRUE(abs((int) slow_end - 2 * (int) fast_end) <= 8) << L"twice longer";
 }
 
 TEST(SoundAYTests, SoundAY_ResetSilencesTheChip)

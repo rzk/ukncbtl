@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
-#pragma once
+#ifndef UKNCBTL_EMULATOR_PREVIEWOPTIONS_H_INCLUDED
+#define UKNCBTL_EMULATOR_PREVIEWOPTIONS_H_INCLUDED
 #include <array>
 #include <expected>
 #include <filesystem>
@@ -29,3 +30,5 @@ struct Options
 // Explicit run/boot choices override preferences; state loading defaults to paused.
 [[nodiscard]] bool StartRunning(const Options& options, bool autostart, bool restoreFailed);
 }
+
+#endif // UKNCBTL_EMULATOR_PREVIEWOPTIONS_H_INCLUDED

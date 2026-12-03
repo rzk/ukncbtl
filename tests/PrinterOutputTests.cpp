@@ -7,6 +7,9 @@
 #include <fstream>
 #include <iterator>
 #include <vector>
+#include <ios>
+#include <string>
+#include <system_error>
 
 namespace
 {
@@ -16,8 +19,8 @@ protected:
     std::filesystem::path directory, path;
     void SetUp() override
     {
-        const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-        directory = std::filesystem::temp_directory_path() / ("ukncbtl-printer-" + suffix);
+        const auto SUFFIX = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        directory = std::filesystem::temp_directory_path() / ("ukncbtl-printer-" + SUFFIX);
         ASSERT_TRUE(std::filesystem::create_directory(directory));
         path = directory / std::filesystem::path(u8"\u65e5\u672c.log");
     }
@@ -40,7 +43,10 @@ TEST_F(PrinterOutputTest, WritesBinaryBytesToUnicodePathAndFlushes)
     PrinterOutput output;
     ASSERT_TRUE(output.Open(path));
     EXPECT_TRUE(output.IsOpen());
-    for (const auto byte : {0x00, 0x0a, 0x0d, 0x80, 0xff}) ASSERT_TRUE(output.Write(static_cast<std::uint8_t>(byte)));
+    for (const auto BYTE : {0x00, 0x0a, 0x0d, 0x80, 0xff})
+    {
+        ASSERT_TRUE(output.Write(static_cast<std::uint8_t>(BYTE)));
+    }
     ASSERT_TRUE(output.Flush());
     EXPECT_EQ(Read(), (std::vector<std::uint8_t>{0x00, 0x0a, 0x0d, 0x80, 0xff}));
     EXPECT_TRUE(output.Close());
