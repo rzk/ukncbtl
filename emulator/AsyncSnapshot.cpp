@@ -9,40 +9,9 @@
 
 bool preview_snapshot::AsyncSave::Start(std::filesystem::path path, std::vector<std::uint8_t> image)
 {
-    if (Pending())
-    {
-        return false;
-    }
-    try
-    {
-        path_ = std::move(path);
-        result_.Start([path = path_, image = std::move(image)] {
-            try { return snapshot::Write(path, image); }
-            catch (...) { return false; }
-        });
-        return true;
-    }
-    catch (...) { path_.clear(); return false; }
-}
-
-std::optional<bool> preview_snapshot::AsyncSave::Poll()
-{
-    if (!result_.Ready())
-    {
-        return std::nullopt;
-    }
-    return Finish();
-}
-
-std::optional<bool> preview_snapshot::AsyncSave::Finish()
-{
-    if (!Pending())
-    {
-        return std::nullopt;
-    }
-    const bool SUCCESS = result_.Take();
-    path_.clear();
-    return SUCCESS;
+    return result_.Start(std::move(path), [image = std::move(image)](const auto& destination) {
+        return snapshot::Write(destination, image);
+    }, false);
 }
 
 bool preview_snapshot::AsyncLoad::Start(std::filesystem::path path)

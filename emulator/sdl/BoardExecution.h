@@ -2,11 +2,13 @@
 #ifndef UKNCBTL_EMULATOR_SDL_BOARDEXECUTION_H_INCLUDED
 #define UKNCBTL_EMULATOR_SDL_BOARDEXECUTION_H_INCLUDED
 
+#include "DebuggerCommands.h"
 #include "FrameWorker.h"
 #include "SdlDisplay.h"
 
 #include <chrono>
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace sdl_frontend
@@ -16,14 +18,32 @@ namespace sdl_frontend
 class BoardExecution
 {
 public:
-    explicit BoardExecution(std::function<bool()> frame)
-        : worker_(std::move(frame), wake_.Notifier(), "Emulation") {}
-
-    [[nodiscard]] bool SubmitFrame() { return worker_.Start(); }
-
-    [[nodiscard]] FrameWorker::Outcome CollectFrame(const std::function<void()>& afterPump)
+    struct FrameResult
     {
-        return sdl_display::WaitForWorker(worker_, wake_, afterPump);
+        FrameWorker::Outcome outcome;
+        std::optional<debugger_commands::Result> inspection;
+    };
+
+    BoardExecution(preview_debugger::Session& debugger, std::function<bool()> frame)
+        : debugger_(debugger), frame_(std::move(frame)), worker_([this] { return frame_(); }, wake_.Notifier(), "Emulation") {}
+
+    [[nodiscard]] bool SubmitFrame(std::optional<debugger_commands::Inspect> inspection)
+    {
+        if (!inspection)
+        {
+            return worker_.Start();
+        }
+        return worker_.Start([this, request = *inspection] {
+            const bool completed = frame_();
+            inspection_ = debugger_commands::Execute(debugger_, request);
+            return completed;
+        });
+    }
+
+    [[nodiscard]] FrameResult CollectFrame(const std::function<void()>& afterPump)
+    {
+        const auto outcome = sdl_display::WaitForWorker(worker_, wake_, afterPump);
+        return {.outcome = outcome, .inspection = std::exchange(inspection_, std::nullopt)};
     }
 
     [[nodiscard]] bool WaitForFrame(std::chrono::milliseconds timeout)
@@ -38,6 +58,10 @@ public:
     }
 
 private:
+    preview_debugger::Session& debugger_;
+    std::function<bool()> frame_;
+    // The frame worker writes this before returning the board to the caller.
+    std::optional<debugger_commands::Result> inspection_;
     sdl_display::CompletionWake wake_{false};
     FrameWorker worker_;
 };

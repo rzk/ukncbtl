@@ -67,6 +67,24 @@ DisplayTag DisplayListCursor::Next(const MemorySnapshot& snapshot) { return Next
 
 namespace
 {
+template<class Memory>
+DisplayList CaptureDisplayListFrom(const Memory& memory)
+{
+    DisplayList tags;
+    DisplayListCursor cursor;
+    for (auto& tag : tags)
+    {
+        tag = cursor.Next(memory);
+    }
+    return tags;
+}
+}
+
+DisplayList CaptureDisplayList(const CMotherboard& board) { return CaptureDisplayListFrom(board); }
+DisplayList CaptureDisplayList(const MemorySnapshot& snapshot) { return CaptureDisplayListFrom(snapshot); }
+
+namespace
+{
 struct Scanline
 {
     std::array<uint32_t, 8> colors{};

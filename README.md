@@ -43,6 +43,24 @@ Use **ukncbtl --help** for startup options or **--settings path-to-ini** to choo
 
 The [desktop release checklist](docs/desktop-release-checklist.md) covers native display, audio, dialogs, clipboard, and other behavior beyond the dummy-driver smoke tests.
 
+### Input replay
+
+Run `ukncbtl --record-replay session.ukr` to start a fresh UKNC with the
+embedded ROM. The recording profile enables keyboard and mouse input and uses
+an unmounted machine with fixed settings. Use **Save and close** or close the
+window to save the recording. `--boot 1..7` also works in recording mode.
+
+Run `ukncbtl --verify-replay session.ukr` to reproduce the session without a
+window or audio device. Verification checks the ROM fingerprint and the CPU,
+PPU, and RAM checksums after each guest frame. It exits with status 1 on a
+mismatch and prints the first divergent frame and both processor PCs.
+
+Pass several recordings to verify them in one run. For example,
+`ukncbtl --verify-replay first.ukr second.ukr --jobs 2` uses up to two
+independent boards. The default is one job, and `--jobs` accepts 1–32.
+Results follow the order of the paths. The batch exits with status 1 if any
+recording fails verification.
+
 [![License: LGPL v3](https://img.shields.io/badge/License-LGPL%20v3-blue.svg)](https://www.gnu.org/licenses/lgpl-3.0)
 [![CodeFactor](https://www.codefactor.io/repository/github/nzeemin/ukncbtl/badge)](https://www.codefactor.io/repository/github/nzeemin/ukncbtl)
 

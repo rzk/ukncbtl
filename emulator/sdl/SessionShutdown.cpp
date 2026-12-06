@@ -85,6 +85,7 @@ int Session::Finish()
         bool printerFailed = false;
         std::optional<bool> tapeCreated;
         bool settingsFailed = false;
+        std::optional<replay::Error> replayError;
     };
     const auto FINISH_SHUTDOWN = [&] {
         UKNC_PROFILE_SCOPE("Drain shutdown work");
@@ -115,10 +116,14 @@ int Session::Finish()
             (void)audioDeviceScan.Take();
         }
         resources.audio.Close();
-        result.screenshotFailed = !screenshotSave.Finish().value_or(true);
-        result.snapshotFailed = !snapshotSave.Finish().value_or(true);
-        result.diskFailed = !diskCreate.Finish().value_or(true);
-        result.exportFailed = !debuggerExport.Finish().value_or(true);
+        const auto finish_failed = [](auto& operation) {
+            const auto completed = operation.Finish();
+            return completed && !*completed;
+        };
+        result.screenshotFailed = finish_failed(screenshotSave);
+        result.snapshotFailed = finish_failed(snapshotSave);
+        result.diskFailed = finish_failed(diskCreate);
+        result.exportFailed = finish_failed(debuggerExport);
         resources.debugger.StopTrace();
         result.traceFailed = resources.debugger.TakeTraceError();
         if (auto pending = tapePrepare.Finish(); pending && pending->Mode() == preview_tape::FileMode::recording)
@@ -146,6 +151,13 @@ int Session::Finish()
                 !resources.media.Eject(media_slots::Kind::hardDisk, slot))
             {
                 SDL_Log("Could not detach hard disk %d during shutdown.", slot + 1);
+            }
+        }
+        if (replayRecorder)
+        {
+            if (const auto saved = replayRecorder->Finish(); !saved)
+            {
+                result.replayError = saved.error();
             }
         }
         return result;
@@ -247,8 +259,8 @@ int Session::Finish()
         SDL_Log("Could not save the screenshot image.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (!smoke.screenshotFailureExit)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Screenshot", "Could not save the screenshot image.",
                 resources.window);
         }
@@ -264,8 +276,8 @@ int Session::Finish()
         SDL_Log("Could not save the state image.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (!smoke.snapshotFailureExit)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "State image", "Could not save the state image.",
                 resources.window);
         }
@@ -281,8 +293,8 @@ int Session::Finish()
         SDL_Log("Could not create the disk image.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (!smoke.diskFailureExit)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Disk image", "Could not create the disk image.",
                 resources.window);
         }
@@ -298,8 +310,8 @@ int Session::Finish()
         SDL_Log("Could not save the debugger export. The file may be incomplete.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (!smoke.exportFailureExit)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Debugger export",
                 "Could not save the debugger export. The file may be incomplete.",
                 resources.window);
@@ -316,8 +328,8 @@ int Session::Finish()
         SDL_Log("Could not finish the trace output.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (!smoke.traceFailureExit)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Trace", "Could not finish the trace output.",
                 resources.window);
         }
@@ -333,8 +345,8 @@ int Session::Finish()
         SDL_Log("Could not finish creating the WAV file.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (smoke.tapePath == nullptr)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Tape", "Could not finish creating the WAV file.",
                 resources.window);
         }
@@ -350,8 +362,8 @@ int Session::Finish()
         SDL_Log("Could not finish the printer output file.");
 #ifdef UKNCBTL_TEST_HOOKS
         if (!smoke.printerFailureExit)
-        {
 #endif
+        {
             (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Printer", "Could not finish the printer output file.",
                 resources.window);
         }
@@ -361,6 +373,11 @@ int Session::Finish()
         SDL_Log("Could not save application settings.");
         (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Settings", "Could not save application settings.",
                                        resources.window);
+    }
+    if (shutdown.replayError)
+    {
+        SDL_Log("Could not save replay: %s.", replay::Describe(*shutdown.replayError).data());
+        return 1;
     }
     return 0;
 }

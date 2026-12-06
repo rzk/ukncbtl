@@ -10,7 +10,7 @@
 
 namespace disk_image
 {
-enum class FileError { invalid_argument, open_failed, write_failed, close_failed, replace_failed };
+enum class FileError { invalid_argument, open_failed, write_failed, close_failed, replace_failed, unexpected_failure };
 
 // A writer passed to CreatePortable must be closed before the call. Open
 // truncates the destination; Write reports how many bytes were written.

@@ -36,8 +36,8 @@ jobs:
             tests: .
           - name: linux (TSan)
             options: -DUKNCBTL_ENABLE_TSAN=ON
-            target: PreviewDebuggerTests
-            tests: '^FrameWorker\.'
+            target: PreviewDebuggerTests ScreenshotFileTests DiskImageFileTests PreviewSnapshotTests DisplayListDumpTests ReplayTests
+            tests: '^FrameWorker\.|^DebuggerCommandsTest\.|^PreviewDebuggerTest\..*Trace|^ScreenshotFileTest\.Async|^PortableDiskImageFile\.Async|^PreviewSnapshotTest\.AsyncSave|^DisplayListDumpTest\.Async|^ReplayTest\.'
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -46,11 +46,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang g++ cmake ninja-build libsdl3-dev libclang-rt-dev
       - name: Configure with Ninja and Clang
-        run: cmake --preset linux-clang ${{ matrix.options }}
+        run: cmake --preset linux-clang -DCMAKE_EXPORT_COMPILE_COMMANDS=ON ${{ matrix.options }}
       - name: Build
         run: cmake --build --preset linux-clang --target ${{ matrix.target }}
       - name: Test
-        run: ctest --preset linux-clang --tests-regex '${{ matrix.tests }}'
+        run: ctest --preset linux-clang --no-tests=error --tests-regex '${{ matrix.tests }}'
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
+      - name: Check C++ file length and run clang-tidy
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get install -y clang-tidy-21
+          python3 .github/scripts/check_cpp.py --build-dir build/linux-clang --clang-tidy clang-tidy-21

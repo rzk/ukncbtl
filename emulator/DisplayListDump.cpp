@@ -37,18 +37,17 @@ std::string display_list_dump::FormatLine(int line, const video::DisplayTag& tag
     return result;
 }
 
-namespace {
-template<class Memory> bool WriteFrom(std::ostream& output, const Memory& memory)
+bool display_list_dump::Write(std::ostream& output, const video::DisplayList& tags)
 {
     output << "line address  tag 1  tag 2  addr   next   \n";
     if (!output)
     {
         return false;
     }
-    video::DisplayListCursor cursor;
-    for (int line = 0; line < video::TotalLines; ++line)
+    int line = 0;
+    for (const auto& tag : tags)
     {
-        output << display_list_dump::FormatLine(line, cursor.Next(memory));
+        output << FormatLine(line++, tag);
         if (!output)
         {
             return false;
@@ -57,11 +56,10 @@ template<class Memory> bool WriteFrom(std::ostream& output, const Memory& memory
     return true;
 }
 
-template<class Memory> std::expected<void, display_list_dump::FileError> SaveFrom(
-    const std::filesystem::path& path, const Memory& memory)
+std::expected<void, display_list_dump::FileError> display_list_dump::Save(
+    const std::filesystem::path& path, const video::DisplayList& tags)
 {
     UKNC_PROFILE_SCOPE("Save debugger display list");
-    using display_list_dump::FileError;
     if (path.empty())
     {
         return std::unexpected(FileError::open_failed);
@@ -71,7 +69,7 @@ template<class Memory> std::expected<void, display_list_dump::FileError> SaveFro
     {
         return std::unexpected(FileError::open_failed);
     }
-    const bool WRITTEN = WriteFrom(file, memory);
+    const bool WRITTEN = Write(file, tags);
     file.flush();
     const bool FLUSHED = static_cast<bool>(file);
     file.close();
@@ -85,11 +83,10 @@ template<class Memory> std::expected<void, display_list_dump::FileError> SaveFro
     }
     return {};
 }
-}
 
-bool display_list_dump::Write(std::ostream& output, const CMotherboard& board) { return WriteFrom(output, board); }
-bool display_list_dump::Write(std::ostream& output, const video::MemorySnapshot& snapshot) { return WriteFrom(output, snapshot); }
+bool display_list_dump::Write(std::ostream& output, const CMotherboard& board) { return Write(output, video::CaptureDisplayList(board)); }
+bool display_list_dump::Write(std::ostream& output, const video::MemorySnapshot& snapshot) { return Write(output, video::CaptureDisplayList(snapshot)); }
 std::expected<void, display_list_dump::FileError> display_list_dump::Save(const std::filesystem::path& path, const CMotherboard& board)
-{ return SaveFrom(path, board); }
+{ return Save(path, video::CaptureDisplayList(board)); }
 std::expected<void, display_list_dump::FileError> display_list_dump::Save(const std::filesystem::path& path, const video::MemorySnapshot& snapshot)
-{ return SaveFrom(path, snapshot); }
+{ return Save(path, video::CaptureDisplayList(snapshot)); }

@@ -11,12 +11,39 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "Processor.h"
 #include "ProcessorTiming.h"
 #include <array>
+#include <concepts>
 #include <cstdint>
+#include <limits>
+#include <utility>
 
 using namespace processor_timing;
 
 namespace
 {
+enum class Adjustment { increment, decrement };
+
+template<std::unsigned_integral T>
+constexpr std::pair<T, uint8_t> AdjustByOne(T value, uint8_t psw, Adjustment adjustment)
+{
+    constexpr auto sign_bit = (std::numeric_limits<T>::max() / 2) + 1;
+    const bool increment = adjustment == Adjustment::increment;
+    const auto result = static_cast<T>(increment ? value + 1 : value - 1);
+    uint8_t flags = psw & 0xF1;
+    if ((result & sign_bit) != 0)
+    {
+        flags |= PSW_N;
+    }
+    if (result == 0)
+    {
+        flags |= PSW_Z;
+    }
+    if (result == (increment ? sign_bit : sign_bit - 1))
+    {
+        flags |= PSW_V;
+    }
+    return {result, flags};
+}
+
 constexpr std::array<uint16_t, 8> TST_TIMING =
 {
     0x000B, 0x0018, 0x0019, 0x0025, 0x0019, 0x0025, 0x0031, 0x003D
@@ -243,7 +270,7 @@ void CProcessor::ExecuteCOMB()  // COM
 void CProcessor::ExecuteINC()  // INC - Increment
 {
     uint16_t ea = 0;
-    uint8_t new_psw = GetLPSW() & 0xF1;
+    const auto original_flags = GetLPSW();
     uint16_t dst = 0;
 
     if (m_methdest != 0U)
@@ -264,40 +291,28 @@ void CProcessor::ExecuteINC()  // INC - Increment
         dst = GetReg(m_regdest);
     }
 
-    dst = dst + 1;
+    const auto [result, flags] = AdjustByOne(dst, original_flags, Adjustment::increment);
 
     if (m_methdest != 0U)
     {
-        SetWord(ea, dst);
+        SetWord(ea, result);
     }
     else
     {
-        SetReg(m_regdest, dst);
+        SetReg(m_regdest, result);
     }
     if (m_RPLYrq)
     {
         return;
     }
 
-    if ((dst & 0100000) != 0)
-    {
-        new_psw |= PSW_N;
-    }
-    if (dst == 0)
-    {
-        new_psw |= PSW_Z;
-    }
-    if (dst == 0100000)
-    {
-        new_psw |= PSW_V;
-    }
-    SetLPSW(new_psw);
+    SetLPSW(flags);
     m_internalTick = CLR_TIMING[m_methdest];
 }
 void CProcessor::ExecuteINCB()  // INCB - Increment
 {
     uint16_t ea = 0;
-    uint8_t new_psw = GetLPSW() & 0xF1;
+    const auto original_flags = GetLPSW();
     uint8_t dst = 0;
 
     if (m_methdest != 0U)
@@ -318,41 +333,29 @@ void CProcessor::ExecuteINCB()  // INCB - Increment
         dst = GetLReg(m_regdest);
     }
 
-    dst = dst + 1;
+    const auto [result, flags] = AdjustByOne(dst, original_flags, Adjustment::increment);
 
     if (m_methdest != 0U)
     {
-        SetByte(ea, dst);
+        SetByte(ea, result);
     }
     else
     {
-        SetLReg(m_regdest, dst);
+        SetLReg(m_regdest, result);
     }
     if (m_RPLYrq)
     {
         return;
     }
 
-    if ((dst & 0200) != 0)
-    {
-        new_psw |= PSW_N;
-    }
-    if (dst == 0)
-    {
-        new_psw |= PSW_Z;
-    }
-    if (dst == 0200)
-    {
-        new_psw |= PSW_V;
-    }
-    SetLPSW(new_psw);
+    SetLPSW(flags);
     m_internalTick = CLR_TIMING[m_methdest];
 }
 
 void CProcessor::ExecuteDEC()  // DEC - Decrement
 {
     uint16_t ea = 0;
-    uint8_t new_psw = GetLPSW() & 0xF1;
+    const auto original_flags = GetLPSW();
     uint16_t dst = 0;
 
     if (m_methdest != 0U)
@@ -373,41 +376,29 @@ void CProcessor::ExecuteDEC()  // DEC - Decrement
         dst = GetReg(m_regdest);
     }
 
-    dst = dst - 1;
+    const auto [result, flags] = AdjustByOne(dst, original_flags, Adjustment::decrement);
 
     if (m_methdest != 0U)
     {
-        SetWord(ea, dst);
+        SetWord(ea, result);
     }
     else
     {
-        SetReg(m_regdest, dst);
+        SetReg(m_regdest, result);
     }
     if (m_RPLYrq)
     {
         return;
     }
 
-    if ((dst & 0100000) != 0)
-    {
-        new_psw |= PSW_N;
-    }
-    if (dst == 0)
-    {
-        new_psw |= PSW_Z;
-    }
-    if (dst == 077777)
-    {
-        new_psw |= PSW_V;
-    }
-    SetLPSW(new_psw);
+    SetLPSW(flags);
     m_internalTick = CLR_TIMING[m_methdest];
 }
 
 void CProcessor::ExecuteDECB ()  // DECB - Decrement
 {
     uint16_t ea = 0;
-    uint8_t new_psw = GetLPSW() & 0xF1;
+    const auto original_flags = GetLPSW();
     uint8_t dst = 0;
 
     if (m_methdest != 0U)
@@ -428,34 +419,22 @@ void CProcessor::ExecuteDECB ()  // DECB - Decrement
         dst = GetLReg(m_regdest);
     }
 
-    dst = dst - 1;
+    const auto [result, flags] = AdjustByOne(dst, original_flags, Adjustment::decrement);
 
     if (m_methdest != 0U)
     {
-        SetByte(ea, dst);
+        SetByte(ea, result);
     }
     else
     {
-        SetLReg(m_regdest, dst);
+        SetLReg(m_regdest, result);
     }
     if (m_RPLYrq)
     {
         return;
     }
 
-    if ((dst & 0200) != 0)
-    {
-        new_psw |= PSW_N;
-    }
-    if (dst == 0)
-    {
-        new_psw |= PSW_Z;
-    }
-    if (dst == 0177)
-    {
-        new_psw |= PSW_V;
-    }
-    SetLPSW(new_psw);
+    SetLPSW(flags);
     m_internalTick = CLR_TIMING[m_methdest];
 }
 

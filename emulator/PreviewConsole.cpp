@@ -1,5 +1,6 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewConsole.h"
+#include "DebuggerCommands.h"
 #include "util/Profiler.h"
 #include "emubase/Processor.h"
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 
 namespace
 {
@@ -341,11 +343,24 @@ preview_console::Action preview_console::Console::Submit(std::string_view comman
             }
         }
     }
-    else if (op == "s" && TOKENS.size() == 1)
-    { if (PAUSED()) { debugger.Step(); SAY("Stepped both processors."); } }
-    else if (op == "so" && TOKENS.size() == 1)
+    else if ((op == "s" || op == "so") && TOKENS.size() == 1)
     {
-        if (PAUSED()) { if (debugger.StepOver(processor)) { SAY("Running to next instruction."); return Action::run; } SAY("Stepped both processors."); }
+        if (!PAUSED())
+        {
+            return Action::none;
+        }
+        using namespace debugger_commands;
+        const auto result = Execute(debugger, Step{processor, op == "so" ? StepMode::over : StepMode::single});
+        if (!result)
+        {
+            return FAIL();
+        }
+        if (std::get<StepResult>(*result) == StepResult::resume)
+        {
+            SAY("Running to next instruction.");
+            return Action::run;
+        }
+        SAY("Stepped both processors.");
     }
     else if (op == "g" && TOKENS.size() <= 2)
     {

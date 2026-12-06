@@ -22,6 +22,16 @@ Session::Session(SessionResources resources, SmokeOptions smokeOptions, bool ini
 
 int Session::Run(const preview_options::Options& options, preview_media_restore::StartupMedia& startup)
 {
+    if (options.recordReplay)
+    {
+        auto started = replay::Recorder::Start(*options.recordReplay, resources.board);
+        if (!started)
+        {
+            SDL_Log("Could not start replay recording: %s.", replay::Describe(started.error()).data());
+            return 1;
+        }
+        replayRecorder.emplace(std::move(*started));
+    }
     commandSystem = options.rom.has_value();
     commandTape = options.tape.has_value();
     for (std::size_t index = 0; index < commandFloppies.size(); ++index)
@@ -68,8 +78,23 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
         return 1;
     }
 #endif
-    boardExecution.emplace([this] { return RunFrame(); });
+    boardExecution.emplace(resources.debugger, [this] { return RunFrame(); });
 #ifdef UKNCBTL_TEST_HOOKS
+    const bool REPLAY_TEST = replayRecorder && SDL_getenv("UKNCBTL_TEST_REPLAY_RECORD") != nullptr;
+    const auto queue_replay_key = [&](bool pressed) {
+        SDL_Event event{};
+        event.type = pressed ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.windowID = SDL_GetWindowID(resources.window);
+        event.key.scancode = SDL_SCANCODE_A;
+        event.key.key = SDLK_A;
+        event.key.down = pressed;
+        return SDL_PushEvent(&event);
+    };
+    bool replay_key_released = false;
+    if (REPLAY_TEST && !queue_replay_key(true))
+    {
+        return 1;
+    }
     if (!StartSmokeOutputs())
     {
         return 1;
@@ -143,6 +168,11 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
             return 1;
         }
 #endif
+        if (replayRecorder)
+        {
+            DrawRecordingControls(ui);
+        }
+        else
         {
             UKNC_PROFILE_SCOPE("ImGui interface");
             DrawMenu(ui, STARTED);
@@ -150,7 +180,7 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
             DrawMedia();
             DrawKeyboard(ui.focusLost);
             DrawTape();
-            DrawDebugger(STARTED);
+            DrawDebugger(ui, STARTED);
             if (!DrawSprite(STARTED))
             {
                 return 1;
@@ -166,6 +196,18 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
             return 1;
         }
 #ifdef UKNCBTL_TEST_HOOKS
+        if (REPLAY_TEST && replayRecorder->Frames() != 0 && !replay_key_released)
+        {
+            if (!queue_replay_key(false))
+            {
+                return 1;
+            }
+            replay_key_released = true;
+        }
+        if (REPLAY_TEST && replayRecorder->Frames() >= 3)
+        {
+            done = true;
+        }
         if (!CheckSmokeCompletion(STARTED))
         {
             return 1;
@@ -175,7 +217,7 @@ int Session::Run(const preview_options::Options& options, preview_media_restore:
 #endif
         {
             UKNC_PROFILE_SCOPE("Frame pacing wait");
-            if (!done && CollectMemorySearch())
+            if (!done && memoryPanel.CollectSearch(*this))
             {
                 ui.backgroundCompletedDuringEvents = true;
             }

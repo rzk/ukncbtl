@@ -22,6 +22,19 @@ ctest --preset windows-clang
 
 Run **ctest --test-dir build/windows-clang -N** to list cases. Use **ctest --preset windows-clang -R ProcessorTests** to filter by name. To use offline source checkouts, set `FETCHCONTENT_SOURCE_DIR_IMGUI` to the pinned Dear ImGui sources. On Windows, also set `FETCHCONTENT_SOURCE_DIR_SDL3` to the pinned SDL3 sources. Linux uses the installed SDL3 development package. Set `FETCHCONTENT_SOURCE_DIR_GOOGLETEST`, `FETCHCONTENT_SOURCE_DIR_GOOGLEBENCHMARK`, and `FETCHCONTENT_SOURCE_DIR_TRACY` when enabling the corresponding tools.
 
+## C++ quality checks
+
+The Linux CI check enforces a 1,000-line limit for handwritten C++ files in
+`emulator`, `tests`, and `benchmarks`. It runs a focused set of clang-tidy 21
+analyzer, `bugprone`, and `modernize` checks using the build's compile database.
+Run the check locally after building so generated headers are present.
+
+```sh
+cmake --preset linux-clang -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build --preset linux-clang --parallel
+python3 .github/scripts/check_cpp.py --build-dir build/linux-clang --clang-tidy clang-tidy-21
+```
+
 ## AddressSanitizer
 
 ```powershell
@@ -33,8 +46,9 @@ ctest --test-dir build/asan --output-on-failure
 Use the sanitizer build for local diagnostics. It uses the Clang sanitizer runtime and shared C/C++ runtime on Windows. Use the standard release build for distribution and performance measurements.
 
 On Linux, add `-DUKNCBTL_ENABLE_UBSAN=ON` to the sanitizer configuration to match the combined checks run in CI.
-For the frame worker race checks, configure a separate Linux build with `-DUKNCBTL_ENABLE_TSAN=ON`, build the
-`PreviewDebuggerTests` target, and run CTest with `-R '^FrameWorker\.'`.
+For worker race checks, configure a separate Linux build with
+`-DUKNCBTL_ENABLE_TSAN=ON` and use the trace, frame worker, and asynchronous
+file-write targets and test filter in `.github/workflows/portable-build.yml`.
 
 ## Speed measurements
 
@@ -73,10 +87,10 @@ cmake --build build/windows-clang --target TraceBatchBenchmark --parallel
 ```
 
 It runs the same synthetic CPU/PPU workload with CPU instruction tracing, once
-with a flush for every record and once with the batched writer. Each measurement
-includes draining the log; three alternating repetitions are compared, and the
-complete output files must match. Results depend on the host filesystem and do
-not include SDL rendering, audio, or pacing.
+with a flush for every record and once with the batched writer. It reports frame
+completion time and time including the final trace drain. Three alternating
+repetitions are compared, and the complete output files must match. Results
+depend on the host filesystem and exclude SDL rendering, audio, and pacing.
 
 For a focused tape recording comparison, build and run `TapeFrameBenchmark` with
 the same option. It compares five 200-frame runs each with no tape,

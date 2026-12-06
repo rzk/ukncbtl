@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <cstdint>
@@ -61,7 +62,13 @@ struct SynchronousTrace
     }
 };
 
-double Measure(const std::filesystem::path& path, bool batched)
+struct Measurement
+{
+    double frameTime = -1;
+    double totalTime = -1;
+};
+
+Measurement Measure(const std::filesystem::path& path, bool batched)
 {
     CMotherboard board;
     workloads::Prepare(board);
@@ -70,7 +77,7 @@ double Measure(const std::filesystem::path& path, bool batched)
         preview_debugger::Session debugger(board);
         if (!debugger.StartTrace(path, preview_debugger::TraceInstructionsCpu))
         {
-            return -1;
+            return {};
         }
         FrameWorker worker([&] { return debugger.RunFrame(); });
         const auto START = Clock::now();
@@ -78,20 +85,22 @@ double Measure(const std::filesystem::path& path, bool batched)
         {
             if (!worker.Start() || !worker.Wait())
             {
-                return -1;
+                return {};
             }
         }
+        const auto FRAMES_DONE = Clock::now();
         debugger.StopTrace();
         if (debugger.TakeTraceError())
         {
-            return -1;
+            return {};
         }
-        return std::chrono::duration<double, std::milli>(Clock::now() - START).count() / Frames;
+        return {std::chrono::duration<double, std::milli>(FRAMES_DONE - START).count() / Frames,
+                std::chrono::duration<double, std::milli>(Clock::now() - START).count() / Frames};
     }
     SynchronousTrace trace{.board = board, .log = DebugLogFile(path)};
     if (!trace.log.Open())
     {
-        return -1;
+        return {};
     }
     board.SetInstructionCallbackWithContext(SynchronousTrace::Record, &trace);
     FrameWorker worker([&] { return board.SystemFrame(); });
@@ -100,16 +109,18 @@ double Measure(const std::filesystem::path& path, bool batched)
     {
         if (!worker.Start() || !worker.Wait())
         {
-            return -1;
+            return {};
         }
     }
+    const auto FRAMES_DONE = Clock::now();
     board.SetInstructionCallbackWithContext(nullptr, nullptr);
     trace.log.Close();
     if (trace.failed)
     {
-        return -1;
+        return {};
     }
-    return std::chrono::duration<double, std::milli>(Clock::now() - START).count() / Frames;
+    return {std::chrono::duration<double, std::milli>(FRAMES_DONE - START).count() / Frames,
+            std::chrono::duration<double, std::milli>(Clock::now() - START).count() / Frames};
 }
 
 std::string Read(const std::filesystem::path& path)
@@ -135,19 +146,23 @@ int main()
         std::filesystem::path directory, synchronous, batched;
         ~Cleanup() { std::error_code ec; std::filesystem::remove(synchronous, ec); std::filesystem::remove(batched, ec); std::filesystem::remove(directory, ec); }
     } cleanup{.directory = DIRECTORY, .synchronous = SYNCHRONOUS, .batched = BATCHED};
-    std::array<double, Repetitions> serial_times{}, batched_times{};
+    std::array<Measurement, Repetitions> serial_times{}, batched_times{};
     bool success = true;
     for (int i = 0; i < Repetitions; ++i)
     {
         if (i % 2 == 0) { serial_times[i] = Measure(SYNCHRONOUS, false); batched_times[i] = Measure(BATCHED, true); }
         else { batched_times[i] = Measure(BATCHED, true); serial_times[i] = Measure(SYNCHRONOUS, false); }
         const auto EXPECTED = Read(SYNCHRONOUS);
-        if (serial_times[i] < 0 || batched_times[i] < 0 || EXPECTED.empty() || EXPECTED != Read(BATCHED))
+        if (serial_times[i].totalTime < 0 || batched_times[i].totalTime < 0 || EXPECTED.empty() || EXPECTED != Read(BATCHED))
         { success = false; break; }
     }
     if (!success) { std::fprintf(stderr, "Trace workload failed or output differed.\n"); return 1; }
-    std::ranges::sort(serial_times);
-    std::ranges::sort(batched_times);
-    std::printf("Median milliseconds per synthetic traced frame: per-record %.3f, batched %.3f\n",
-        serial_times[Repetitions / 2], batched_times[Repetitions / 2]);
+    const auto report = [&](const char* label, auto metric) {
+        std::ranges::sort(serial_times, std::less<>{}, metric);
+        std::ranges::sort(batched_times, std::less<>{}, metric);
+        std::printf("Median milliseconds per synthetic traced frame (%s): per-record %.3f, batched %.3f\n",
+            label, serial_times[Repetitions / 2].*metric, batched_times[Repetitions / 2].*metric);
+    };
+    report("frame completion", &Measurement::frameTime);
+    report("including trace drain", &Measurement::totalTime);
 }

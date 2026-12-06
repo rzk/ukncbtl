@@ -194,7 +194,7 @@ TEST_F(SdlAudioTest, FrameAudioAndScreenshotWorkersCanRunTogether)
         EXPECT_EQ(SDL_GetAudioStreamQueued(stream.get()), sdl_audio::FrameBytes);
         ASSERT_TRUE(output.Reset());
     }
-    ASSERT_EQ(screenshot.Finish(), std::optional<bool>(true));
+    ASSERT_EQ(screenshot.Finish(), screenshot_file::AsyncSave::Result{});
     const auto UTF8 = PATH.u8string();
     const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> IMAGE(
         SDL_LoadPNG(reinterpret_cast<const char*>(UTF8.c_str())), SDL_DestroySurface);

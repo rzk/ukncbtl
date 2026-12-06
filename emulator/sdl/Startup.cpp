@@ -3,6 +3,7 @@
 
 #include "Session.h"
 
+#include "Replay.h"
 #include "UiAppearance.h"
 #include "UiFont.h"
 #include "emubase/Board.h"
@@ -84,6 +85,7 @@ int Run(const preview_options::Options& options)
 {
     UKNC_PROFILE_THREAD("SDL main");
     const bool SMOKE_TEST = options.smokeTest;
+    const bool RECORDING = options.recordReplay.has_value();
 #ifdef UKNCBTL_TEST_HOOKS
     const bool TEST_FRAME_AND_PRINTER_FAILURE =
         SMOKE_TEST && SDL_getenv("UKNCBTL_TEST_FRAME_AND_PRINTER_FAILURE") != nullptr;
@@ -94,7 +96,7 @@ int Run(const preview_options::Options& options)
         TEST_STARTUP_SETTINGS && SDL_getenv("UKNCBTL_TEST_STARTUP_SETTINGS_QUIT") != nullptr;
     const bool TEST_AUDIO_STARTUP_OVERLAP = SMOKE_TEST && SDL_getenv("UKNCBTL_TEST_AUDIO_STARTUP_OVERLAP") != nullptr;
 #else
-    constexpr bool testAudioStartupOverlap = false;
+    constexpr bool TEST_AUDIO_STARTUP_OVERLAP = false;
 #endif
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
@@ -107,7 +109,12 @@ int Run(const preview_options::Options& options)
     preview_settings::Settings settings;
     std::optional<std::filesystem::path> settings_path;
     std::string startup_error;
-    if (!SMOKE_TEST)
+    if (RECORDING)
+    {
+        settings.mouse = replay::mouseEnabled;
+        settings.sound = false;
+    }
+    else if (!SMOKE_TEST)
     {
         if (options.settingsFile)
         {
@@ -439,11 +446,18 @@ int Run(const preview_options::Options& options)
             (void)debugger.Breakpoints(preview_debugger::Processor::ppu).Add(ADDRESS);
         }
     }
-    board.Reset();
-    board.SetSoundAY(settings.soundAY);
-    board.SetSoundCovox(settings.soundCovox);
-    board.SetMouse(settings.mouse);
-    board.SetNetStation(settings.networkStation);
+    if (RECORDING)
+    {
+        replay::ConfigureBoard(board);
+    }
+    else
+    {
+        board.Reset();
+        board.SetSoundAY(settings.soundAY);
+        board.SetSoundCovox(settings.soundCovox);
+        board.SetMouse(settings.mouse);
+        board.SetNetStation(settings.networkStation);
+    }
     if (SMOKE_TEST)
     {
         debugger.SetHistoryEnabled(true);
@@ -463,7 +477,7 @@ int Run(const preview_options::Options& options)
             startup_error += "Audio is unavailable. Use Audio > Output to retry.";
         }
     };
-    if (!StartAudioOpen(audio_open, settings, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK))
+    if (!RECORDING && !StartAudioOpen(audio_open, settings, SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK))
     {
         REPORT_STARTUP_AUDIO_FAILURE(SDL_GetError());
     }

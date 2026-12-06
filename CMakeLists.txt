@@ -173,7 +173,7 @@ target_link_libraries(ScreenshotImage PRIVATE ScreenScale)
 
 # Build the disassembler without the legacy precompiled header. Its hint
 # functions resolve their memory-controller references when linked into core.
-add_library(Disassembler OBJECT emulator/emubase/Disasm.cpp)
+add_library(Disassembler OBJECT emulator/emubase/Disasm.cpp emulator/emubase/DisasmHints.cpp)
 ukncbtl_toolchain(Disassembler)
 target_include_directories(Disassembler PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 
@@ -245,7 +245,7 @@ ukncbtl_toolchain(FrameControl)
 target_include_directories(FrameControl PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 target_link_libraries(FrameControl PUBLIC EmulatorCore)
 
-add_library(PreviewDebugger STATIC emulator/PreviewDebugger.cpp emulator/TraceOutput.cpp)
+add_library(PreviewDebugger STATIC emulator/PreviewDebugger.cpp emulator/DebuggerCommands.cpp emulator/TraceOutput.cpp)
 ukncbtl_toolchain(PreviewDebugger)
 if(BUILD_TESTING)
   target_compile_definitions(PreviewDebugger PRIVATE UKNCBTL_TRACE_TEST_HOOKS)
@@ -472,6 +472,11 @@ ukncbtl_toolchain(PreviewSnapshot)
 target_include_directories(PreviewSnapshot PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 target_link_libraries(PreviewSnapshot PRIVATE EmulatorSnapshot FrameTiming Threads::Threads)
 
+add_library(Replay STATIC emulator/Replay.cpp)
+ukncbtl_toolchain(Replay)
+target_include_directories(Replay PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
+target_link_libraries(Replay PRIVATE EmulatorCore PreviewRoms StagedFile FrameWorker EmulatorProfiling)
+
 add_executable(ukncbtl
   emulator/SdlMain.cpp
   emulator/sdl/Startup.cpp
@@ -482,6 +487,8 @@ add_executable(ukncbtl
   emulator/sdl/SessionClipboard.cpp
   emulator/sdl/SessionMachine.cpp
   emulator/sdl/SessionDebug.cpp
+  emulator/sdl/SessionDebugCommands.cpp
+  emulator/sdl/SessionDebugMemory.cpp
   emulator/sdl/SessionMenus.cpp
   emulator/sdl/SessionTools.cpp
   emulator/sdl/SessionVideo.cpp
@@ -494,7 +501,7 @@ if(BUILD_TESTING)
 endif()
 target_include_directories(ukncbtl PRIVATE "${PROJECT_SOURCE_DIR}/emulator")
 target_link_libraries(ukncbtl PRIVATE FrameWorker DearImGui UiFont UiAppearance SdlScreenRenderer SdlKeyboard SdlDisplay SdlShortcuts SdlSprite MouseInput VirtualKeyboard PreviewOptions AutoBoot PreviewDebugger PreviewConsole PreviewSprite DisplayListDump SdlAudio SdlFileDialog MediaSlots PreviewRoms PreviewSettings PreviewMediaRestore PreviewSnapshot PreviewPrinter PreviewTape DiskImageFile ScreenshotImage ScreenshotFile ScreenshotClipboard ScreenTextCapture VideoPalette FramePacing
-  EmbeddedRom EmulatorCore VideoDecoder AsyncDiskImage AsyncDebuggerExport AsyncSubtitles AsyncRoms AsyncDiskMount EmulatorProfiling)
+  EmbeddedRom EmulatorCore VideoDecoder AsyncDiskImage AsyncDebuggerExport AsyncSubtitles AsyncRoms AsyncDiskMount EmulatorProfiling Replay)
 install(TARGETS ukncbtl RUNTIME DESTINATION bin)
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME UKNCBTL-LICENSE)
 install(FILES "${PROJECT_SOURCE_DIR}/third_party/NOTICE-RenderVfw" DESTINATION licenses)
@@ -538,8 +545,12 @@ if(BUILD_TESTING)
   target_link_libraries(VirtualKeyboardTests PRIVATE VirtualKeyboard)
   ukncbtl_portable_test(PreviewOptionsTests tests/PreviewOptionsTests.cpp)
   target_link_libraries(PreviewOptionsTests PRIVATE PreviewOptions AutoBoot)
+  ukncbtl_portable_test(ReplayTests tests/ReplayTests.cpp tests/QuietCoreLog.cpp)
+  target_compile_definitions(Replay PRIVATE UKNCBTL_REPLAY_TEST_HOOKS)
+  target_compile_definitions(ReplayTests PRIVATE UKNCBTL_REPLAY_TEST_HOOKS)
+  target_link_libraries(ReplayTests PRIVATE Replay EmulatorCore PreviewRoms)
   ukncbtl_portable_test(PreviewDebuggerTests
-    tests/PreviewDebuggerTests.cpp tests/PreviewDebuggerTraceTests.cpp tests/FrameWorkerTests.cpp)
+    tests/PreviewDebuggerTests.cpp tests/PreviewDebuggerTraceTests.cpp tests/DebuggerCommandsTests.cpp tests/FrameWorkerTests.cpp)
   target_compile_definitions(PreviewDebuggerTests PRIVATE UKNCBTL_TRACE_TEST_HOOKS)
   target_link_libraries(PreviewDebuggerTests PRIVATE PreviewDebugger FrameControl FrameWorker EmulatorCore)
   ukncbtl_portable_test(PreviewConsoleTests tests/PreviewConsoleTests.cpp)
@@ -715,6 +726,10 @@ if(BUILD_TESTING)
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdl-startup-test"
     -P "${PROJECT_SOURCE_DIR}/tests/SdlStartupCli.cmake")
   set_tests_properties(SdlStartupCli PROPERTIES TIMEOUT 30)
+  add_test(NAME SdlReplaySmoke COMMAND ${CMAKE_COMMAND}
+    "-DAPP=$<TARGET_FILE:ukncbtl>" "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/sdl-replay-test"
+    -P "${PROJECT_SOURCE_DIR}/tests/SdlReplay.cmake")
+  set_tests_properties(SdlReplaySmoke PROPERTIES TIMEOUT 30)
   set(install_readobj "")
   if(WIN32 AND NOT UKNCBTL_ENABLE_ASAN)
     get_filename_component(clang_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)

@@ -1,11 +1,15 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewOptions.h"
+#include "Replay.h"
 #include "util/Utf8Path.h"
+#include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <expected>
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 std::expected<preview_options::Options, std::string> preview_options::Parse(std::span<const std::string_view> args)
@@ -53,6 +57,51 @@ std::expected<preview_options::Options, std::string> preview_options::Parse(std:
                 return std::unexpected("--boot requires a selection from 1 to 7");
             }
             options.boot = args[i][0] - '0';
+        }
+        else if (ARG == "--record-replay")
+        {
+            if (++i == args.size() || args[i].empty() || args[i].starts_with("--"))
+            {
+                return std::unexpected("--record-replay requires a file path");
+            }
+            if (options.recordReplay)
+            {
+                return std::unexpected("--record-replay can only be specified once");
+            }
+            options.recordReplay = PathFromUtf8(args[i]);
+        }
+        else if (ARG == "--verify-replay")
+        {
+            const auto first = i + 1;
+            while (i + 1 < args.size() && !args[i + 1].empty() && !args[i + 1].starts_with('-'))
+            {
+                options.verifyReplays.push_back(PathFromUtf8(args[++i]));
+            }
+            if (i < first)
+            {
+                return std::unexpected("--verify-replay requires a file path");
+            }
+        }
+        else if (ARG == "--jobs")
+        {
+            if (options.replayJobs)
+            {
+                return std::unexpected("--jobs can only be specified once");
+            }
+            if (++i == args.size() || args[i].empty())
+            {
+                return std::unexpected("--jobs requires a worker count");
+            }
+            const auto value = args[i];
+            std::size_t jobs = 0;
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), jobs);
+            if (error != std::errc{} || end != value.data() + value.size() ||
+                jobs == 0 || jobs > replay::maxVerifyJobs)
+            {
+                return std::unexpected("--jobs requires a worker count from 1 to " +
+                                       std::to_string(replay::maxVerifyJobs));
+            }
+            options.replayJobs = jobs;
         }
         else if (ARG == "--settings" || ARG == "--rom" || ARG == "--tape" || ARG == "--state" || ARG == "--floppy" || ARG == "--floppy-read-only" ||
             ARG == "--cartridge" || ARG == "--hard-disk" || ARG == "--hard-disk-read-only")
@@ -110,6 +159,23 @@ std::expected<preview_options::Options, std::string> preview_options::Parse(std:
             return std::unexpected("Unknown option: " + std::string(ARG));
         }
     }
+    const auto specified = [](const auto& path) { return path.has_value(); };
+    const bool custom_machine = options.settingsFile || options.rom || options.tape || options.state ||
+        std::ranges::any_of(options.floppies, specified) || std::ranges::any_of(options.cartridges, specified) ||
+        std::ranges::any_of(options.hardDisks, specified);
+    if (options.replayJobs && options.verifyReplays.empty())
+    {
+        return std::unexpected("--jobs requires --verify-replay");
+    }
+    if (!options.verifyReplays.empty() && (options.recordReplay || custom_machine || options.smokeTest ||
+                                          options.boot != 0 || options.run || options.sound || options.fullscreen))
+    {
+        return std::unexpected("--verify-replay runs headlessly and accepts only replay paths and --jobs");
+    }
+    if (options.recordReplay && (custom_machine || options.smokeTest || options.run == false || options.sound == true))
+    {
+        return std::unexpected("--record-replay uses the embedded ROM and a fixed configuration without media or sound");
+    }
     if ((options.boot != 0) && options.run == false)
     {
         return std::unexpected("--boot cannot be combined with --paused");
@@ -123,5 +189,6 @@ std::expected<preview_options::Options, std::string> preview_options::Parse(std:
 
 bool preview_options::StartRunning(const Options& options, bool autostart, bool restoreFailed)
 {
-    return options.smokeTest || options.boot != 0 || options.run.value_or(!options.state && autostart && !restoreFailed);
+    return options.recordReplay || options.smokeTest || options.boot != 0 ||
+           options.run.value_or(!options.state && autostart && !restoreFailed);
 }

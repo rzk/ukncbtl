@@ -128,12 +128,16 @@ TEST_F(ScreenshotFileTest, AsyncSaveScalesOwnedPixelsAndPreservesDestinationOnFa
     screenshot_file::AsyncSave save;
     ASSERT_TRUE(save.StartScaled(PATH, pixels, 3));
     pixels.assign(pixels.size(), 0);
-    ASSERT_EQ(save.Finish(), std::optional<bool>(true));
+    ASSERT_EQ(save.Finish(), screenshot_file::AsyncSave::Result{});
     const auto ASYNCHRONOUS = Read(PATH);
     ASSERT_TRUE(screenshot_file::Save(PATH, *EXPECTED));
     EXPECT_EQ(Read(PATH), ASYNCHRONOUS);
     ASSERT_TRUE(save.StartScaled(PATH, {}, 3));
-    ASSERT_EQ(save.Finish(), std::optional<bool>(false));
+    const auto failed = save.Finish();
+    ASSERT_TRUE(failed.has_value());
+    ASSERT_FALSE(failed->has_value());
+    using AsyncSave = screenshot_file::AsyncSave;
+    EXPECT_EQ(failed->error(), AsyncSave::SaveError{AsyncSave::PreparationError::invalid_pixels});
     EXPECT_EQ(Read(PATH), ASYNCHRONOUS);
 }
 

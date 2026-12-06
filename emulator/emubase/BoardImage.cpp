@@ -14,31 +14,40 @@ UKNCBTL. If not, see <http://www.gnu.org/licenses/>. */
 #include "ImageSerialization.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <tuple>
 
-// Emulator image format:
-//  Offset Size
-//     0    32 bytes  - Header
-//    32   128 bytes  - Board status
-//   160    64 bytes  - CPU status
-//   224    64 bytes  - PPU status
-//   288    64 bytes  - CPU memory/IO
-//   352    64 bytes  - PPU memory/IO
-//   416    96 bytes  - reserved
-//   512    --        - end of the header
-//   512   32 Kbytes  - ROM image
-//         64 Kbytes * 3  - RAM planes 0, 1, 2
-//TODO: 256 bytes * 2 - Cartridge 1..2 path
-//TODO: 256 bytes * 4 - Floppy 1..4 path
-//TODO: 256 bytes * 2 - Hard 1..2 path
-//TODO: Floppy drive state
-//TODO: Hard drive state
+namespace
+{
+// Snapshot v1.1 stores the board registers, two processor states and two
+// memory-controller states in the first 512 bytes, after the file header.
+// Bytes after the last memory controller and before ROM are reserved.
+constexpr std::size_t boardStateOffset = 32;
+constexpr std::size_t boardStateSize = 128;
+constexpr std::size_t processorStateSize = 64;
+constexpr std::size_t memoryStateSize = 64;
+constexpr std::size_t cpuStateOffset = boardStateOffset + boardStateSize;
+constexpr std::size_t ppuStateOffset = cpuStateOffset + processorStateSize;
+constexpr std::size_t cpuMemoryOffset = ppuStateOffset + processorStateSize;
+constexpr std::size_t ppuMemoryOffset = cpuMemoryOffset + memoryStateSize;
+constexpr std::size_t romOffset = UKNCIMAGE_HEADER_SIZE;
+constexpr std::size_t romSize = 32 * 1024;
+constexpr std::size_t ramPlaneSize = 64 * 1024;
+constexpr std::size_t ramOffset = romOffset + romSize;
+constexpr std::size_t ramSize = 3 * ramPlaneSize;
+static_assert(ppuMemoryOffset + memoryStateSize <= romOffset);
+static_assert(ramOffset + ramSize == UKNCIMAGE_SIZE);
+}
 
 void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
 {
-    image::Writer writer(image.subspan<32, 128>());
+    static_assert(std::tuple_size_v<SystemRom> == romSize);
+    static_assert(std::tuple_size_v<RamPlane> == ramPlaneSize);
+    static_assert(std::tuple_size_v<decltype(m_pRAM)> * ramPlaneSize == ramSize);
+
+    image::Writer writer(image.subspan<boardStateOffset, boardStateSize>());
     timer_.SaveRegisters(writer);
     const auto WRITE_CHANNELS = [&writer](auto& channels) {
         for (const auto& channel : channels)
@@ -71,17 +80,16 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
         writer.word(value);
     }
     // CPU status
-    m_pCPU->SaveToImage(image.subspan<160, 64>());
+    m_pCPU->SaveToImage(image.subspan<cpuStateOffset, processorStateSize>());
     // PPU status
-    m_pPPU->SaveToImage(image.subspan<224, 64>());
+    m_pPPU->SaveToImage(image.subspan<ppuStateOffset, processorStateSize>());
     // CPU memory/IO controller status
-    m_pFirstMemCtl->SaveToImage(image.subspan<288, 64>());
+    m_pFirstMemCtl->SaveToImage(image.subspan<cpuMemoryOffset, memoryStateSize>());
     // PPU memory/IO controller status
-    m_pSecondMemCtl->SaveToImage(image.subspan<352, 64>());
+    m_pSecondMemCtl->SaveToImage(image.subspan<ppuMemoryOffset, memoryStateSize>());
 
-    constexpr auto ROM_SIZE = std::tuple_size_v<SystemRom>;
-    std::ranges::copy(*m_pROM, image.subspan<UKNCIMAGE_HEADER_SIZE, ROM_SIZE>().begin());
-    std::span<uint8_t> ram_image = image.subspan<UKNCIMAGE_HEADER_SIZE + ROM_SIZE>();
+    std::ranges::copy(*m_pROM, image.subspan<romOffset, romSize>().begin());
+    std::span<uint8_t> ram_image = image.subspan<ramOffset, ramSize>();
     for (const auto& plane : m_pRAM)
     {
         std::ranges::copy(*plane, ram_image.begin());
@@ -90,7 +98,7 @@ void CMotherboard::SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE> image)
 }
 void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
 {
-    image::Reader reader(image.subspan<32, 128>());
+    image::Reader reader(image.subspan<boardStateOffset, boardStateSize>());
     timer_.LoadRegisters(reader);
     const auto READ_CHANNELS = [&reader](auto& channels) {
         for (auto& channel : channels)
@@ -123,17 +131,16 @@ void CMotherboard::LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE> image)
         value = reader.word();
     }
     // CPU status
-    m_pCPU->LoadFromImage(image.subspan<160, 64>());
+    m_pCPU->LoadFromImage(image.subspan<cpuStateOffset, processorStateSize>());
     // PPU status
-    m_pPPU->LoadFromImage(image.subspan<224, 64>());
+    m_pPPU->LoadFromImage(image.subspan<ppuStateOffset, processorStateSize>());
     // CPU memory/IO controller status
-    m_pFirstMemCtl->LoadFromImage(image.subspan<288, 64>());
+    m_pFirstMemCtl->LoadFromImage(image.subspan<cpuMemoryOffset, memoryStateSize>());
     // PPU memory/IO controller status
-    m_pSecondMemCtl->LoadFromImage(image.subspan<352, 64>());
+    m_pSecondMemCtl->LoadFromImage(image.subspan<ppuMemoryOffset, memoryStateSize>());
 
-    constexpr auto ROM_SIZE = std::tuple_size_v<SystemRom>;
-    std::ranges::copy(image.subspan<UKNCIMAGE_HEADER_SIZE, ROM_SIZE>(), m_pROM->begin());
-    std::span<const uint8_t> ram_image = image.subspan<UKNCIMAGE_HEADER_SIZE + ROM_SIZE>();
+    std::ranges::copy(image.subspan<romOffset, romSize>(), m_pROM->begin());
+    std::span<const uint8_t> ram_image = image.subspan<ramOffset, ramSize>();
     for (auto& plane : m_pRAM)
     {
         std::ranges::copy(ram_image.first(plane->size()), plane->begin());

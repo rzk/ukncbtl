@@ -62,7 +62,7 @@ TEST_F(PortableDiskImageFile, AsyncCreateReservesPathAndFinishesWithExactImage)
     EXPECT_TRUE(create.Pending());
     EXPECT_EQ(create.Path(), path);
     EXPECT_FALSE(create.Start(path, 40));
-    EXPECT_EQ(create.Finish(), std::optional<bool>(true));
+    EXPECT_EQ(create.Finish(), disk_image::AsyncCreate::Result{});
     EXPECT_FALSE(create.Pending());
     EXPECT_TRUE(create.Path().empty());
     std::vector<std::uint8_t> expected(disk_image::Size(80));
@@ -76,12 +76,12 @@ TEST_F(PortableDiskImageFile, AsyncCreateFailurePreservesFileAndAllowsRetry)
     const auto BEFORE = Read();
     disk_image::AsyncCreate create;
     ASSERT_TRUE(create.Start(path, 41));
-    EXPECT_EQ(create.Finish(), std::optional<bool>(false));
+    EXPECT_EQ(create.Finish(), disk_image::AsyncCreate::Result{std::unexpected(disk_image::FileError::invalid_argument)});
     EXPECT_EQ(Read(), BEFORE);
     ASSERT_TRUE(create.Start(directory / "missing" / "disk.dsk", 80));
-    EXPECT_EQ(create.Finish(), std::optional<bool>(false));
+    EXPECT_EQ(create.Finish(), disk_image::AsyncCreate::Result{std::unexpected(disk_image::FileError::open_failed)});
     ASSERT_TRUE(create.Start(path, 80));
-    EXPECT_EQ(create.Finish(), std::optional<bool>(true));
+    EXPECT_EQ(create.Finish(), disk_image::AsyncCreate::Result{});
     EXPECT_EQ(Read().size(), disk_image::Size(80));
 }
 

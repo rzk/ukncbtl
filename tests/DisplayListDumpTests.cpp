@@ -97,14 +97,18 @@ TEST_F(DisplayListDumpTest, SavesToUnicodePathAndReportsOpenFailure)
     EXPECT_EQ(FAILED.error(), display_list_dump::FileError::open_failed);
 }
 
-TEST_F(DisplayListDumpTest, AsyncDisplayExportOwnsVideoSnapshot)
+TEST_F(DisplayListDumpTest, AsyncDisplayExportOwnsCapturedTags)
 {
     std::ostringstream expected;
     ASSERT_TRUE(display_list_dump::Write(expected, *board));
     auto snapshot = std::make_unique<video::MemorySnapshot>();
     video::CaptureMemory(*board, *snapshot);
+    std::ostringstream from_snapshot;
+    ASSERT_TRUE(display_list_dump::Write(from_snapshot, *snapshot));
+    EXPECT_EQ(from_snapshot.str(), expected.str());
+    auto tags = std::make_unique<const video::DisplayList>(video::CaptureDisplayList(*board));
     debugger_export::AsyncSave save;
-    ASSERT_TRUE(save.Start(path, std::move(snapshot)));
+    ASSERT_TRUE(save.Start(path, std::move(tags)));
     EXPECT_TRUE(save.Pending());
     EXPECT_EQ(save.Path(), path);
     EXPECT_FALSE(save.Start(path, std::string("replacement")));

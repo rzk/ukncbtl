@@ -2,6 +2,7 @@
 #include "TraceOutput.h"
 
 #include "PreviewDebugger.h"
+#include "emubase/Disasm.h"
 #include "util/PathIdentity.h"
 #include "util/Profiler.h"
 
@@ -9,9 +10,10 @@
 #include <utility>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <functional>
+#include <iterator>
 #include <memory>
-#include <string_view>
 
 #ifdef UKNCBTL_TRACE_TEST_HOOKS
 #include "TraceTestHooks.h"
@@ -53,7 +55,12 @@ bool preview_debugger::TraceOutput::Start(const std::filesystem::path& path, std
                 return false;
             }
 #endif
-            return file_->Append(writing_);
+            formatted_.clear();
+            for (const auto& entry : writing_)
+            {
+                AppendFormatted(formatted_, entry);
+            }
+            return file_->Append(formatted_);
         }, std::function<void()>{}, "Trace output");
     }
     catch (...) { file_.reset(); return false; }
@@ -80,6 +87,8 @@ void preview_debugger::TraceOutput::Stop()
     worker_.reset();
     writing_.clear();
     batch_.clear();
+    batchBytes_ = 0;
+    formatted_.clear();
     file_.reset();
     path_.clear();
 }
@@ -127,7 +136,27 @@ bool preview_debugger::TraceOutput::TakeError()
     return true;
 }
 
-void preview_debugger::TraceOutput::Record(std::string_view text)
+void preview_debugger::TraceOutput::AppendFormatted(std::string& text, const Entry& entry)
+{
+    if (const auto* instruction = std::get_if<Instruction>(&entry))
+    {
+        const auto decoded = DisassembleInstruction(instruction->words, instruction->address);
+        if (decoded)
+        {
+            std::format_to(std::back_inserter(text), "{}\t{:06o}\t{}\t{}\n", instruction->cpu ? "CPU" : "PPU",
+                instruction->address, ToUtf8(decoded->mnemonic).value_or("?"), ToUtf8(decoded->argument).value_or("?"));
+        }
+    }
+    else
+    {
+        text.append(std::get<std::string>(entry));
+    }
+}
+
+void preview_debugger::TraceOutput::Record(Instruction instruction) { RecordEntry(instruction); }
+void preview_debugger::TraceOutput::Record(std::string text) { RecordEntry(std::move(text)); }
+
+void preview_debugger::TraceOutput::RecordEntry(Entry entry)
 {
     if (!file_ || (mask_ == 0U))
     {
@@ -141,8 +170,11 @@ void preview_debugger::TraceOutput::Record(std::string_view text)
 #endif
     if (inFrame_)
     {
-        batch_.append(text);
-        if (batch_.size() >= 256 * 1024)
+        const auto* text = std::get_if<std::string>(&entry);
+        const auto bytes = sizeof(Entry) + (text ? text->size() : 0);
+        batch_.push_back(std::move(entry));
+        batchBytes_ += bytes;
+        if (batchBytes_ >= 256 * 1024)
         {
             SubmitBatch();
         }
@@ -152,7 +184,9 @@ void preview_debugger::TraceOutput::Record(std::string_view text)
     {
         return;
     }
-    if (!file_->Append(text)) { ReportError(); }
+    std::string formatted;
+    AppendFormatted(formatted, entry);
+    if (!file_->Append(formatted)) { ReportError(); }
 }
 
 bool preview_debugger::TraceOutput::FinishBatch(bool wait)
@@ -179,11 +213,11 @@ void preview_debugger::TraceOutput::SubmitBatch()
         return;
     }
     UKNC_PROFILE_SCOPE("Submit trace batch");
+    batchBytes_ = 0;
     if (!file_ || !FinishBatch(true)) { batch_.clear(); return; }
     try
     {
-        writing_ = std::move(batch_);
-        batch_.clear();
+        writing_.swap(batch_);
         if (!worker_->Start()) { writing_.clear(); ReportError(); return; }
         pending_ = true;
     }
