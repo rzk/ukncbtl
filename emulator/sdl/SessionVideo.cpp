@@ -146,16 +146,18 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
         }
         resources.settings.memorySource = static_cast<int>(ram1);
         resources.settings.memoryBytes = true;
-        WriteOctalAddress(memoryAddress, SmokeTest::memoryAddress - 1);
-        if (!StartMemorySearch(SmokeTest::memoryAddress - 1, 0xac, preview_debugger::SearchDirection::forward) ||
+        memoryPanel.SetAddress(SmokeTest::memoryAddress - 1);
+        if (!memoryPanel.StartSearch(*this, SmokeTest::memoryAddress - 1, 0xac, preview_debugger::SearchDirection::forward) ||
             (smoke.boardOperations && smoke.pumpedBoardOperations - BEFORE != 2))
         {
             return false;
         }
         resources.board.SetRAMByte(1, SmokeTest::memoryAddress, 0x33);
+        ui.debuggerInspection = debuggerInspection.Request(
+            debugger_commands::ReadMemoryPage{ram1, debugProcessor, SmokeTest::memoryAddress, true});
         if (smoke.debuggerSearchDiscard)
         {
-            WriteOctalAddress(memoryAddress, SmokeTest::memoryAddress + 1);
+            memoryPanel.SetAddress(SmokeTest::memoryAddress + 1);
         }
         smoke.requestedDebuggerSearch = true;
     }
@@ -176,16 +178,15 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
         scheduler.FrameStarted(started, resources.settings.speed, FRAMERATE);
         if (const auto KEY = keyDelivery.Next())
         {
-            resources.board.KeyboardEvent(KEY->scan, KEY->pressed);
+            DeliverInput(replay::KeyTransition{KEY->scan, KEY->pressed});
         }
         if (resources.settings.mouse)
         {
-            const auto SAMPLE = mouse.Next();
-            resources.board.MouseMove(SAMPLE.dx, SAMPLE.dy, SAMPLE.left, SAMPLE.right);
+            DeliverInput(mouse.Next());
         }
     }
     const bool MEMORY_CHANGED = video::UpdateMemorySnapshot(resources.board, videoMemory);
-    if (FRAME_STARTED && !boardExecution->SubmitFrame())
+    if (FRAME_STARTED && !boardExecution->SubmitFrame(ui.debuggerInspection))
     {
         return false;
     }
@@ -374,7 +375,7 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
             smoke.verifiedScreenshotReservation = true;
         }
 #endif
-        const auto OUTCOME = boardExecution->CollectFrame([&] {
+        auto frame_result = boardExecution->CollectFrame([&] {
             if (!done)
             {
                 resources.completionWake.Clear();
@@ -383,7 +384,7 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
                 {
                     clipboard_ok = CollectClipboard(true);
                 }
-                if (CollectMemorySearch())
+                if (memoryPanel.CollectSearch(*this))
                 {
                     ui.backgroundCompletedDuringEvents = true;
 #ifdef UKNCBTL_TEST_HOOKS
@@ -392,7 +393,7 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
                         const auto EXPECTED =
                             smoke.debuggerSearchDiscard ? SmokeTest::memoryAddress + 1 : SmokeTest::memoryAddress;
                         smoke.verifiedDebuggerSearch =
-                            memoryError.empty() && preview_debugger::ParseWord(memoryAddress.data()) == EXPECTED;
+                            memoryPanel.IsAtAddress(EXPECTED);
                     }
 #endif
                 }
@@ -425,17 +426,51 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
         {
             return false;
         }
+        const auto OUTCOME = frame_result.outcome;
+        const bool INSPECTION_CHANGED = frame_result.inspection &&
+            PublishDebuggerInspection(std::move(*frame_result.inspection));
+#ifdef UKNCBTL_TEST_HOOKS
+        if (smoke.debuggerInspection && frames == 0)
+        {
+            const auto* inspection = debuggerInspection.Latest();
+            if (!INSPECTION_CHANGED || !inspection || !inspection->page ||
+                inspection->page->request.address != SmokeTest::memoryAddress ||
+                inspection->page->cells[0].value != resources.board.GetRAMByte(1, SmokeTest::memoryAddress) ||
+                inspection->Registers(debugProcessor).values[7] != resources.debugger.GetProcessor(debugProcessor).GetPC())
+            {
+                return false;
+            }
+        }
+#endif
         frameFailure.Observe(OUTCOME);
         const bool COMPLETED = OUTCOME == FrameWorker::Outcome::completed;
+        if (replayRecorder)
+        {
+            if (!COMPLETED)
+            {
+                SDL_Log("Could not record replay: %s.", replay::Describe(replay::Error::stopped).data());
+                return false;
+            }
+            if (const auto recorded = replayRecorder->CompleteFrame(resources.board); !recorded)
+            {
+                SDL_Log("Could not record replay: %s.", replay::Describe(recorded.error()).data());
+                return false;
+            }
+        }
         if (!COMPLETED)
         {
             PauseMachine();
             showDebugger = true;
             if (OUTCOME == FrameWorker::Outcome::failed)
             {
+                debuggerInspection.Invalidate();
                 SDL_Log("Emulation frame failed; reset is required.");
                 ReportActionError("Emulation stopped after a frame error. Reset the machine before running again.");
             }
+        }
+        if (!running && INSPECTION_CHANGED)
+        {
+            ui.backgroundCompletedDuringEvents = true;
         }
         if (!printerOkAfterFrame)
         {
@@ -532,6 +567,13 @@ bool Session::RenderFrame(UiFrame& ui, frame_pacing::Clock::time_point started)
             showActionError = false;
         }
 #endif
+    }
+    else if (!done && !running && ui.debuggerInspection)
+    {
+        if (PublishDebuggerInspection(RunDebuggerRequest(*ui.debuggerInspection, false)))
+        {
+            ui.backgroundCompletedDuringEvents = true;
+        }
     }
     return true;
 }

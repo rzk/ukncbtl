@@ -66,6 +66,10 @@ private:
     TagKind kind_ = TagKind::Short;
 };
 
+using DisplayList = std::array<DisplayTag, TotalLines>;
+[[nodiscard]] DisplayList CaptureDisplayList(const CMotherboard& board);
+[[nodiscard]] DisplayList CaptureDisplayList(const MemorySnapshot& snapshot);
+
 // Return false without modifying output if either span is too small.
 bool RenderRgb(const CMotherboard& board, std::span<uint32_t> pixels, std::span<const uint32_t> colors);
 bool RenderRgb(const MemorySnapshot& snapshot, std::span<uint32_t> pixels, std::span<const uint32_t> colors);

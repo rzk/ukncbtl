@@ -1,8 +1,8 @@
 # Thread ownership and concurrency
 
-The emulator core is single-thread owned at any given time. Both frontends hand
-the board to a worker for each frame while their main thread prepares or presents
-video, then wait for completion before accessing board state again. SDL copies
+The emulator core has one thread owner at a time. SDL hands the board to a
+worker for each frame while the main thread prepares or presents video, then
+waits for completion before accessing board state again. SDL copies
 changed video RAM planes before handing off the board and decodes that immutable
 copy while the frame worker advances it. With four or more reported logical
 processors, SDL walks the display list in order and divides the independent
@@ -30,8 +30,16 @@ requires a reset or successful state load. The motherboard and its processors, m
 attached media are not generally safe for concurrent access. In particular,
 `SystemFrame` intentionally interleaves CPU and PPU execution with device ticks;
 running the two processors independently would change guest-visible ordering.
-Processor instruction tables also have an explicit process-wide `Init`/`Done`
-lifetime, which must encompass every processor using them.
+The processors share an immutable instruction table initialized on its first use.
+
+The SDL debugger requests register and memory-page snapshots from the board
+worker. While running, a frame carries at most one inspection request and the
+worker captures it after the frame's last guest tick. The paused debugger uses
+the same command in an exclusive board operation. Registers, memory cells and
+comparison flags come from the same board state. The UI uses owned values and
+discards snapshots from an earlier machine generation after reset or state load.
+Single-step and step-over use typed commands on the board worker and preserve
+the existing processor and breakpoint behavior.
 
 Between iterations, SDL waits for a native event or the next pacing timeout.
 The usual event loop handles queued events in order, and the frame scheduler
@@ -60,6 +68,15 @@ Existing asynchronous boundaries are narrower:
   continues pumping window events and installs pending clipboard results.
   The worker drains outputs, discards unconsumed reads and saves settings
   after collecting any pending import. The UI reports errors after the join.
+* Replay recording copies the processor images and RAM after each completed
+  board frame. A persistent writer hashes the snapshot and writes the inputs
+  and checkpoint in frame order. The owner can fill one buffer while the
+  writer uses the other. If the writer falls behind, the next submission waits
+  for it. Shutdown drains the last checkpoint before committing the staged
+  file. A failed checkpoint leaves the destination untouched.
+* Headless batch verification gives each input file its own board and checks
+  that recording's frames sequentially. The requested job count bounds the
+  number of active boards, and the CLI reports results in input order.
 * The board's audio callback collects PCM during a frame. The frame worker
   hands completed PCM to the audio worker before the UI collects the frame,
   so audio submission can finish while video is being presented. The audio
@@ -104,7 +121,7 @@ Existing asynchronous boundaries are narrower:
   collected; shutdown waits for the write and reports unacknowledged failures.
 * The frame worker captures owned data for debugger memory, display-list and
   console exports. A separate worker formats and writes it. Display-list
-  formatting uses a video-memory snapshot. Destination reservations and
+  exports capture only the ordered scanline tags. Destination reservations and
   shutdown cover the write. The frame worker captures the debugger memory view
   between frames, including the processor mapping and accessible addresses.
   A separate worker searches the owned bytes while the board can advance.
@@ -161,9 +178,11 @@ Existing asynchronous boundaries are narrower:
   queue waits for the writer. The frame worker hands off pending bytes at
   frame completion, and handles opening the printer stream and draining it
   on pause or stop. Shutdown drains it before releasing the board.
-* SDL debugger trace records produced during a frame are collected into batches
-  and written by a persistent worker. A batch is submitted at 256 KiB or at
-  frame completion. One write can be outstanding, so a slow disk applies
+* The board worker captures instruction words, the address and processor for
+  each instruction trace record. The trace worker disassembles and formats
+  those records, preserving their order with the other trace messages in the
+  batch. The board worker submits a batch at 256 KiB of input records or at
+  frame completion. One batch can be outstanding, so slow output applies
   backpressure. The frame worker runs trace controls, steps and console commands
   between frames. Clear, stop and trace writes outside a frame wait for earlier
   batches with SDL pumping native events. The UI polls for write failures and

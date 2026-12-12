@@ -1,71 +1,38 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "AsyncScreenshot.h"
-#include "ScreenshotFile.h"
 #include "util/SdlThreadCleanup.h"
+
 #include <utility>
-#include <cstdint>
-#include <filesystem>
-#include <optional>
-#include <vector>
+
+namespace
+{
+screenshot_file::AsyncSave::Result Write(const std::filesystem::path& path, const screenshot_image::Image& image)
+{
+    thread_local const SdlThreadCleanup cleanup;
+    auto saved = screenshot_file::Save(path, image);
+    if (!saved)
+    {
+        return std::unexpected(screenshot_file::AsyncSave::SaveError{std::move(saved.error())});
+    }
+    return {};
+}
+}
 
 bool screenshot_file::AsyncSave::Start(std::filesystem::path path, screenshot_image::Image image)
 {
-    if (Pending())
-    {
-        return false;
-    }
-    try
-    {
-        path_ = std::move(path);
-        result_.Start([path = path_, image = std::move(image)] {
-            thread_local const SdlThreadCleanup CLEANUP;
-            try { return screenshot_file::Save(path, image).has_value(); }
-            catch (...) { return false; }
-        });
-        return true;
-    }
-    catch (...) { path_.clear(); return false; }
+    return result_.Start(std::move(path), [image = std::move(image)](const auto& destination) {
+        return Write(destination, image);
+    }, std::unexpected(SaveError{PreparationError::unexpected_failure}));
 }
 
 bool screenshot_file::AsyncSave::StartScaled(std::filesystem::path path, std::vector<std::uint32_t> pixels, int mode)
 {
-    if (Pending())
-    {
-        return false;
-    }
-    try
-    {
-        path_ = std::move(path);
-        result_.Start([path = path_, pixels = std::move(pixels), mode] {
-            thread_local const SdlThreadCleanup CLEANUP;
-            try
-            {
-                const auto IMAGE = screenshot_image::Prepare(pixels, mode);
-                return IMAGE && screenshot_file::Save(path, *IMAGE).has_value();
-            }
-            catch (...) { return false; }
-        });
-        return true;
-    }
-    catch (...) { path_.clear(); return false; }
-}
-
-std::optional<bool> screenshot_file::AsyncSave::Poll()
-{
-    if (!result_.Ready())
-    {
-        return std::nullopt;
-    }
-    return Finish();
-}
-
-std::optional<bool> screenshot_file::AsyncSave::Finish()
-{
-    if (!Pending())
-    {
-        return std::nullopt;
-    }
-    const bool SUCCESS = result_.Take();
-    path_.clear();
-    return SUCCESS;
+    return result_.Start(std::move(path), [pixels = std::move(pixels), mode](const auto& destination) -> Result {
+        const auto image = screenshot_image::Prepare(pixels, mode);
+        if (!image)
+        {
+            return std::unexpected(SaveError{PreparationError::invalid_pixels});
+        }
+        return Write(destination, *image);
+    }, std::unexpected(SaveError{PreparationError::unexpected_failure}));
 }

@@ -9,164 +9,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <filesystem>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
-#include <utility>
 
 namespace sdl_frontend
 {
-Session::MemorySearchContext Session::SearchContext()
-{
-    using enum preview_debugger::MemorySource;
-    const auto SOURCE = static_cast<preview_debugger::MemorySource>(resources.settings.memorySource);
-    const auto RESOLVED =
-        SOURCE == selected ? (debugProcessor == preview_debugger::Processor::cpu ? cpu : ppu) : SOURCE;
-    return MemorySearchContext{.source = RESOLVED, .bytes = resources.settings.memoryBytes, .hex = resources.settings.memoryHex, .address = memoryAddress, .value = memorySearchValue};
-}
-
-bool Session::CaptureComparison()
-{
-    const bool CAPTURED = RunBoardOperation([&] {
-        resources.debugger.CaptureComparison();
-        return true;
-    });
-    if (!CAPTURED)
-    {
-        ReportActionError("Could not capture the debugger comparison baseline.");
-    }
-    return CAPTURED;
-}
-
-bool Session::StartMemorySearch(std::uint16_t address, std::uint16_t value, preview_debugger::SearchDirection direction)
-{
-    if (memorySearch.Pending())
-    {
-        return false;
-    }
-    const auto CONTEXT = SearchContext();
-    std::unique_ptr<const preview_debugger::MemoryView> captured;
-    if (!RunBoardOperation([&] {
-            captured = resources.debugger.CaptureMemoryView(CONTEXT.source, debugProcessor);
-            return true;
-        }))
-    {
-        return false;
-    }
-    try
-    {
-        memorySearch.Start([captured = std::move(captured), address, value, bytes = CONTEXT.bytes, direction] {
-            return captured->Find(address, value, bytes, direction);
-        });
-        pendingSearch = CONTEXT;
-        memoryError.clear();
-        return true;
-    }
-    catch (const std::exception&)
-    {
-        return false;
-    }
-}
-
-bool Session::CollectMemorySearch()
-{
-    if (pendingSearch && (!showDebugger || *pendingSearch != SearchContext()))
-    {
-        pendingSearch.reset();
-    }
-    if (!memorySearch.Ready())
-    {
-        return false;
-    }
-    const bool APPLY = std::exchange(pendingSearch, std::nullopt).has_value();
-    try
-    {
-        const auto FOUND = memorySearch.Take();
-        if (APPLY)
-        {
-            if (FOUND)
-            {
-                WriteOctalAddress(memoryAddress, *FOUND);
-                memoryError.clear();
-            }
-            else
-            {
-                memoryError = "Value not found in the captured memory.";
-            }
-        }
-    }
-    catch (const std::exception&)
-    {
-        if (APPLY)
-        {
-            memoryError = "Could not search memory.";
-        }
-    }
-    return true;
-}
-
-void Session::StepMachine(bool over, frame_pacing::Clock::time_point now)
-{
-    if (frameFailure.Failed())
-    {
-        return;
-    }
-    bool resume = false;
-    if (RunDebuggerCommand([&] {
-            if (over)
-            {
-                resume = resources.debugger.StepOver(debugProcessor);
-            }
-            else
-            {
-                resources.debugger.Step();
-            }
-        }) &&
-        resume)
-    {
-        StartMachine(now);
-    }
-}
-
-preview_console::Action Session::SubmitConsoleCommand(std::string_view command)
-{
-    auto action = preview_console::Action::none;
-    (void)RunDebuggerCommand([&] { action = console.Submit(command, resources.debugger, debugProcessor, running); });
-    return action;
-}
-
-bool Session::StartTrace(const std::filesystem::path& path, std::uint16_t mask)
-{
-    return RunBoardOperation([&] { return resources.debugger.StartTrace(path, mask); });
-}
-
-bool Session::ClearTrace()
-{
-    const bool CLEARED = RunBoardOperation([&] { return resources.debugger.ClearTrace(); });
-    if (!CLEARED)
-    {
-        ReportActionError("Could not clear the trace.");
-    }
-    return CLEARED;
-}
-
-bool Session::StopTrace()
-{
-    const bool STOPPED = RunBoardOperation([&] {
-        resources.debugger.StopTrace();
-        return true;
-    });
-    if (!STOPPED)
-    {
-        ReportActionError("Could not stop the trace.");
-    }
-    return STOPPED;
-}
-
-void Session::DrawDebugger(frame_pacing::Clock::time_point started)
+void Session::DrawDebugger(UiFrame& ui, frame_pacing::Clock::time_point started)
 {
     if (showDebugger)
     {
@@ -176,11 +26,11 @@ void Session::DrawDebugger(frame_pacing::Clock::time_point started)
         {
             DrawDebuggerControls(started);
             const auto& processor = resources.debugger.GetProcessor(debugProcessor);
-            DrawRegisters(processor);
+            DrawRegisters();
             DrawBreakpoints(started);
             DrawDisassembly(processor, started);
             DrawStack(processor);
-            DrawMemory();
+            ui.debuggerInspection = debuggerInspection.Request(memoryPanel.Draw(*this));
             DrawPorts();
             DrawInstructionHistory();
             DrawDisplayList();
@@ -219,22 +69,6 @@ void Session::CopyAddressMenu(std::uint16_t address)
             }
         }
     }
-}
-
-void Session::ShowMemoryAddress(std::uint16_t address)
-{
-    WriteOctalAddress(memoryAddress, address);
-    if (resources.settings.memorySource != static_cast<int>(preview_debugger::MemorySource::selected))
-    {
-        resources.settings.memorySource = static_cast<int>(preview_debugger::MemorySource::selected);
-        settingsDirty = true;
-    }
-    if (((address & 1) != 0) && !resources.settings.memoryBytes)
-    {
-        resources.settings.memoryBytes = true;
-        settingsDirty = true;
-    }
-    openMemory = true;
 }
 
 void Session::DrawDebuggerControls(frame_pacing::Clock::time_point started)
@@ -291,8 +125,15 @@ void Session::DrawDebuggerControls(frame_pacing::Clock::time_point started)
                             : "Pause and capture a baseline to compare registers and memory.");
 }
 
-void Session::DrawRegisters(const CProcessor& processor)
+void Session::DrawRegisters()
 {
+    const auto* inspection = debuggerInspection.Latest();
+    if (!inspection)
+    {
+        ImGui::TextDisabled("Reading registers...");
+        return;
+    }
+    const auto& registers = inspection->Registers(debugProcessor);
     constexpr std::array REGISTER_NAMES{"R0", "R1", "R2", "R3", "R4", "R5", "SP", "PC"};
     for (int reg = 0; reg < 8; ++reg)
     {
@@ -301,28 +142,28 @@ void Session::DrawRegisters(const CProcessor& processor)
         {
             ImGui::SameLine();
         }
-        const bool CHANGED = resources.debugger.RegisterChanged(debugProcessor, reg);
+        const bool CHANGED = registers.changed[reg];
+        const auto VALUE = registers.values[reg];
         if (CHANGED)
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
         }
-        ImGui::Text("%s: %06o", REGISTER_NAMES[reg], static_cast<unsigned>(processor.GetReg(reg)));
+        ImGui::Text("%s: %06o", REGISTER_NAMES[reg], static_cast<unsigned>(VALUE));
         if (CHANGED)
         {
             ImGui::PopStyleColor();
         }
         if (ImGui::BeginPopupContextItem("register-context"))
         {
-            CopyValueMenu(processor.GetReg(reg));
+            CopyValueMenu(VALUE);
             if (ImGui::MenuItem("Show address in memory"))
             {
-                ShowMemoryAddress(processor.GetReg(reg));
+                memoryPanel.ShowAddress(*this, VALUE);
             }
             ImGui::EndPopup();
         }
         ImGui::PopID();
     }
-    const std::array STATUS_VALUES{processor.GetPSW(), processor.GetCPC(), processor.GetCPSW()};
     constexpr std::array STATUS_NAMES{"PSW", "CPC", "CPSW"};
     for (int index = 0; index < 3; ++index)
     {
@@ -331,25 +172,26 @@ void Session::DrawRegisters(const CProcessor& processor)
         {
             ImGui::SameLine();
         }
-        const bool CHANGED = resources.debugger.RegisterChanged(debugProcessor, index + 8);
+        const bool CHANGED = registers.changed[index + 8];
+        const auto VALUE = registers.values[index + 8];
         if (CHANGED)
         {
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
         }
-        ImGui::Text("%s: %06o", STATUS_NAMES[index], static_cast<unsigned>(STATUS_VALUES[index]));
+        ImGui::Text("%s: %06o", STATUS_NAMES[index], static_cast<unsigned>(VALUE));
         if (CHANGED)
         {
             ImGui::PopStyleColor();
         }
         if (ImGui::BeginPopupContextItem("status-context"))
         {
-            CopyValueMenu(STATUS_VALUES[index]);
+            CopyValueMenu(VALUE);
             ImGui::EndPopup();
         }
         ImGui::PopID();
     }
     ImGui::SameLine();
-    ImGui::TextUnformatted(processor.IsHaltMode() ? "HALT" : "USER");
+    ImGui::TextUnformatted(registers.haltMode ? "HALT" : "USER");
     if (smokeOptions.enabled)
     {
         ImGui::SetNextItemOpen(true, ImGuiCond_Always);
@@ -541,7 +383,7 @@ void Session::DrawDisassembly(const CProcessor& processor, frame_pacing::Clock::
             CopyValueMenu(line.word);
             if (ImGui::MenuItem("Show address in memory"))
             {
-                ShowMemoryAddress(line.address);
+                memoryPanel.ShowAddress(*this, line.address);
             }
             ImGui::Separator();
             auto& breakpoints = resources.debugger.Breakpoints(debugProcessor);
@@ -614,235 +456,11 @@ void Session::DrawStack(const CProcessor& processor)
                 }
                 if (ImGui::MenuItem("Show address in memory"))
                 {
-                    ShowMemoryAddress(ADDRESS);
+                    memoryPanel.ShowAddress(*this, ADDRESS);
                 }
                 ImGui::EndPopup();
             }
             ImGui::PopID();
-        }
-    }
-}
-
-void Session::DrawMemory()
-{
-    if (smokeOptions.enabled || openMemory)
-    {
-        ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-        openMemory = false;
-    }
-    if (ImGui::CollapsingHeader("Memory"))
-    {
-        UKNC_PROFILE_SCOPE("Draw debugger memory");
-        constexpr std::array MEMORY_SOURCES{"Selected processor", "CPU", "PPU", "RAM 0", "RAM 1", "RAM 2", "ROM"};
-        ImGui::SetNextItemWidth(180);
-        if (ImGui::Combo("Source", &resources.settings.memorySource, MEMORY_SOURCES.data(),
-                static_cast<int>(MEMORY_SOURCES.size())))
-        {
-            settingsDirty = true;
-        }
-        ImGui::SameLine();
-        if (ImGui::Checkbox("Bytes", &resources.settings.memoryBytes))
-        {
-            settingsDirty = true;
-        }
-        ImGui::SameLine();
-        if (ImGui::Checkbox("Hex values", &resources.settings.memoryHex))
-        {
-            settingsDirty = true;
-        }
-        ImGui::SetNextItemWidth(110);
-        ImGui::InputText("Address (octal)", memoryAddress.data(), memoryAddress.size(),
-                         ImGuiInputTextFlags_CharsDecimal);
-        const auto MEMORY_SOURCE = static_cast<preview_debugger::MemorySource>(resources.settings.memorySource);
-        const auto MEMORY_PROCESSOR =
-            MEMORY_SOURCE == preview_debugger::MemorySource::cpu   ? preview_debugger::Processor::cpu
-            : MEMORY_SOURCE == preview_debugger::MemorySource::ppu ? preview_debugger::Processor::ppu
-                                                                  : debugProcessor;
-        const auto& address_processor = resources.debugger.GetProcessor(MEMORY_PROCESSOR);
-        if (ImGui::Button("Use PC"))
-        {
-            WriteOctalAddress(memoryAddress, address_processor.GetPC());
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Use SP"))
-        {
-            WriteOctalAddress(memoryAddress, address_processor.GetSP());
-        }
-        const auto OLD_BASE = resources.settings.memoryBytes ? preview_debugger::ParseWord(memoryAddress.data())
-                                                            : preview_debugger::ParseAddress(memoryAddress.data());
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!OLD_BASE);
-        if (ImGui::Button("Previous page") && OLD_BASE)
-        {
-            WriteOctalAddress(memoryAddress, static_cast<std::uint16_t>(*OLD_BASE - 64));
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Next page") && OLD_BASE)
-        {
-            WriteOctalAddress(memoryAddress, static_cast<std::uint16_t>(*OLD_BASE + 64));
-        }
-        ImGui::EndDisabled();
-        const auto BASE = resources.settings.memoryBytes ? preview_debugger::ParseWord(memoryAddress.data())
-                                                         : preview_debugger::ParseAddress(memoryAddress.data());
-        if (!BASE)
-        {
-            ImGui::TextDisabled(resources.settings.memoryBytes ? "Enter an octal address."
-                                                               : "Enter an even octal address.");
-        }
-        else
-        {
-            for (unsigned row = 0; row < 8; ++row)
-            {
-                const auto ADDRESS = static_cast<std::uint16_t>(*BASE + (row * 8));
-                ImGui::Text("%06o  ", static_cast<unsigned>(ADDRESS));
-                const unsigned STRIDE = resources.settings.memoryBytes ? 1 : 2;
-                for (unsigned offset = 0; offset < 8; offset += STRIDE)
-                {
-                    const auto CELL_ADDRESS = static_cast<std::uint16_t>(ADDRESS + offset);
-                    const auto CELL = resources.debugger.InspectMemory(
-                        static_cast<preview_debugger::MemorySource>(resources.settings.memorySource), debugProcessor,
-                        CELL_ADDRESS, resources.settings.memoryBytes);
-                    std::string text;
-                    if (!CELL)
-                    {
-                        text += resources.settings.memoryBytes ? (resources.settings.memoryHex ? "-- " : "--- ")
-                                                               : (resources.settings.memoryHex ? "---- " : "------ ");
-                    }
-                    else if (resources.settings.memoryHex)
-                    {
-                        text += resources.settings.memoryBytes ? std::format("{:02X} ", *CELL)
-                                                               : std::format("{:04X} ", *CELL);
-                    }
-                    else
-                    {
-                        text += resources.settings.memoryBytes ? std::format("{:03o} ", *CELL)
-                                                               : std::format("{:06o} ", *CELL);
-                    }
-                    const bool CHANGED = resources.debugger.MemoryChanged(MEMORY_SOURCE, debugProcessor, CELL_ADDRESS,
-                                                                          resources.settings.memoryBytes);
-                    ImGui::SameLine(0, 0);
-                    if (CHANGED)
-                    {
-                        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
-                    }
-                    ImGui::TextUnformatted(text.c_str());
-                    if (CHANGED)
-                    {
-                        ImGui::PopStyleColor();
-                    }
-                    ImGui::PushID(static_cast<int>(CELL_ADDRESS));
-                    if (ImGui::BeginPopupContextItem("memory-context"))
-                    {
-                        CopyAddressMenu(CELL_ADDRESS);
-                        if (CELL)
-                        {
-                            CopyValueMenu(*CELL, resources.settings.memoryBytes);
-                        }
-                        const bool MAPPED = MEMORY_SOURCE == preview_debugger::MemorySource::selected ||
-                                            MEMORY_SOURCE == preview_debugger::MemorySource::cpu ||
-                                            MEMORY_SOURCE == preview_debugger::MemorySource::ppu;
-                        if (ImGui::MenuItem("Show in disassembly", nullptr, false, MAPPED && ((CELL_ADDRESS & 1) == 0)))
-                        {
-                            debugProcessor = MEMORY_PROCESSOR;
-                            disasmBase = CELL_ADDRESS;
-                            followPc = false;
-                        }
-                        ImGui::EndPopup();
-                    }
-                    ImGui::PopID();
-                }
-            }
-        }
-        ImGui::SetNextItemWidth(110);
-        ImGui::InputText("##memory-search", memorySearchValue.data(), memorySearchValue.size(),
-                         resources.settings.memoryHex ? ImGuiInputTextFlags_CharsHexadecimal
-                                                      : ImGuiInputTextFlags_CharsDecimal);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(memorySearch.Pending());
-        const bool FIND_PREVIOUS = ImGui::Button("Find previous");
-        ImGui::SameLine();
-        const bool FIND_NEXT = ImGui::Button("Find next");
-        ImGui::EndDisabled();
-        if (FIND_PREVIOUS || FIND_NEXT)
-        {
-            const auto VALUE = preview_debugger::ParseMemoryValue(
-                memorySearchValue.data(), resources.settings.memoryHex, resources.settings.memoryBytes);
-            if (!BASE || !VALUE)
-            {
-                memoryError = "Enter a valid address and search value.";
-            }
-            else
-            {
-                const auto DIRECTION =
-                    FIND_NEXT ? preview_debugger::SearchDirection::forward : preview_debugger::SearchDirection::backward;
-                if (!StartMemorySearch(*BASE, *VALUE, DIRECTION))
-                {
-                    memoryError = "Could not search memory.";
-                }
-            }
-        }
-        if (pendingSearch)
-        {
-            ImGui::TextDisabled("Searching captured memory...");
-        }
-        ImGui::TextDisabled("Search wraps around; values use the selected byte/word and radix settings.");
-        const auto EXPORT_SOURCE =
-            MEMORY_SOURCE == preview_debugger::MemorySource::selected
-                ? (debugProcessor == preview_debugger::Processor::cpu ? preview_debugger::MemorySource::cpu
-                                                                      : preview_debugger::MemorySource::ppu)
-                : MEMORY_SOURCE;
-        ImGui::BeginDisabled(running || MEMORY_SOURCE == preview_debugger::MemorySource::rom);
-        ImGui::SetNextItemWidth(110);
-        ImGui::InputText("##memory-value", memoryValue.data(), memoryValue.size(),
-                         resources.settings.memoryHex ? ImGuiInputTextFlags_CharsHexadecimal
-                                                      : ImGuiInputTextFlags_CharsDecimal);
-        ImGui::SameLine();
-        if (ImGui::Button("Write RAM at address"))
-        {
-            const auto VALUE = preview_debugger::ParseMemoryValue(memoryValue.data(), resources.settings.memoryHex,
-                                                                  resources.settings.memoryBytes);
-            if (!BASE || !VALUE ||
-                !resources.debugger.WriteMemory(MEMORY_SOURCE, debugProcessor, *BASE, *VALUE,
-                    resources.settings.memoryBytes))
-            {
-                memoryError = "Enter a valid value and writable RAM address.";
-            }
-            else
-            {
-                memoryError.clear();
-            }
-        }
-        ImGui::EndDisabled();
-        ImGui::TextDisabled("Dump uses the selected memory source; inaccessible words are zero.");
-        ImGui::TextDisabled("Range is octal, start inclusive, end exclusive, rounded to whole words.");
-        ImGui::SetNextItemWidth(100);
-        ImGui::InputText("Start", dumpStart.data(), dumpStart.size(), ImGuiInputTextFlags_CharsDecimal);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(100);
-        ImGui::InputText("End", dumpEnd.data(), dumpEnd.size(), ImGuiInputTextFlags_CharsDecimal);
-        ImGui::BeginDisabled(fileDialog->Pending());
-        if (ImGui::Button("Save memory..."))
-        {
-            const auto START = preview_debugger::ParseWord(dumpStart.data());
-            const auto END = preview_debugger::ParseWord(dumpEnd.data());
-            if (!START || !END || *END <= *START)
-            {
-                memoryError = "Enter a valid non-empty octal memory range.";
-            }
-            else if (!sdl_file_dialog::SaveMemoryDump(fileDialog, *resources.window, EXPORT_SOURCE, *START, *END))
-            {
-                actionError = "Could not open the file dialog.";
-                showActionError = true;
-            }
-            else
-            {
-                memoryError.clear();
-            }
-        }
-        ImGui::EndDisabled();
-        if (!memoryError.empty())
-        {
-            ImGui::TextWrapped("%s", memoryError.c_str());
         }
     }
 }
@@ -959,12 +577,7 @@ void Session::DrawDisplayList()
             showActionError = true;
         }
         ImGui::EndDisabled();
-        std::array<video::DisplayTag, video::TotalLines> tags{};
-        video::DisplayListCursor cursor;
-        for (auto& tag : tags)
-        {
-            tag = cursor.Next(resources.board);
-        }
+        const auto tags = video::CaptureDisplayList(resources.board);
         if (ImGui::BeginChild("##display-list", ImVec2(0, 180), ImGuiChildFlags_Borders,
                               ImGuiWindowFlags_HorizontalScrollbar))
         {

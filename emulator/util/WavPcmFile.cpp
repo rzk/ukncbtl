@@ -85,10 +85,10 @@ std::expected<WavPcmFile, WavError> WavPcmFile::Create(const std::filesystem::pa
     constexpr uint16_t CHANNELS = 1, BITS = 8, ALIGNMENT = 1;
     const uint32_t RATE = static_cast<uint32_t>(sampleRate);
     std::array<uint8_t, 44> header{};
-    std::ranges::copy(riff, header.begin());
-    std::ranges::copy(wave, header.begin() + 8);
-    std::ranges::copy(formatId, header.begin() + 12);
     const auto BYTES = std::span{header};
+    std::ranges::copy(riff, BYTES.first<riff.size()>().begin());
+    std::ranges::copy(wave, BYTES.subspan<8, wave.size()>().begin());
+    std::ranges::copy(formatId, BYTES.subspan<12, formatId.size()>().begin());
     little_endian::write<uint32_t>(BYTES.subspan<4, 4>(), 36);
     little_endian::write<uint32_t>(BYTES.subspan<16, 4>(), 16);
     little_endian::write<uint16_t>(BYTES.subspan<20, 2>(), pcmFormat);
@@ -97,7 +97,7 @@ std::expected<WavPcmFile, WavError> WavPcmFile::Create(const std::filesystem::pa
     little_endian::write<uint32_t>(BYTES.subspan<28, 4>(), RATE * ALIGNMENT);
     little_endian::write<uint16_t>(BYTES.subspan<32, 2>(), ALIGNMENT);
     little_endian::write<uint16_t>(BYTES.subspan<34, 2>(), BITS);
-    std::ranges::copy(dataId, header.begin() + 36);
+    std::ranges::copy(dataId, BYTES.subspan<36, dataId.size()>().begin());
     if (!file->write(reinterpret_cast<const char*>(header.data()), static_cast<std::streamsize>(header.size())))
     {
         return std::unexpected(WavError::io_error);
@@ -140,12 +140,13 @@ std::expected<WavPcmFile, WavError> WavPcmFile::Open(const std::filesystem::path
     {
         return std::unexpected(WavError::io_error);
     }
-    if (!std::equal(riff.begin(), riff.end(), header.begin()) ||
-        !std::equal(wave.begin(), wave.end(), header.begin() + 8))
+    const auto HEADER = std::span{header};
+    if (!std::ranges::equal(riff, HEADER.first<riff.size()>()) ||
+        !std::ranges::equal(wave, HEADER.subspan<8, wave.size()>()))
     {
         return std::unexpected(WavError::invalid_format);
     }
-    const uint32_t RIFF_SIZE = little_endian::read<uint32_t>(std::span{header}.subspan<4, 4>());
+    const uint32_t RIFF_SIZE = little_endian::read<uint32_t>(HEADER.subspan<4, 4>());
     if (RIFF_SIZE < 4 || RIFF_SIZE > static_cast<uint32_t>(FILE_LENGTH) - 8)
     {
         return std::unexpected(WavError::invalid_format);

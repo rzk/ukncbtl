@@ -333,7 +333,8 @@ bool Session::CollectMedia(media_slots::Kind diskKind)
         else
         {
             // AsyncLoad has already validated the image.
-            pendingSearch.reset();
+            debuggerInspection.Invalidate();
+            memoryPanel.DiscardSearch();
             ReleaseKeys();
             ReleaseMouse();
             resources.debugger.Stop();
@@ -491,17 +492,15 @@ bool Session::HandleExportSelection(const std::filesystem::path& path, const sdl
             }
             else
             {
-                auto snapshot = std::make_unique<video::MemorySnapshot>();
-                video::CaptureMemory(resources.board, *snapshot);
-                data.emplace(std::move(snapshot));
+                data.emplace(std::make_unique<const video::DisplayList>(video::CaptureDisplayList(resources.board)));
             }
             return true;
         });
         if (!CAPTURED || !data || !debuggerExport.Start(target, std::move(*data)))
         {
             ReportActionError("Could not start saving the debugger export.");
-#ifdef UKNCBTL_TEST_HOOKS
         }
+#ifdef UKNCBTL_TEST_HOOKS
         else if (smoke.exportPath != nullptr)
         {
             if (!debuggerExport.Pending() || !Conflicts(target.parent_path() / "." / target.filename()) ||
@@ -538,8 +537,8 @@ bool Session::HandleTapeSelection(const std::filesystem::path& path, preview_tap
     {
         ReportActionError(CREATING ? "Could not start creating the WAV file."
                                    : "Could not start opening the WAV file.");
-#ifdef UKNCBTL_TEST_HOOKS
     }
+#ifdef UKNCBTL_TEST_HOOKS
     else if (smoke.tapePath != nullptr)
     {
         if (!Conflicts(target.parent_path() / "." / target.filename()))
@@ -574,8 +573,8 @@ bool Session::HandleDiskCreation(const std::filesystem::path& path, const comman
     else if (!diskCreate.Start(target, request.tracks))
     {
         ReportActionError("Could not start creating the disk image.");
-#ifdef UKNCBTL_TEST_HOOKS
     }
+#ifdef UKNCBTL_TEST_HOOKS
     else if (smoke.diskPath != nullptr)
     {
         if (!diskCreate.Pending() || !Conflicts(target.parent_path() / "." / target.filename()))
@@ -624,8 +623,8 @@ bool Session::HandleSubtitleSelection(const std::filesystem::path& path)
     else if (!subtitleLoad.Start(source))
     {
         ReportActionError("Could not start loading the disassembly listing.");
-#ifdef UKNCBTL_TEST_HOOKS
     }
+#ifdef UKNCBTL_TEST_HOOKS
     else if (smoke.subtitlePath != nullptr)
     {
         if (!subtitleLoad.Pending() || !Conflicts(source.parent_path() / "." / source.filename()))
@@ -658,8 +657,8 @@ bool Session::HandleSnapshotLoad(const std::filesystem::path& path)
     else if (romLoad.Pending() && romLoad.Slot() == -1)
     {
         romLoad.Cancel();
-#ifdef UKNCBTL_TEST_HOOKS
     }
+#ifdef UKNCBTL_TEST_HOOKS
     else if (smoke.snapshotLoadPath != nullptr)
     {
         if (!snapshotLoad.Pending() || !Conflicts(path.parent_path() / "." / path.filename()))
@@ -710,8 +709,8 @@ bool Session::HandleSnapshotSave(const std::filesystem::path& path)
         else if (!snapshotSave.Start(TARGET, std::move(image)))
         {
             ReportActionError("Could not start saving the state image.");
-#ifdef UKNCBTL_TEST_HOOKS
         }
+#ifdef UKNCBTL_TEST_HOOKS
         else if (smoke.snapshotPath != nullptr)
         {
             const auto ALIAS = TARGET.parent_path() / "." / TARGET.filename();
@@ -777,8 +776,8 @@ bool Session::HandleCartridgeSelection(const std::filesystem::path& path, const 
     else if (!romLoad.Start(source, request.slot))
     {
         ReportActionError("Could not start loading the ROM cartridge image.");
-#ifdef UKNCBTL_TEST_HOOKS
     }
+#ifdef UKNCBTL_TEST_HOOKS
     else if (smoke.romPath != nullptr)
     {
         if (!Conflicts(source.parent_path() / "." / source.filename()))
@@ -810,8 +809,8 @@ bool Session::HandleDiskMount(const std::filesystem::path& path, const command::
     else if (!diskMount.Start(request.kind, source, request.slot, request.readOnly))
     {
         ReportActionError("Could not start opening the disk image.");
-#ifdef UKNCBTL_TEST_HOOKS
     }
+#ifdef UKNCBTL_TEST_HOOKS
     else if ((smoke.diskMountPath != nullptr) && !Conflicts(source.parent_path() / "." / source.filename()))
     {
         return false;

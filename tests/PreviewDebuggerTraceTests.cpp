@@ -1,6 +1,7 @@
 /* This file is part of UKNCBTL, distributed under the GNU LGPL v3 or later. */
 #include "PreviewDebuggerTest.h"
 #include "FrameWorker.h"
+#include "TraceOutput.h"
 #include <cstddef>
 #include <cstdint>
 #include <ios>
@@ -144,6 +145,34 @@ TEST_F(PreviewDebuggerTest, WorkerFramesFlushLargeTraceInOrderOnStop)
     }
     EXPECT_GT(lines, 1000U);
     EXPECT_EQ(lines, count.instructions);
+}
+
+TEST_F(PreviewDebuggerTest, TraceWorkerKeepsOwnedInstructionsAndTextInOrder)
+{
+    const auto path = std::filesystem::temp_directory_path() /
+        ("ukncbtl-mixed-trace-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".log");
+    struct Cleanup
+    {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code error; std::filesystem::remove(path, error); }
+    } cleanup{path};
+
+    preview_debugger::TraceOutput trace;
+    ASSERT_TRUE(trace.Start(path, preview_debugger::TraceAll));
+    trace.BeginFrame();
+    preview_debugger::TraceOutput::Instruction instruction{.cpu = true, .address = 01000, .words = {0005200, 0, 0}};
+    trace.Record(instruction);
+    instruction = {.cpu = false, .address = 01002, .words = {0000240, 0, 0}};
+    trace.Record("Floppy event\n");
+    trace.Record(instruction);
+    trace.EndFrame();
+    trace.Record("After frame\n");
+    trace.Stop();
+    EXPECT_FALSE(trace.TakeError());
+
+    std::ifstream file(path, std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(file), {}};
+    EXPECT_EQ(text, "CPU\t001000\tINC\tR0\nFloppy event\nPPU\t001002\tNOP\t\nAfter frame\n");
 }
 
 TEST_F(PreviewDebuggerTest, ClearTraceWaitsForWorkerFrameBeforeTruncating)

@@ -5,20 +5,30 @@
 #include "FrameWorker.h"
 #include "util/DebugLogFile.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
+#include <variant>
+#include <vector>
 
 namespace preview_debugger
 {
-// Frame records are batched and written by the worker. Other records append
-// synchronously after the preceding batch has finished.
+// Frame records are formatted and written by the worker using owned data.
+// Other records append synchronously after the preceding batch has finished.
 class TraceOutput
 {
 public:
+    struct Instruction
+    {
+        bool cpu;
+        std::uint16_t address;
+        std::array<std::uint16_t, 3> words;
+    };
+
     ~TraceOutput();
     [[nodiscard]] bool Start(const std::filesystem::path& path, std::uint16_t mask);
     [[nodiscard]] bool SetMask(std::uint16_t mask);
@@ -31,12 +41,16 @@ public:
 
     void BeginFrame() { inFrame_ = true; }
     void EndFrame();
-    void Record(std::string_view text);
+    void Record(Instruction instruction);
+    void Record(std::string text);
     void ReportError() { failed_ = true; mask_ = 0; }
     [[nodiscard]] bool PollError();
     [[nodiscard]] bool TakeError();
 
 private:
+    using Entry = std::variant<Instruction, std::string>;
+    static void AppendFormatted(std::string& text, const Entry& entry);
+    void RecordEntry(Entry entry);
     [[nodiscard]] bool FinishBatch(bool wait);
     void SubmitBatch();
     std::optional<DebugLogFile> file_;
@@ -45,8 +59,10 @@ private:
     bool failed_ = false;
     bool inFrame_ = false;
     bool pending_ = false;
-    std::string batch_;
-    std::string writing_;
+    std::size_t batchBytes_ = 0;
+    std::vector<Entry> batch_;
+    std::vector<Entry> writing_;
+    std::string formatted_;
     std::unique_ptr<FrameWorker> worker_;
 };
 }

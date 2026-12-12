@@ -82,6 +82,7 @@ public:
     void ClearComparison();
     [[nodiscard]] bool HasComparison() const;
     // Registers 0..7, PSW, CPC, CPSW are indexed 0..10.
+    [[nodiscard]] std::array<std::uint16_t, 11> CaptureRegisters(Processor which) const;
     [[nodiscard]] bool RegisterChanged(Processor which, int index) const;
     [[nodiscard]] bool MemoryChanged(MemorySource source, Processor selected,
         std::uint16_t address, bool byteMode) const;

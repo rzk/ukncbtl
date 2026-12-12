@@ -272,10 +272,7 @@ void preview_debugger::Session::CaptureComparison()
     auto capture = std::make_unique<Comparison>();
     for (int processor = 0; processor < 2; ++processor)
     {
-        for (int reg = 0; reg < 11; ++reg)
-        {
-            capture->registers[processor][reg] = RegisterValue(GetProcessor((processor != 0) ? Processor::ppu : Processor::cpu), reg);
-        }
+        capture->registers[processor] = CaptureRegisters((processor != 0) ? Processor::ppu : Processor::cpu);
     }
     for (std::size_t view = 0; view < comparisonSources.size(); ++view)
     {
@@ -286,6 +283,17 @@ void preview_debugger::Session::CaptureComparison()
 
 void preview_debugger::Session::ClearComparison() { comparison_.reset(); }
 bool preview_debugger::Session::HasComparison() const { return static_cast<bool>(comparison_); }
+
+std::array<std::uint16_t, 11> preview_debugger::Session::CaptureRegisters(Processor which) const
+{
+    const auto& processor = GetProcessor(which);
+    std::array<std::uint16_t, 11> values{};
+    for (int index = 0; index < static_cast<int>(values.size()); ++index)
+    {
+        values[index] = RegisterValue(processor, index);
+    }
+    return values;
+}
 
 bool preview_debugger::Session::RegisterChanged(Processor which, int index) const
 {
@@ -574,10 +582,10 @@ void preview_debugger::Session::OnFloppyTrace(void* context, std::wstring_view t
     {
         return;
     }
-    const auto UTF8 = ToUtf8(text);
-    if (UTF8)
+    auto utf8 = ToUtf8(text);
+    if (utf8)
     {
-        session.trace_.Record(*UTF8);
+        session.trace_.Record(std::move(*utf8));
     }
     else
     {
@@ -588,24 +596,24 @@ void preview_debugger::Session::OnFloppyTrace(void* context, std::wstring_view t
 void preview_debugger::Session::OnInstruction(void* context, const CProcessor* processor, std::uint16_t address, std::uint16_t opcode)
 {
     auto& session = *static_cast<Session*>(context);
+    const bool cpu = processor == session.board_.GetCPU();
+    const bool tracing = (session.trace_.Mask() & (cpu ? TraceInstructionsCpu : TraceInstructionsPpu)) != 0;
+    if (!session.historyEnabled_ && !tracing)
+    {
+        return;
+    }
     const auto* memory = processor->GetMemoryControllerConst();
     const bool HALT = processor->IsHaltMode();
     const std::array<std::uint16_t, 3> WORDS{opcode,
         memory->GetWordView(static_cast<std::uint16_t>(address + 2), HALT, true).value,
         memory->GetWordView(static_cast<std::uint16_t>(address + 4), HALT, true).value};
-    const bool cpu = processor == session.board_.GetCPU();
     if (session.historyEnabled_)
     {
         session.history_.RecordInstruction(cpu, address, WORDS, processor->GetPSW());
     }
-    if ((session.trace_.Mask() & (cpu ? TraceInstructionsCpu : TraceInstructionsPpu)) != 0)
+    if (tracing)
     {
-        const auto DECODED = DisassembleInstruction(WORDS, address);
-        if (DECODED)
-        {
-            session.trace_.Record(std::format("{}\t{:06o}\t{}\t{}\n", cpu ? "CPU" : "PPU", address,
-                ToUtf8(DECODED->mnemonic).value_or("?"), ToUtf8(DECODED->argument).value_or("?")));
-        }
+        session.trace_.Record(TraceOutput::Instruction{.cpu = cpu, .address = address, .words = WORDS});
     }
 }
 

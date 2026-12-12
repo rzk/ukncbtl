@@ -110,6 +110,21 @@ void Session::SelectScaleMode(int& mode, int& setting)
     }
 }
 
+void Session::DrawRecordingControls(UiFrame& ui)
+{
+    if (ImGui::BeginMainMenuBar())
+    {
+        ui.menuHeight = ImGui::GetWindowHeight();
+        ImGui::TextUnformatted("Recording replay");
+        ImGui::SameLine();
+        if (ImGui::Button("Save and close"))
+        {
+            done = true;
+        }
+        ImGui::EndMainMenuBar();
+    }
+}
+
 void Session::DrawMenu(UiFrame& ui, frame_pacing::Clock::time_point started)
 {
     if (ImGui::BeginMainMenuBar())

@@ -58,6 +58,48 @@ TEST(PreviewOptions, PreservesUtf8PathsAndRejectsMalformedOptions)
     }
 }
 
+TEST(PreviewOptions, ReplayModesUseTheFixedMachineProfile)
+{
+    using namespace std::string_view_literals;
+    const auto record = preview_options::Parse(std::array{"--record-replay"sv, "session.ukr"sv, "--boot"sv, "1"sv});
+    ASSERT_TRUE(record);
+    ASSERT_TRUE(record->recordReplay);
+    EXPECT_TRUE(preview_options::StartRunning(*record, false, false));
+    EXPECT_TRUE(preview_options::Parse(std::array{"--verify-replay"sv, "session.ukr"sv}));
+    for (const std::vector<std::string_view>& args : {
+             std::vector{"--record-replay"sv}, {"--verify-replay"sv},
+             {"--verify-replay"sv, "replay"sv, "--record-replay"sv, "other"sv},
+             {"--record-replay"sv, "replay"sv, "--floppy"sv, "0"sv, "disk"sv},
+             {"--record-replay"sv, "replay"sv, "--paused"sv},
+             {"--verify-replay"sv, "replay"sv, "--rom"sv, "rom"sv}})
+    {
+        EXPECT_FALSE(preview_options::Parse(args));
+    }
+}
+
+TEST(PreviewOptions, BatchReplayPreservesPathsAndValidatesTheWorkerCount)
+{
+    using namespace std::string_view_literals;
+    const auto batch = preview_options::Parse(
+        std::array{"--verify-replay"sv, "first.ukr"sv, "second.ukr"sv, "--jobs"sv, "2"sv});
+    ASSERT_TRUE(batch);
+    ASSERT_EQ(batch->verifyReplays.size(), 2U);
+    EXPECT_EQ(batch->verifyReplays[0], "first.ukr");
+    EXPECT_EQ(batch->verifyReplays[1], "second.ukr");
+    EXPECT_EQ(batch->replayJobs, 2U);
+    for (const std::vector<std::string_view>& args : {
+             std::vector{"--jobs"sv, "2"sv},
+             {"--verify-replay"sv, "--jobs"sv, "2"sv},
+             {"--verify-replay"sv, "one"sv, "--jobs"sv},
+             {"--verify-replay"sv, "one"sv, "--jobs"sv, "0"sv},
+             {"--verify-replay"sv, "one"sv, "--jobs"sv, "33"sv},
+             {"--verify-replay"sv, "one"sv, "--jobs"sv, "2x"sv},
+             {"--verify-replay"sv, "one"sv, "--jobs"sv, "2"sv, "--jobs"sv, "3"sv}})
+    {
+        EXPECT_FALSE(preview_options::Parse(args));
+    }
+}
+
 TEST(PreviewOptions, StateAcceptsExplicitRunAndPause)
 {
     using namespace std::string_view_literals;

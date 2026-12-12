@@ -2,12 +2,14 @@
 #ifndef UKNCBTL_EMULATOR_PREVIEWOPTIONS_H_INCLUDED
 #define UKNCBTL_EMULATOR_PREVIEWOPTIONS_H_INCLUDED
 #include <array>
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace preview_options
 {
@@ -20,6 +22,9 @@ struct Options
     std::optional<std::filesystem::path> tape;
     std::optional<std::filesystem::path> state;
     std::optional<std::filesystem::path> settingsFile;
+    std::optional<std::filesystem::path> recordReplay;
+    std::vector<std::filesystem::path> verifyReplays;
+    std::optional<std::size_t> replayJobs;
     std::array<std::optional<std::filesystem::path>, 4> floppies;
     std::array<std::optional<std::filesystem::path>, 2> cartridges, hardDisks;
     std::array<bool, 4> floppyReadOnly{};

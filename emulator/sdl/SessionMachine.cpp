@@ -156,7 +156,8 @@ bool Session::ResetMachine()
         return false;
     }
     snapshotLoad.Cancel();
-    pendingSearch.reset();
+    debuggerInspection.Invalidate();
+    memoryPanel.DiscardSearch();
     if (romLoad.Pending() && romLoad.Slot() == -1)
     {
         romLoad.Cancel();

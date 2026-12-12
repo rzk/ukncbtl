@@ -10,6 +10,15 @@
 
 namespace sdl_frontend
 {
+void Session::DeliverInput(const replay::Input& input)
+{
+    replay::ApplyInput(resources.board, input);
+    if (replayRecorder)
+    {
+        replayRecorder->RecordInput(input);
+    }
+}
+
 void Session::QueueKey(sdl_keyboard::Source source, sdl_keyboard::Event event)
 {
     if (const auto MERGED = keyMerge.Transition(source, event))
@@ -42,7 +51,7 @@ void Session::ReleaseVirtualKeys()
 void Session::ReleaseMouse()
 {
     mouse.Reset();
-    resources.board.MouseMove(0, 0, false, false);
+    DeliverInput(mouse_input::Sample{});
 }
 
 void Session::ReleaseKeys()
@@ -52,7 +61,7 @@ void Session::ReleaseKeys()
     keyMerge.Reset();
     for (const auto EVENT : keyDelivery.Reset())
     {
-        resources.board.KeyboardEvent(EVENT.scan, EVENT.pressed);
+        DeliverInput(replay::KeyTransition{EVENT.scan, EVENT.pressed});
     }
 }
 
@@ -113,7 +122,7 @@ bool Session::PollEvents(UiFrame& ui)
                 }
             }
         }
-        if ((event.type == SDL_EVENT_DROP_BEGIN || event.type == SDL_EVENT_DROP_FILE ||
+        if (!replayRecorder && (event.type == SDL_EVENT_DROP_BEGIN || event.type == SDL_EVENT_DROP_FILE ||
              event.type == SDL_EVENT_DROP_COMPLETE) &&
             event.drop.windowID == SDL_GetWindowID(resources.window))
         {
@@ -151,7 +160,8 @@ bool Session::PollEvents(UiFrame& ui)
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.windowID == SDL_GetWindowID(resources.window))
         {
-            if (const auto SHORTCUT = sdl_shortcuts::Classify(event.key))
+            if (const auto SHORTCUT = sdl_shortcuts::Classify(event.key);
+                SHORTCUT && (!replayRecorder || *SHORTCUT == sdl_shortcuts::Action::fullscreen))
             {
                 ui.shortcuts.push_back(*SHORTCUT);
             }

@@ -13,6 +13,7 @@
 #include "AutoBoot.h"
 #include "BackgroundJob.h"
 #include "BoardExecution.h"
+#include "DebuggerCommands.h"
 #include "FramePacing.h"
 #include "FrameWorker.h"
 #include "MediaSlots.h"
@@ -25,6 +26,7 @@
 #include "PreviewSnapshot.h"
 #include "PreviewSprite.h"
 #include "PreviewTape.h"
+#include "Replay.h"
 #include "SdlAudio.h"
 #include "SdlDisplay.h"
 #include "SdlFileDialog.h"
@@ -100,6 +102,7 @@ class Session
         bool speedChanged = false;
         bool volumeChanged = false;
         std::optional<std::filesystem::path> screenshotPath;
+        std::optional<debugger_commands::Inspect> debuggerInspection;
         std::vector<SDL_Event> mouseEvents;
         bool focusLost = false;
         bool backgroundCompletedDuringEvents = false;
@@ -116,12 +119,40 @@ class Session
         void* previousUserData = io.Platform_ClipboardUserData;
     };
 
-    struct MemorySearchContext
+    class MemoryPanel
     {
-        preview_debugger::MemorySource source;
-        bool bytes, hex;
-        std::array<char, 16> address, value;
-        bool operator==(const MemorySearchContext&) const = default;
+    public:
+        explicit MemoryPanel(background::Notify notify) : search_(std::move(notify)) {}
+        [[nodiscard]] std::optional<debugger_commands::ReadMemoryPage> Draw(Session& session);
+        void ShowAddress(Session& session, std::uint16_t address);
+        bool StartSearch(Session& session, std::uint16_t address, std::uint16_t value,
+                         preview_debugger::SearchDirection direction);
+        bool CollectSearch(const Session& session);
+        void DiscardSearch() { pendingSearch_.reset(); }
+#ifdef UKNCBTL_TEST_HOOKS
+        void SetAddress(std::uint16_t address) { WriteOctalAddress(address_, address); }
+        [[nodiscard]] bool IsAtAddress(std::uint16_t address) const;
+#endif
+
+    private:
+        struct SearchContext
+        {
+            preview_debugger::MemorySource source;
+            bool bytes, hex;
+            std::array<char, 16> address, value;
+            bool operator==(const SearchContext&) const = default;
+        };
+
+        [[nodiscard]] SearchContext CurrentSearch(const Session& session) const;
+
+        std::array<char, 16> address_{'0', '0', '0', '0', '0', '0', 0};
+        std::array<char, 16> writeValue_{}, searchValue_{};
+        std::array<char, 16> dumpStart_{'0', '0', '0', '0', '0', '0', 0};
+        std::array<char, 16> dumpEnd_{'1', '7', '7', '7', '7', '7', 0};
+        std::optional<SearchContext> pendingSearch_;
+        std::string error_;
+        bool open_ = false;
+        background::Job<std::optional<std::uint16_t>> search_;
     };
 
     static void WriteOctalAddress(std::span<char, 16> text, std::uint16_t address);
@@ -141,9 +172,7 @@ class Session
         {
             return true;
         }
-        frameFailure.Observe(FrameWorker::Outcome::failed);
-        PauseMachine();
-        ReportActionError("Debugger command failed. Reset the machine before running again.");
+        ReportDebuggerCommandFailure();
         return false;
     }
 
@@ -169,6 +198,7 @@ class Session
     bool CollectAudio();
 
     void QueueKey(sdl_keyboard::Source source, sdl_keyboard::Event event);
+    void DeliverInput(const replay::Input& input);
     void ReleasePhysicalKeys();
     void ReleaseVirtualKeys();
     void ReleaseMouse();
@@ -222,33 +252,32 @@ class Session
     bool SeekTape(std::uint32_t position);
     bool CloseTape();
 
-    MemorySearchContext SearchContext();
     bool CaptureComparison();
-    bool StartMemorySearch(std::uint16_t address, std::uint16_t value, preview_debugger::SearchDirection direction);
-    bool CollectMemorySearch();
+    [[nodiscard]] debugger_commands::Result RunDebuggerRequest(debugger_commands::Command command, bool gateForTest = true);
+    [[nodiscard]] bool PublishDebuggerInspection(debugger_commands::Result result);
+    void ReportDebuggerCommandFailure();
     void StepMachine(bool over, frame_pacing::Clock::time_point now);
     preview_console::Action SubmitConsoleCommand(std::string_view command);
     bool StartTrace(const std::filesystem::path& path, std::uint16_t mask);
     bool ClearTrace();
     bool StopTrace();
-    void DrawDebugger(frame_pacing::Clock::time_point started);
+    void DrawDebugger(UiFrame& ui, frame_pacing::Clock::time_point started);
     void DrawDebuggerControls(frame_pacing::Clock::time_point started);
-    void DrawRegisters(const CProcessor& processor);
+    void DrawRegisters();
     void DrawBreakpoints(frame_pacing::Clock::time_point started);
     void DrawDisassembly(const CProcessor& processor, frame_pacing::Clock::time_point started);
     void DrawStack(const CProcessor& processor);
-    void DrawMemory();
     void DrawPorts();
     void DrawInstructionHistory();
     void DrawDisplayList();
     void CopyValueMenu(std::uint16_t value, bool byteMode = false);
     void CopyAddressMenu(std::uint16_t address);
-    void ShowMemoryAddress(std::uint16_t address);
     void DrawConsole(frame_pacing::Clock::time_point started);
 
     void BeginGui(UiFrame& ui, frame_pacing::Clock::time_point started);
     void SelectScaleMode(int& mode, int& setting);
     void DrawMenu(UiFrame& ui, frame_pacing::Clock::time_point started);
+    void DrawRecordingControls(UiFrame& ui);
     void DrawEmulatorMenu(UiFrame& ui, frame_pacing::Clock::time_point started);
     void DrawDisplayMenu(UiFrame& ui);
     void DrawDebugMenu();
@@ -438,6 +467,7 @@ class Session
     static constexpr std::string_view tapeCreateError = "Could not create the WAV file.";
     static constexpr std::string_view printerError = "Printer output failed and was stopped.";
     bool running = false;
+    std::optional<replay::Recorder> replayRecorder;
     bool resetUiLayout = false;
     int appliedTheme = resources.settings.uiTheme;
     int appliedScale = resources.settings.uiScale;
@@ -460,12 +490,9 @@ class Session
     std::array<char, 256> consoleInput{};
     bool consoleScroll = true;
     std::array<char, 16> breakpointAddress{};
-    std::array<char, 16> memoryAddress{'0', '0', '0', '0', '0', '0', 0};
-    std::array<char, 16> memoryValue{}, memorySearchValue{}, registerValue{};
-    std::optional<MemorySearchContext> pendingSearch;
-    background::Job<std::optional<std::uint16_t>> memorySearch{notifyUi};
-    std::array<char, 16> dumpStart{'0', '0', '0', '0', '0', '0', 0};
-    std::array<char, 16> dumpEnd{'1', '7', '7', '7', '7', '7', 0};
+    debugger_commands::InspectionCache debuggerInspection;
+    MemoryPanel memoryPanel{notifyUi};
+    std::array<char, 16> registerValue{};
     int registerIndex = 0;
     std::array<char, 16> disasmAddress{};
     std::uint16_t disasmBase = 0;
@@ -474,8 +501,7 @@ class Session
     std::array<char, 16> spriteAddress{};
     std::string spriteError;
     std::string debuggerError;
-    std::string registerError, memoryError;
-    bool openMemory = false;
+    std::string registerError;
     std::array<bool, 6> mediaReadOnly{};
     int screenshotMode = resources.settings.screenshotMode;
     int displayMode = resources.settings.displayMode;

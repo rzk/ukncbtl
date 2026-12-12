@@ -7,6 +7,7 @@
 #include "util/StagedFile.h"
 #include <fstream>
 #include <vector>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -15,17 +16,34 @@
 #include <span>
 
 namespace snapshot {
+namespace
+{
+constexpr std::size_t headerFieldsSize = 5 * sizeof(uint32_t);
+static_assert(headerFieldsSize <= UKNCIMAGE_HEADER_SIZE);
+
+std::optional<uint32_t> ReadUptime(std::span<const uint8_t, UKNCIMAGE_SIZE> bytes)
+{
+    image::Reader header(bytes.first<headerFieldsSize>());
+    if (header.dword() != UKNCIMAGE_HEADER1 || header.dword() != UKNCIMAGE_HEADER2 ||
+        header.dword() != UKNCIMAGE_VERSION || header.dword() != UKNCIMAGE_SIZE)
+    {
+        return std::nullopt;
+    }
+    return header.dword();
+}
+}
+
 std::vector<uint8_t> Capture(CMotherboard& board, uint32_t uptime)
 {
     UKNC_PROFILE_SCOPE("Capture snapshot");
     std::vector<uint8_t> bytes(UKNCIMAGE_SIZE, 0);
-    image::Writer header(std::span{bytes}.first<20>());
+    image::Writer header(std::span{bytes}.first<headerFieldsSize>());
     header.dword(UKNCIMAGE_HEADER1);
     header.dword(UKNCIMAGE_HEADER2);
     header.dword(UKNCIMAGE_VERSION);
     header.dword(UKNCIMAGE_SIZE);
     header.dword(uptime);
-    board.SaveToImage(std::span<uint8_t, UKNCIMAGE_SIZE>{bytes});
+    board.SaveToImage(std::span{bytes}.first<UKNCIMAGE_SIZE>());
     return bytes;
 }
 
@@ -78,9 +96,7 @@ std::optional<std::vector<uint8_t>> Read(const std::filesystem::path& path)
         return std::nullopt;
     }
 
-    image::Reader header(std::span<const uint8_t>{bytes}.first<20>());
-    if (header.dword() != UKNCIMAGE_HEADER1 || header.dword() != UKNCIMAGE_HEADER2 ||
-        header.dword() != UKNCIMAGE_VERSION || header.dword() != UKNCIMAGE_SIZE)
+    if (!ReadUptime(std::span{bytes}.first<UKNCIMAGE_SIZE>()))
     {
         return std::nullopt;
     }
@@ -95,19 +111,17 @@ bool Restore(std::span<const uint8_t> bytes, CMotherboard& board, uint32_t& upti
     {
         return false;
     }
-    image::Reader header(bytes.first<20>());
-    if (header.dword() != UKNCIMAGE_HEADER1 || header.dword() != UKNCIMAGE_HEADER2 ||
-        header.dword() != UKNCIMAGE_VERSION || header.dword() != UKNCIMAGE_SIZE)
+    const auto image = bytes.first<UKNCIMAGE_SIZE>();
+    const auto uptime_from_image = ReadUptime(image);
+    if (!uptime_from_image)
     {
         return false;
     }
-    const auto SAVED_UPTIME = header.dword();
-
     stop();
     board.Reset();
-    board.LoadFromImage(std::span<const uint8_t, UKNCIMAGE_SIZE>{bytes.data(), UKNCIMAGE_SIZE});
+    board.LoadFromImage(image);
     history.Clear();
-    uptime = SAVED_UPTIME;
+    uptime = *uptime_from_image;
     return true;
 }
 
